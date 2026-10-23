@@ -3409,6 +3409,32 @@ diff --git a/drivers/NativeUfs/NativeUfs.cpp b/drivers/NativeUfs/NativeUfs.cpp
 index bdf3df5..d1d3934 100644
 --- a/drivers/NativeUfs/NativeUfs.cpp
 +++ b/drivers/NativeUfs/NativeUfs.cpp
+@@ -281,7 +281,7 @@ static void zero32 (void *start, size_t length)
+ static void smmuBypassStream (uint16_t stream, OSSharedPtr<IOMemoryMap> &keep, uint32_t *report,
+                               uint64_t dma, uint64_t bytes)
+ {
+-  uintptr_t smmu = mapPhys (0x15000000ULL, 0xd0000, keep);
++  uintptr_t smmu = mapPhys (0x15000000ULL, 0x100000, keep);
+   if (!smmu) {
+     panic ("NATIVE_UFS smmu: map failed");
+   }
+@@ -755,14 +755,14 @@ void NativeUfs::inspectSmmu (void)
+ void NativeUfs::inspectContextBanks (void)
+ {
+   OSSharedPtr<IOMemoryMap> map;
+-  uintptr_t smmu = mapPhys (0x15000000ULL, 0xd0000, map);
++  uintptr_t smmu = mapPhys (0x15000000ULL, 0x100000, map);
+   if (!smmu) {
+     panic ("NATIVE_UFS cb: map failed");
+   }
+   uint32_t idr1 = read32 (smmu, 0x24);
+   unsigned numCb = idr1 & 0xff;
+   unsigned globalPages = 1U << (((idr1 >> 28) & 7) + 1);
+-  if (globalPages > 128 || numCb > 128 || (globalPages + numCb) * 0x1000 > 0xd0000) {
++  if (globalPages > 128 || numCb > 128 || (globalPages + numCb) * 0x1000 > 0x100000) {
+     panic ("NATIVE_UFS cb: unexpected geometry idr1=%08x", idr1);
+   }
+   unsigned cbarZero = 0, sctlrZero = 0, mSet = 0, bothZero = 0;
 @@ -1306,11 +1306,13 @@ bool NativeUfsBlock::configure (const char *name, uint64_t absoluteOffset, uint6
  #endif
  }
@@ -3425,6 +3451,19 @@ index bdf3df5..d1d3934 100644
  volatile uint32_t native_ufs_integrity_failures = 0;
  
  bool NativeUfsBlock::configureVerification ()
+diff --git a/drivers/NativeUfs/SmmuTakeover.h b/drivers/NativeUfs/SmmuTakeover.h
+index c30f5a9..f17cb42 100644
+--- a/drivers/NativeUfs/SmmuTakeover.h
++++ b/drivers/NativeUfs/SmmuTakeover.h
+@@ -37,7 +37,7 @@ static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes
+   unsigned banks = idr1 & 255;
+   p.pages = 1U << (((idr1 >> 28) & 7) + 1);
+   if ((idr1 >> 31) || !count || p.pages > 128 || banks < 2 || banks > 128 ||
+-      (p.pages + banks) * 4096 > 0xd0000) {
++      (p.pages + banks) * 4096 > 0x100000) {
+     p.error = "unsupported SMMU geometry"; return p;
+   }
+   if (count > 128) count = 128; // Firmware's reliably accessible groups only.
 diff --git a/drivers/NativeUfs/RootLayout.h b/drivers/NativeUfs/RootLayout.h
 index 4a596c8..21b87ca 100644
 --- a/drivers/NativeUfs/RootLayout.h

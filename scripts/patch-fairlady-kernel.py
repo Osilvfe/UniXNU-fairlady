@@ -259,6 +259,24 @@ banner_text:
     # Bypass panic by branching to next class in kext.
     patch_foff(text_off + 0x5f2ee4, bytes.fromhex("000e0054"), bytes.fromhex("eeffff17"), "OSMetaClass duplicate class bypass")
 
+    # 12. SMMU geometry limit expansion for SM8850 (fairlady, 112 context banks)
+    # SM8850 has 112 context banks (DTS reg: 0x15000000 0x100000). Total pages needed = 128 (global) + 112 = 240.
+    # The SM8550 code hardcoded 0xd0000 (832 KiB / 0xd0 pages) which triggers "unsupported SMMU geometry".
+    # Expand mapPhys to 0x100000 (1 MiB) and page limit to 0x100 (256 pages).
+    smmu_fn = symbols.get("__ZL16smmuBypassStreamtR11OSSharedPtrI11IOMemoryMapEPjyy")
+    plan_fn = symbols.get("__ZL15planUfsSmmuBankIZL16smmuBypassStreamtR11OSSharedPtrI11IOMemoryMapEPjyyE3$_0E11UfsSmmuPlantyyT_j")
+    if smmu_fn and plan_fn:
+        patch_foff(text_off + (smmu_fn - text_vm) + 0x34, bytes.fromhex("a101a052"), bytes.fromhex("0102a052"), "smmuBypassStream map 0x100000")
+        patch_foff(text_off + (plan_fn - text_vm) + 0xf0, bytes.fromhex("7f410371"), bytes.fromhex("7f010471"), "planUfsSmmuBank max 0x100 pages")
+    else:
+        # Fallback to direct text offsets if static symbols are stripped
+        patch_foff(text_off + 0x756870, bytes.fromhex("a101a052"), bytes.fromhex("0102a052"), "smmuBypassStream map 0x100000 (direct)")
+        patch_foff(text_off + 0x75b338, bytes.fromhex("7f410371"), bytes.fromhex("7f010471"), "planUfsSmmuBank max 0x100 pages (direct)")
+
+    # Also update inspectContextBanks for completeness
+    patch_foff(text_off + 0x757470, bytes.fromhex("a101a052"), bytes.fromhex("0102a052"), "inspectContextBanks map 0x100000")
+    patch_foff(text_off + 0x757500, bytes.fromhex("7f410371"), bytes.fromhex("7f010471"), "inspectContextBanks max 0x100 pages")
+
     path.write_bytes(data)
     print(f"\nAll patches successfully applied to {macho_path}!")
 
