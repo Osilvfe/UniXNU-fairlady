@@ -21,7 +21,17 @@ loader = "firmware"
 title = "OnePlus 15T (fairlady) UniXNU"
 dram_size = "0x20000000"
 timeout = 10
-kernel_args = ["-v", "serial=0", "debug=0x14e", "cpus=1", "-enable_kprintf_spam", "kt_fixed_zones=240", "rd=md0"]
+kernel_args = [
+  "-v", "serial=0", "debug=0x14e", "cpus=1", "-enable_kprintf_spam",
+  "kt_fixed_zones=240", "native-ufs-root=1", "rd=disk0s1",
+  "ignition_level=31",
+  "sheng-aks=1",
+  "offline-legacy-gop=1", "offline-legacy-phase=4", "offline-legacy-register=1",
+  "offline-legacy-pm=1", "offline-legacy-transfer=1", "offline-legacy-validate=1",
+  "sheng-fb-gpu=1", "sheng-vsync=120",
+  "sheng-disable-jobs=com.apple.identityservicesd,com.apple.locationd,com.apple.CommCenter,com.apple.iconservices.iconservicesagent",
+  "-no_slto_panic"
+]
 
 [payload.adt]
 tool = "scripts/make-fairlady-adt.py"

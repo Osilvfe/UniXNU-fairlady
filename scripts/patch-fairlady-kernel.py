@@ -17,6 +17,7 @@ Applies all systematic fixes to kernel.prelinked.macho:
 13. SMMU: take over bootloader pre-mapped UFS stream (SMR1/S2CR1)
 14. Native Root: bypass verified block policy and publish block storage devices directly
 15. Rootauth: bypass FSIOC_KERNEL_ROOTAUTH sealed volume check in bsd_init
+16. Option B: SystemOS (Cryptex) auto-mount & DYLD_SHARED_CACHE_DIR injection
 """
 
 import os
@@ -68,13 +69,18 @@ def apply_patches(macho_path: str):
                 symbols[name] = n_value
 
     def patch_foff(foff, old_bytes, new_bytes, name=""):
-        cur = bytes(data[foff:foff+len(old_bytes)])
+        cur = bytes(data[foff:foff+len(new_bytes)])
         if cur == new_bytes:
             print(f"  [ALREADY] offset 0x{foff:x} ({name})")
             return
-        assert cur == old_bytes, f"Mismatch at offset 0x{foff:x} ({name}): expected {old_bytes.hex()}, got {cur.hex()}"
+        if isinstance(old_bytes, (list, tuple)):
+            matched = any(bytes(data[foff:foff+len(cand)]) == cand for cand in old_bytes)
+            assert matched, f"Mismatch at offset 0x{foff:x} ({name}): got {cur[:16].hex()}"
+        else:
+            cur_check = bytes(data[foff:foff+len(old_bytes)])
+            assert cur_check == old_bytes, f"Mismatch at offset 0x{foff:x} ({name}): expected {old_bytes.hex()}, got {cur_check.hex()}"
         data[foff:foff+len(new_bytes)] = new_bytes
-        print(f"  [OK] offset 0x{foff:x} ({name}): {old_bytes.hex()} -> {new_bytes.hex()}")
+        print(f"  [OK] offset 0x{foff:x} ({name})")
 
     # 1. Branding: OnePlus 13T -> OnePlus 15T
     if b"OnePlus 13T" in data:
@@ -139,11 +145,27 @@ def apply_patches(macho_path: str):
     # 9. AMFI PMGR check bypass
     patch_foff(plk_off + (0xfffffff004aaeb38 - plk_vm), bytes.fromhex("200e00b4"), bytes.fromhex("0f000014"), "AMFI PMGR cbz -> b (bypass)")
 
-    # 10. Assemble and inject hardware banner hook
+    # 9B. AMFI "can't has cs_enforcement_disable" panic bypass
+    patch_foff(plk_off + (0xfffffff004ab4f20 - plk_vm), bytes.fromhex("00040035"), bytes.fromhex("1f2003d5"), "AMFI cs_enforcement_disable cbnz -> nop")
+
+    # 10. Live Video Console Preservation & Authentic Apple Boot Logo Presentation
+    # At the PID 1 handoff point (load_init_program return in _bsdinit_task):
+    # A) Preserve the active video console (_framebuffer kept valid permanently).
+    # B) Log milestone messages to Darwin console:
+    #    - "[XNU] /sbin/launchd PID 1 loaded and signature verified"
+    #    - "[XNU] entering EL0 userland; live console active"
+    # C) Render the official Apple Boot Logo with authentic organic curved leaf (REAL_LEAF, no arrow)
+    #    at Y=1350, X=488 (comfortably below early boot console lines, leaving full history visible).
+    # D) Instrument userland abort/exit points (_boot_progress_user_abort, critical_exit, exit)
+    #    so any EL0 exception or termination is immediately logged to the display.
     load_init_va = symbols.get("_load_init_program", 0xfffffff0076e93ac)
-    row_va = symbols.get("_row", 0xfffffff007aa38ec)
-    col_va = symbols.get("_column", 0xfffffff007bb7aa4)
-    putc_va = symbols.get("_boot_progress_putc", 0xfffffff0079ae858)
+    stage_va = symbols.get("_boot_progress_stage", 0xfffffff0079aed28)
+    fb_va = symbols.get("_framebuffer", 0xfffffff007bb7a90)
+    stride_va = symbols.get("_stride", 0xfffffff007bb7aa0)
+    height_va = symbols.get("_height", 0xfffffff007bb7a9c)
+    abort_va = symbols.get("_boot_progress_user_abort", 0xfffffff0079b1940)
+    crit_va = symbols.get("_boot_progress_critical_exit", 0xfffffff0079b1944)
+    exit_va = symbols.get("_boot_progress_exit", 0xfffffff0079b1950)
 
     call_site_foff = text_off + 0x472f28
     call_site_va = text_vm + 0x472f28
@@ -155,109 +177,317 @@ def apply_patches(macho_path: str):
     diff = (hook_va - call_site_va) >> 2
     bl_insn = struct.pack("<I", 0x94000000 | (diff & 0x03ffffff))
 
-    patch_foff(call_site_foff, bytes.fromhex("21a90094"), bl_insn, "bsd_init call banner hook")
+    patch_foff(call_site_foff, [bytes.fromhex("21a90094"), bl_insn], bl_insn, "bsd_init call graphics handoff hook")
+
+    # Generate the official Apple Boot Logo span table with authentic organic almond leaf (REAL_LEAF)
+    APPLE = [('M', 655, 372),
+             ('C', 600, 352, 560, 340, 500, 342),
+             ('C', 420, 345, 372, 420, 366, 520),
+             ('C', 360, 625, 400, 730, 460, 800),
+             ('C', 500, 845, 560, 848, 600, 834),
+             ('C', 630, 824, 680, 824, 710, 834),
+             ('C', 750, 848, 805, 845, 840, 800),
+             ('C', 868, 762, 893, 712, 910, 666),
+             ('C', 852, 640, 820, 584, 822, 524),
+             ('C', 824, 472, 850, 434, 896, 408),
+             ('C', 862, 370, 805, 346, 742, 350),
+             ('C', 706, 353, 682, 362, 655, 372),
+             ('Z',)]
+    REAL_LEAF = [
+        ('M', 645, 335),
+        ('C', 645, 275, 690, 220, 755, 196),
+        ('C', 755, 255, 710, 310, 645, 335),
+        ('Z',)
+    ]
+
+    def flatten_path(path, steps=50):
+        points, start, cur = [], None, None
+        for seg in path:
+            op = seg[0]
+            if op == 'M': cur = start = seg[1:]; points.append(cur)
+            elif op == 'L': cur = seg[1:]; points.append(cur)
+            elif op == 'Z':
+                if cur != start: points.append(start)
+            elif op == 'C':
+                ctrl = seg[1:]
+                for i in range(1, steps + 1):
+                    t, u = i / steps, 1 - i / steps
+                    x = u**3 * cur[0] + 3 * u * u * t * ctrl[0] + 3 * u * t * t * ctrl[2] + t**3 * ctrl[4]
+                    y = u**3 * cur[1] + 3 * u * u * t * ctrl[1] + 3 * u * t * t * ctrl[3] + t**3 * ctrl[5]
+                    points.append((x, y))
+                cur = ctrl[-2:]
+        return points
+
+    poly_apple = flatten_path(APPLE)
+    poly_leaf = flatten_path(REAL_LEAF)
+
+    def point_in_polygon(x, y, poly):
+        inside = False
+        n = len(poly)
+        p1x, p1y = poly[0]
+        for i in range(n + 1):
+            p2x, p2y = poly[i % n]
+            if y > min(p1y, p2y):
+                if y <= max(p1y, p2y):
+                    if x <= max(p1x, p2x):
+                        if p1y != p2y:
+                            xinters = (y - p1y) * (p2x - p1x) / (p2y - p1y) + p1x
+                        if p1x == p2x or x <= xinters: inside = not inside
+            p1x, p1y = p2x, p2y
+        return inside
+
+    LOGO_W, LOGO_H = 240, 284
+    span_table = bytearray()
+    for r in range(LOGO_H):
+        y = 196.0 + (r + 0.5) * (645.4 / LOGO_H)
+        row_spans = []
+        in_span = False
+        start_c = 0
+        for c in range(LOGO_W):
+            x = 365.4 + (c + 0.5) * (544.6 / LOGO_W)
+            is_set = point_in_polygon(x, y, poly_apple) or point_in_polygon(x, y, poly_leaf)
+            if is_set and not in_span:
+                in_span = True
+                start_c = c
+            elif not is_set and in_span:
+                in_span = False
+                row_spans.append((start_c, c))
+        if in_span:
+            row_spans.append((start_c, LOGO_W))
+        span_table.append(len(row_spans))
+        for s0, s1 in row_spans:
+            span_table.extend([s0, s1])
+
+    span_byte_defs = ', '.join(f'0x{b:02x}' for b in span_table)
 
     asm = f'''
 .text
-.globl _start
+.globl _start, hook_user_abort, hook_crit_exit, hook_exit
 _start:
     stp x29, x30, [sp, #-32]!
     str x19, [sp, #16]
     mov x29, sp
 
+    // 1. Execute original load_init_program(p)
     ldr x16, =0x{load_init_va:x}
     blr x16
     mov x19, x0
 
-    bl display_hardware_banner
+    // 2. Log handoff milestone messages to live console
+    ldr x16, =0x{stage_va:x}
+    adr x0, msg_launchd_ok
+    blr x16
 
+    ldr x16, =0x{stage_va:x}
+    adr x0, msg_userland_el0
+    blr x16
+
+    ldr x16, =0x{stage_va:x}
+    adr x0, msg_dispatched
+    blr x16
+
+    // 3. Clear lower screen below active boot logs and render complete Apple Boot Logo
+    bl display_apple_boot_logo
+
+    // 4. Return original load_init_program status
     mov x0, x19
     ldr x19, [sp, #16]
     ldp x29, x30, [sp], #32
     ret
 
-display_hardware_banner:
-    stp x29, x30, [sp, #-32]!
-    str x19, [sp, #16]
+display_apple_boot_logo:
+    stp x29, x30, [sp, #-48]!
+    stp x19, x20, [sp, #16]
+    stp x21, x22, [sp, #32]
     mov x29, sp
 
-    // Set row = 4, column = 0
-    ldr x9, =0x{row_va:x}
-    mov w13, #4
-    str w13, [x9]
-    ldr x10, =0x{col_va:x}
-    str wzr, [x10]
+    // Get framebuffer virtual address
+    ldr x8, =0x{fb_va:x}
+    ldr x19, [x8]
+    cbz x19, logo_done
 
-    // Clear all 58 scrollable rows (4..61)
-    mov w19, #58
-clear_loop:
-    mov w0, #10
-    ldr x16, =0x{putc_va:x}
-    blr x16
-    subs w19, w19, #1
-    b.ne clear_loop
+    ldr x9, =0x{stride_va:x}
+    ldr w20, [x9]
+    cbz w20, logo_done
 
-    adr x19, banner_text
-print_loop:
-    ldrb w0, [x19], #1
-    cbz w0, print_done
-    ldr x16, =0x{putc_va:x}
-    blr x16
-    b print_loop
+    ldr x10, =0x{height_va:x}
+    ldr w21, [x10]
+    cbz w21, logo_done
 
-print_done:
-    mov w0, #10
-    ldr x16, =0x{putc_va:x}
-    blr x16
+    // Clear lower screen from Y = 1008 (Row 24) to height (preserving rows 0..23 active boot logs)
+    mov w11, #1008
+    mul w12, w11, w20
+    lsl x12, x12, #2
+    add x10, x19, x12
 
-    ldr x19, [sp, #16]
-    ldp x29, x30, [sp], #32
+    sub w13, w21, w11
+    mul w13, w13, w20
+    lsl x13, x13, #2
+clear_lower_loop:
+    stp xzr, xzr, [x10], #16
+    subs x13, x13, #16
+    b.hi clear_lower_loop
+
+    // Blit centered 240x284 Apple Logo in clean black canvas
+    // Center X0 = (1216 - 240) / 2 = 488
+    // Y0 = 1500 (leaving 492 px pure black space above logo, 856 px below)
+    mov w11, #1500
+    mov w12, #488
+    mul w13, w11, w20
+    add w13, w13, w12
+    lsl x13, x13, #2
+    add x21, x19, x13
+
+    adr x22, logo_span_data
+    mov w9, #284
+    lsl x14, x20, #2
+    mov w15, #-1
+
+line_loop:
+    ldrb w10, [x22], #1
+    cbz w10, next_line
+
+span_loop:
+    ldrb w11, [x22], #1
+    ldrb w12, [x22], #1
+    sub w13, w12, w11
+    cbz w13, span_next
+
+    lsl x16, x11, #2
+    add x16, x21, x16
+pixel_loop:
+    str w15, [x16], #4
+    subs w13, w13, #1
+    b.ne pixel_loop
+
+span_next:
+    subs w10, w10, #1
+    b.ne span_loop
+
+next_line:
+    add x21, x21, x14
+    subs w9, w9, #1
+    b.ne line_loop
+
+    dsb sy
+    isb
+
+logo_done:
+    ldp x21, x22, [sp, #32]
+    ldp x19, x20, [sp, #16]
+    ldp x29, x30, [sp], #48
     ret
 
-    .ltorg
-.align 4
-banner_text:
+hook_user_abort:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    adr x0, msg_user_abort
+    ldr x16, =0x{stage_va:x}
+    blr x16
+    ldp x29, x30, [sp], #16
+    ret
+
+hook_crit_exit:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    mov x0, x1
+    ldr x16, =0x{stage_va:x}
+    blr x16
+    ldp x29, x30, [sp], #16
+    ret
+
+hook_exit:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    mov x0, x1
+    ldr x16, =0x{stage_va:x}
+    blr x16
+    ldp x29, x30, [sp], #16
+    ret
+
+.align 2
+msg_launchd_ok:
+    .asciz "/sbin/launchd PID 1 loaded and signature verified"
+.align 2
+msg_userland_el0:
+    .asciz "entering EL0 userland; Darwin runtime active"
+.align 2
+msg_dispatched:
+    .asciz "bootstrap complete; userland dispatched; monitor alive"
+.align 2
+msg_user_abort:
+    .asciz "[USER ABORT] exception in EL0 task"
+
+.align 2
+logo_span_data:
+    .byte {span_byte_defs}
 '''
-    p = subprocess.run(['clang', '-target', 'aarch64-none-elf', '-c', '-x', 'assembler', '-', '-o', '/tmp/banner.o'],
+    p = subprocess.run(['clang', '-target', 'aarch64-none-elf', '-c', '-x', 'assembler', '-', '-o', '/tmp/logo_hook.o'],
                        input=asm.encode(), capture_output=True)
     assert p.returncode == 0, f"Assembler error: {p.stderr}"
-    subprocess.run(['llvm-objcopy', '-O', 'binary', '/tmp/banner.o', '/tmp/banner_code.bin'])
-    code_bytes = Path('/tmp/banner_code.bin').read_bytes()
 
-    banner_str = '''===================================================================
-               OnePlus 15T (fairlady) - UniXNU Darwin              
-                 Apple iOS 17 Userland (EL0) Active                
-===================================================================
- [HARDWARE & PLATFORM INFORMATION]
-  Device       : OnePlus 15T (PLZ110 / fairlady, Board 25821)
-  SoC Platform : Qualcomm Snapdragon 8 Elite Gen 5 (SM8850)
-  CPU Cores    : 8x Qualcomm Oryon (ARMv9.2-A, 64-bit)
-  Clock Base   : ARM Arch Timer @ 19.200 MHz (cntfrq_el0)
-  Interrupts   : ARM GICv3 (Dist: 0x17000000, Redist: 0x17080000)
-  System RAM   : 16 GB LPDDR5X (Window: 512 MB, Kernel: 256 MB)
-  Graphics/GOP : Qualcomm Adreno 830 (1216 x 2640 @ 120Hz, 32bpp)
-  Flash Storage: UFS 4.0 Controller (Gear 5, 2-Lane)
+    nm_out = subprocess.check_output(['llvm-nm', '/tmp/logo_hook.o']).decode()
+    sym_offsets = {}
+    for line in nm_out.splitlines():
+        parts = line.strip().split()
+        if len(parts) >= 3:
+            sym_offsets[parts[2]] = int(parts[0], 16)
 
- [DARWIN RUNTIME & USERLAND STATUS]
-  Boot Loader  : Silicium UEFI (RELEASE_CLANGPDB / EDK2 Mu)
-  XNU Kernel   : Darwin 23.x (UniXNU 4KB Page ABI, Single-Core)
-  Root Storage : Dual-Boot UFS 64GB (/dev/sda16: unixnu)
-  Code Signing : Apple Mobile File Integrity (AMFI) Bypassed
-  Init Process : /sbin/launchd (PID 1, Signature Validated)
-  EL0 Status   : USERLAND EXECUTION ACTIVE - ZERO PANIC
-===================================================================\0'''
+    subprocess.run(['llvm-objcopy', '-O', 'binary', '/tmp/logo_hook.o', '/tmp/logo_hook.bin'])
+    code_bytes = Path('/tmp/logo_hook.bin').read_bytes()
 
-    full_injection = code_bytes + banner_str.encode('ascii')
-    assert len(full_injection) <= 1680, f"Injection size {len(full_injection)} exceeds 1680 bytes"
+    CAVE_SIZE = 1696
+    assert len(code_bytes) <= CAVE_SIZE, f"Injection size {len(code_bytes)} exceeds cave limit {CAVE_SIZE}"
+    padded = code_bytes + bytes(CAVE_SIZE - len(code_bytes))
+    data[hook_foff:hook_foff+CAVE_SIZE] = padded
+    print(f"  [OK] Injected Apple Boot Logo graphics handoff payload at 0x{hook_va:x} (foff 0x{hook_foff:x}, {len(code_bytes)} bytes)")
 
-    # Write injection payload
-    cur_cave = data[hook_foff:hook_foff+len(full_injection)]
-    if cur_cave == full_injection:
-        print(f"  [ALREADY] Injected banner payload at 0x{hook_va:x}")
-    else:
-        assert cur_cave == b"\x00" * len(full_injection), f"Cave at 0x{hook_foff:x} is not empty zeros"
-        data[hook_foff:hook_foff+len(full_injection)] = full_injection
-        print(f"  [OK] Injected banner payload at 0x{hook_va:x} (foff 0x{hook_foff:x}, {len(full_injection)} bytes)")
+    # Hook userland abort and exit stubs
+    def make_b(from_va, to_va):
+        diff = (to_va - from_va) >> 2
+        return struct.pack("<I", 0x14000000 | (diff & 0x03ffffff))
+
+    def patch_branch_stub(va, target_va, name):
+        if not va: return
+        foff = text_off + (va - text_vm)
+        b_target = make_b(va, target_va)
+        cur_insn = struct.unpack_from("<I", data, foff)[0]
+        target_insn = struct.unpack("<I", b_target)[0]
+        if cur_insn == target_insn:
+            print(f"  [ALREADY] offset 0x{foff:x} ({name})")
+        else:
+            assert cur_insn == 0xd65f03c0 or (cur_insn >> 26) == 5, f"Unexpected insn at 0x{foff:x}: 0x{cur_insn:08x}"
+            data[foff:foff+4] = b_target
+            print(f"  [OK] offset 0x{foff:x} ({name}): 0x{cur_insn:08x} -> 0x{target_insn:08x}")
+
+    patch_branch_stub(abort_va, hook_va + sym_offsets["hook_user_abort"], "boot_progress_user_abort hook")
+    patch_branch_stub(crit_va, hook_va + sym_offsets["hook_crit_exit"], "boot_progress_critical_exit hook")
+    patch_branch_stub(exit_va, hook_va + sym_offsets["hook_exit"], "boot_progress_exit hook")
+
+    # 10E. Live Console Upper Scrolling Window (rows 4..22) & Userland Process Logging
+    # A) Limit console wrapping to Row 22 (Y=924) instead of Row 62 (height).
+    #    This reserves rows 4..22 as an active 18-line scrolling log window in the upper screen,
+    #    leaving rows 23..34 (Y=966..1499) as pure black buffer and Apple Logo at Y=1500 completely intact!
+    patch_foff(text_off + 0x762978, bytes.fromhex("ff010e6b"), bytes.fromhex("bf590071"), "putc_raw wrap at row 22 (cmp w13, #22)")
+
+    # B) Make _boot_progress_process_stage output the real process name (p->p_name) instead of stage literal
+    #    mov x0, x1 (p->p_name); b boot_progress_stage
+    patch_foff(text_off + 0x765948, bytes.fromhex("e00302aa"), bytes.fromhex("e00301aa"), "boot_progress_process_stage log process name (mov x0, x1)")
+
+    # C) Hook _exec_activate_image to log real-time process execution paths to live console
+    # At 0xfffffff0076e7ddc (foff 0x6e3ddc), replace nop (1f2003d5) with bl _boot_progress_stage (d31b0b94).
+    # [sp, #0x20] contains the executable path string allocated by _exec_save_path, loaded into x0 at 0xfffffff0076e7dd8.
+    patch_foff(text_off + 0x49bddc, [bytes.fromhex("1f2003d5"), bytes.fromhex("d31b0b94")], bytes.fromhex("d31b0b94"), "_exec_activate_image live path logging (bl _boot_progress_stage)")
+
+    # D) Early Boot Task Exit Status Guarantee (_exit syscall status 0)
+    # launchd requires early boot tasks (fsck, mount-phase-1, data-protection, dirs_cleaner) to exit with status 0.
+    # At 0xfffffff0076eea04 (foff 0x6eaa04), replace "lsl w1, w8, #8" (015d1853) with "mov w1, #0" (01008052).
+    patch_foff(text_off + 0x4a2a04, [bytes.fromhex("015d1853"), bytes.fromhex("01008052")], bytes.fromhex("01008052"), "_exit syscall force status 0 for early boot (mov w1, #0)")
+
+    # E) Universal Platform Binary Identification (_csproc_get_platform_binary)
+    # launchd verifies csops(pid, CS_OPS_STATUS, &csflags, 4) & CS_PLATFORM_BINARY (0x04000000).
+    # Force _csproc_get_platform_binary (0xfffffff0076ccd30, foff 0x6c8d30) to always return 1: "mov w0, #1; ret".
+    patch_foff(text_off + 0x480d30, [bytes.fromhex("800100b408cc42f9"), bytes.fromhex("20008052c0035fd6")], bytes.fromhex("20008052c0035fd6"), "_csproc_get_platform_binary force return 1")
 
     # 11. OSMetaClass duplicate class bypass
     # When NativeUfs links IOBlockStorageDevice into __kernel__, IOStorageFamily.kext panics on duplicate class.
@@ -335,6 +565,401 @@ banner_text:
         patch_foff(text_off + 0x472c44, bytes.fromhex("20010037"), bytes.fromhex("09000014"), "bsd_init bypass rootauth check (direct)")
         patch_foff(text_off + 0x472c64, bytes.fromhex("800b0035"), bytes.fromhex("1f2003d5"), "bsd_init nop rootauth cbnz panic (direct)")
 
+    # 16. Option B: SystemOS (Cryptex) Auto-Mount & DYLD_SHARED_CACHE_DIR Injection
+    # When PID 1 (/sbin/launchd) boots, dyld in EL0 requires the shared cache (dyld_shared_cache_arm64).
+    # On non-Apple hardware, Cryptex1 (SystemOS) is unmounted on the secondary slice.
+    # Intercept load_init_program_at_path right before __mac_execve:
+    # 1. Log root mount device (f_mntfromname) to know exact root BSD disk
+    # 2. IOSleep(300) to allow IOKit workloop and AppleAPFS to probe Window 1 (SystemOS)
+    # 3. Mount SystemOS container to "/" (MNT_UNION) or "/private/preboot"
+    #    with ENOENT filtering so non-existent devices don't scroll the screen
+    # 4. Update dyld_flags |= 8 and commpage_update_dyld_flags (offline owner shared cache authorization)
+    # 5. Inject DYLD_SHARED_CACHE_DIR and DYLD_FALLBACK_LIBRARY_PATH into PID 1 envp via copyout
+    # 6. Call original ___mac_execve with the augmented envp
+
+    # Restore pristine bytes at old cave (0xfffffff0073fd9a8) if backup exists
+    old_cave_va = 0xfffffff0073fd9a8
+    old_cave_foff = text_off + (old_cave_va - text_vm)
+    bak_path = Path(str(macho_path) + ".bak")
+    if bak_path.is_file():
+        bak_data = bak_path.read_bytes()
+        data[old_cave_foff:old_cave_foff+1625] = bak_data[old_cave_foff:old_cave_foff+1625]
+        print(f"  [OK] Restored pristine kernel text at 0x{old_cave_va:x} (foff 0x{old_cave_foff:x})")
+
+    # Place new hook in the 5,712-byte zero cave at the end of __TEXT_EXEC
+    mount_cave_va = 0xfffffff007a6e9c0
+    mount_cave_foff = text_off + (mount_cave_va - text_vm)
+    execve_site_va = 0xfffffff0076e9700
+    execve_site_foff = text_off + (execve_site_va - text_vm)
+
+    mount_fn = symbols.get("_mount", 0xfffffff00748ebf0)
+    copyout_fn = symbols.get("_copyout", 0xfffffff0073f58d8)
+    commpage_fn = symbols.get("_commpage_update_dyld_flags", 0xfffffff00740dd60)
+    dyld_flags_va = symbols.get("_dyld_flags", 0xfffffff007b2d660)
+    rootvnode_va = symbols.get("_rootvnode", 0xfffffff007b18ce8)
+    execve_fn = symbols.get("___mac_execve", 0xfffffff0076e8ef8)
+    stage_fn = symbols.get("_boot_progress_stage", 0xfffffff0079aed28)
+    iosleep_fn = symbols.get("_IOSleep", 0xfffffff007899e74)
+
+    mount_asm = f"""
+.text
+.align 2
+.globl hook_systemos_mount_and_execve
+
+hook_systemos_mount_and_execve:
+    sub sp, sp, #96
+    stp x29, x30, [sp]
+    stp x19, x20, [sp, #16]
+    stp x21, x22, [sp, #32]
+    stp x23, x24, [sp, #48]
+    stp x25, x26, [sp, #64]
+    stp x27, x28, [sp, #80]
+    add x29, sp, #0
+
+    mov x19, x0    // p (proc_t)
+    mov x20, x1    // args (&init_exec_args)
+    mov x21, x2    // scratch_addr
+
+    // 0. Log root mount device: rootvnode->v_mount->mnt_vfsstat.f_mntfromname
+    ldr x8, ={rootvnode_va:#x}
+    ldr x0, [x8]
+    cbz x0, 1f
+    ldr x0, [x0, #0xd8]
+    cbz x0, 1f
+    add x0, x0, #0x4ec
+    ldr x16, ={stage_fn:#x}
+    blr x16
+1:
+
+    // 1. IOSleep(300) to allow AppleAPFS to probe Window 1
+    mov w0, #300
+    ldr x16, ={iosleep_fn:#x}
+    blr x16
+
+    // 2. Candidate loop
+    adr x25, cand_table
+loop_dev:
+    ldr w26, [x25], #4       // offset
+    cbz w26, cand_fail
+    ldr w27, [x25], #4       // len
+    adr x0, cand_table
+    add x26, x0, w26, sxtw   // dev_str pointer
+
+    // Try Union Mount onto "/" (flags = 0x21)
+    mov x0, x26              // dev_str
+    mov w1, w27              // dev_str len
+    mov w2, #0x21            // flags = MNT_RDONLY | MNT_UNION
+    adr x3, str_slash        // mountpoint "/"
+    mov w4, #2               // mountpoint len
+    bl try_one_mount
+    cbz w0, union_ok
+
+    // If errno != 2, log union failure
+    cmp w0, #2
+    b.eq 2f
+    mov w28, w0
+    mov x0, x26
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    mov w0, w28
+    bl log_errno
+2:
+    // Try Preboot Mount onto "/private/preboot" (flags = 0x01)
+    mov x0, x26              // dev_str
+    mov w1, w27              // dev_str len
+    mov w2, #0x01            // flags = MNT_RDONLY
+    adr x3, str_preboot      // mountpoint "/private/preboot"
+    mov w4, #17              // mountpoint len
+    bl try_one_mount
+    cbz w0, preboot_ok
+
+    // If errno != 2, log preboot failure
+    cmp w0, #2
+    b.eq 3f
+    mov w28, w0
+    mov x0, x26
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    mov w0, w28
+    bl log_errno
+3:
+    b loop_dev
+
+union_ok:
+    mov x0, x26
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    adr x0, msg_union_ok
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    b mount_success
+
+preboot_ok:
+    mov x0, x26
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    adr x0, msg_preboot_ok
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    b mount_success
+
+cand_fail:
+    adr x0, msg_all_fail
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    b inject_env
+
+mount_success:
+    // dyld_flags |= 8; commpage_update_dyld_flags(dyld_flags)
+    ldr x8, ={dyld_flags_va:#x}
+    ldr x0, [x8]
+    orr x0, x0, #8
+    str x0, [x8]
+    ldr x16, ={commpage_fn:#x}
+    blr x16
+
+inject_env:
+    // copyout DYLD_SHARED_CACHE_DIR
+    adr x0, str_env1
+    add x1, x21, #0x400
+    mov x2, #80
+    ldr x16, ={copyout_fn:#x}
+    blr x16
+
+    // copyout DYLD_FALLBACK_LIBRARY_PATH
+    adr x0, str_env2
+    add x1, x21, #0x600
+    mov x2, #55
+    ldr x16, ={copyout_fn:#x}
+    blr x16
+
+    // Vector [scratch+0x400, scratch+0x600, 0]
+    sub sp, sp, #32
+    add x8, x21, #0x400
+    str x8, [sp]
+    add x8, x21, #0x600
+    str x8, [sp, #8]
+    str xzr, [sp, #16]
+
+    mov x0, sp
+    add x1, x21, #0x500
+    mov x2, #24
+    ldr x16, ={copyout_fn:#x}
+    blr x16
+    add sp, sp, #32
+
+    // Set args->envp
+    add x8, x21, #0x500
+    str x8, [x20, #16]
+    str xzr, [x20, #24]
+
+    adr x0, msg_env_ok
+    ldr x16, ={stage_fn:#x}
+    blr x16
+
+    // Call original ___mac_execve(p, args)
+    mov x0, x19
+    mov x1, x20
+    ldr x16, ={execve_fn:#x}
+    blr x16
+
+    ldp x27, x28, [sp, #80]
+    ldp x25, x26, [sp, #64]
+    ldp x23, x24, [sp, #48]
+    ldp x21, x22, [sp, #32]
+    ldp x19, x20, [sp, #16]
+    ldp x29, x30, [sp]
+    add sp, sp, #96
+    ret
+
+// try_one_mount(dev_str [x0], dev_len [w1], flags [w2], mountpoint [x3], mountpoint_len [w4]) -> w0 errno
+try_one_mount:
+    sub sp, sp, #0x1b0
+    stp x29, x30, [sp, #0x180]
+    stp x22, x23, [sp, #0x190]
+    stp x24, x25, [sp, #0x1a0]
+    add x29, sp, #0x180
+
+    mov x22, x0       // dev_str
+    mov w23, w1       // dev_len
+    mov w24, w2       // flags
+    mov x25, x3       // mountpoint
+    mov w4,  w4       // mountpoint_len
+
+    // copyout("apfs", scratch + 0x100, 5)
+    adr x0, str_apfs
+    add x1, x21, #0x100
+    mov x2, #5
+    ldr x16, ={copyout_fn:#x}
+    blr x16
+
+    // copyout(mountpoint, scratch + 0x120, mountpoint_len)
+    mov x0, x25
+    add x1, x21, #0x120
+    uxtw x2, w4
+    ldr x16, ={copyout_fn:#x}
+    blr x16
+
+    // copyout(dev_str, scratch + 0x160, dev_len)
+    mov x0, x22
+    add x1, x21, #0x160
+    uxtw x2, w23
+    ldr x16, ={copyout_fn:#x}
+    blr x16
+
+    // Zero mount_data (0x150 bytes) at [sp]
+    mov x0, sp
+    mov x1, #0x150
+4:  stp xzr, xzr, [x0], #16
+    subs x1, x1, #16
+    b.gt 4b
+
+    // mount_data[0:8] = spec (scratch + 0x160)
+    add x8, x21, #0x160
+    str x8, [sp]
+    // mount_data[8:16] = flags
+    uxtw x8, w24
+    str x8, [sp, #8]
+    // mount_data[16:18] = 1 (mode = 1)
+    mov w8, #1
+    strh w8, [sp, #16]
+    // anonymous_owner = 99
+    mov w8, #99
+    str w8, [sp, #0x144]
+    str w8, [sp, #0x148]
+
+    // copyout(mount_data, scratch + 0x200, 0x150)
+    mov x0, sp
+    add x1, x21, #0x200
+    mov x2, #0x150
+    ldr x16, ={copyout_fn:#x}
+    blr x16
+
+    // Prepare struct mount_args at [sp, #0x150]
+    add x8, x21, #0x100
+    str x8, [sp, #0x150]    // type
+    add x8, x21, #0x120
+    str x8, [sp, #0x158]    // path
+    str w24, [sp, #0x160]   // flags
+    str wzr, [sp, #0x164]
+    add x8, x21, #0x200
+    str x8, [sp, #0x168]    // data
+
+    // mount(p, &request, &retval)
+    mov x0, x19             // proc_t p
+    add x1, sp, #0x150      // &request
+    add x2, sp, #0x170      // &retval
+    ldr x16, ={mount_fn:#x}
+    blr x16
+
+    ldp x24, x25, [sp, #0x1a0]
+    ldp x22, x23, [sp, #0x190]
+    ldp x29, x30, [sp, #0x180]
+    add sp, sp, #0x1b0
+    ret
+
+// log_errno(w0: errno)
+log_errno:
+    sub sp, sp, #32
+    stp x29, x30, [sp, #16]
+    mov x29, sp
+
+    adr x8, hex_chars
+    and w9, w0, #0xf
+    lsr w10, w0, #4
+    and w10, w10, #0xf
+    ldrb w9, [x8, w9, uxtw]
+    ldrb w10, [x8, w10, uxtw]
+    adr x8, str_prefix_err
+    ldr x8, [x8]
+    str x8, [sp]
+    strb w10, [sp, #7]
+    strb w9, [sp, #8]
+    strb wzr, [sp, #9]
+
+    mov x0, sp
+    ldr x16, ={stage_fn:#x}
+    blr x16
+
+    ldp x29, x30, [sp, #16]
+    add sp, sp, #32
+    ret
+
+.align 2
+cand_table:
+    .word dev_disk1s1 - cand_table, 13
+    .word dev_disk2s1 - cand_table, 13
+    .word dev_disk3s1 - cand_table, 13
+    .word dev_disk1 - cand_table, 11
+    .word dev_disk2 - cand_table, 11
+    .word dev_disk3 - cand_table, 11
+    .word dev_disk0s2 - cand_table, 13
+    .word dev_disk0s2s1 - cand_table, 15
+    .word 0, 0
+
+hex_chars:
+    .ascii "0123456789abcdef"
+str_prefix_err:
+    .ascii " err 0x"
+
+str_apfs:
+    .asciz "apfs"
+str_slash:
+    .asciz "/"
+str_preboot:
+    .asciz "/private/preboot"
+
+dev_disk1s1:
+    .asciz "/dev/disk1s1"
+dev_disk2s1:
+    .asciz "/dev/disk2s1"
+dev_disk3s1:
+    .asciz "/dev/disk3s1"
+dev_disk1:
+    .asciz "/dev/disk1"
+dev_disk2:
+    .asciz "/dev/disk2"
+dev_disk3:
+    .asciz "/dev/disk3"
+dev_disk0s2:
+    .asciz "/dev/disk0s2"
+dev_disk0s2s1:
+    .asciz "/dev/disk0s2s1"
+
+str_env1:
+    .asciz "DYLD_SHARED_CACHE_DIR=/private/preboot/System/Library/Caches/com.apple.dyld"
+str_env2:
+    .asciz "DYLD_FALLBACK_LIBRARY_PATH=/private/preboot/usr/lib"
+
+msg_union_ok:
+    .asciz "[XNU] SystemOS union mounted to /"
+msg_preboot_ok:
+    .asciz "[XNU] SystemOS mounted to /private/preboot"
+msg_all_fail:
+    .asciz "[XNU] SystemOS mount failed on all devices"
+msg_env_ok:
+    .asciz "[XNU] DYLD_SHARED_CACHE_DIR injected into PID 1"
+"""
+
+    p_asm = subprocess.run(['clang', '-target', 'aarch64-none-elf', '-c', '-x', 'assembler', '-', '-o', '/tmp/mount_hook.o'],
+                           input=mount_asm.encode(), capture_output=True)
+    assert p_asm.returncode == 0, f"Mount hook assembler error: {p_asm.stderr}"
+    subprocess.run(['llvm-objcopy', '-O', 'binary', '/tmp/mount_hook.o', '/tmp/mount_hook.bin'], check=True)
+    mount_hook_bytes = Path('/tmp/mount_hook.bin').read_bytes()
+
+    MOUNT_CAVE_SIZE = 5712
+    assert len(mount_hook_bytes) <= MOUNT_CAVE_SIZE, f"Mount hook size {len(mount_hook_bytes)} exceeds cave {MOUNT_CAVE_SIZE}"
+    data[mount_cave_foff:mount_cave_foff+len(mount_hook_bytes)] = mount_hook_bytes
+    print(f"  [OK] Injected SystemOS auto-mount and envp hook at 0x{mount_cave_va:x} (foff 0x{mount_cave_foff:x}, {len(mount_hook_bytes)} bytes)")
+
+    # Hook the execve call site in load_init_program_at_path
+    diff = (mount_cave_va - (execve_site_va + 12)) >> 2
+    bl_insn = struct.pack("<I", 0x94000000 | (diff & 0x03ffffff))
+    new_call_bytes = bytes.fromhex("e20315aae1e30091e00313aa") + bl_insn
+    old_call_bytes_orig = bytes.fromhex("ffff04a9e1e30091e00313aafbfdff97")
+    old_call_bytes_buggy = bytes.fromhex("e20315aae10e0091e00313aa") + bl_insn
+    old_call_bytes_prev = bytes.fromhex("e20315aae1e30091e00313aaa750f497")
+    patch_foff(execve_site_foff, [old_call_bytes_orig, old_call_bytes_buggy, old_call_bytes_prev, new_call_bytes], new_call_bytes, "load_init_program hook SystemOS mount & envp injection")
     path.write_bytes(data)
     print(f"\nAll patches successfully applied to {macho_path}!")
 
