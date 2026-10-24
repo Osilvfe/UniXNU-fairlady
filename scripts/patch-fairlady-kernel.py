@@ -277,6 +277,20 @@ banner_text:
     patch_foff(text_off + 0x757470, bytes.fromhex("a101a052"), bytes.fromhex("0102a052"), "inspectContextBanks map 0x100000")
     patch_foff(text_off + 0x757500, bytes.fromhex("7f410371"), bytes.fromhex("7f010471"), "inspectContextBanks max 0x100 pages")
 
+    # 13. SM8850 SMMU UFS stream takeover (firmware handoff SMR1 / S2CR1)
+    # On SM8850 (fairlady), firmware hands off pre-configured SMR1 (0x80000060) and S2CR1 (1).
+    # When NativeUfs sees stream 0x60 mapped to bank 1 (!ourBank), it triggers "conflicting UFS stream mapping".
+    # Fix: Allow taking over the firmware-provided SMR slot and re-pointing S2CR to our dedicated bypass bank (111).
+    if plan_fn:
+        plan_foff = text_off + (plan_fn - text_vm)
+        patch_foff(plan_foff + 0x13c, bytes.fromhex("7f010072"), bytes.fromhex("df010071"), "planUfsSmmuBank retain matching slot (cmp w14, #0)")
+        patch_foff(plan_foff + 0x1a0, bytes.fromhex("ad01032a"), bytes.fromhex("1f2003d5"), "planUfsSmmuBank bypass !ourBank conflict (nop)")
+        patch_foff(plan_foff + 0x1a8, bytes.fromhex("2b008052"), bytes.fromhex("6b000052"), "planUfsSmmuBank reuse = ourBank (eor w11, w3, #1)")
+    else:
+        patch_foff(text_off + 0x75b384, bytes.fromhex("7f010072"), bytes.fromhex("df010071"), "planUfsSmmuBank retain matching slot (direct)")
+        patch_foff(text_off + 0x75b3e8, bytes.fromhex("ad01032a"), bytes.fromhex("1f2003d5"), "planUfsSmmuBank bypass !ourBank conflict (direct)")
+        patch_foff(text_off + 0x75b3f0, bytes.fromhex("2b008052"), bytes.fromhex("6b000052"), "planUfsSmmuBank reuse = ourBank (direct)")
+
     path.write_bytes(data)
     print(f"\nAll patches successfully applied to {macho_path}!")
 

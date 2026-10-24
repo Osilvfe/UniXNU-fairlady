@@ -3464,6 +3464,30 @@ index c30f5a9..f17cb42 100644
      p.error = "unsupported SMMU geometry"; return p;
    }
    if (count > 128) count = 128; // Firmware's reliably accessible groups only.
+@@ -47,7 +47,7 @@ static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes
+   for (unsigned i = 0; i < count; ++i) {
+     uint32_t smr = read(0x800 + 4 * i);
+     if (!(smr & 0x80000000U)) {
+-      if (!p.reuse) p.slot = i;
++      if (!matches) p.slot = i;
+       continue;
+     }
+     uint32_t s2cr = read(0xc00 + 4 * i);
+@@ -56,11 +56,12 @@ static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes
+     bool ourBank = ((s2cr >> 16) & 3) == 0 && (s2cr & 255) == p.bank;
+     if (match) {
+       ++matches;
+-      if (matches > 1 || mask || !ourBank) {
++      if (matches > 1 || mask) {
+         p.slot = i; p.smr = smr; p.s2cr = s2cr;
+         p.error = "conflicting UFS stream mapping"; return p;
+       }
+-      p.reuse = true; p.slot = i;
++      p.slot = i;
++      p.reuse = ourBank;
+     } else if (ourBank) {
+       p.slot = i; p.smr = smr; p.s2cr = s2cr;
+       p.error = "reserved context bank already used"; return p;
 diff --git a/drivers/NativeUfs/RootLayout.h b/drivers/NativeUfs/RootLayout.h
 index 4a596c8..21b87ca 100644
 --- a/drivers/NativeUfs/RootLayout.h
