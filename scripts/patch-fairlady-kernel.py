@@ -592,7 +592,9 @@ logo_span_data:
     execve_site_va = 0xfffffff0076e9700
     execve_site_foff = text_off + (execve_site_va - text_vm)
 
-    mount_fn = symbols.get("_mount", 0xfffffff00748ebf0)
+    # The true syscall entry point of mount() in XNU (vfs_syscalls.c) is at 0xfffffff00748e3f0.
+    # Note: symbols.get("_mount") in this Mach-O resolves to a non-entry stub/tail (0xfffffff00748ebf0).
+    mount_fn = 0xfffffff00748e3f0
     copyout_fn = symbols.get("_copyout", 0xfffffff0073f58d8)
     commpage_fn = symbols.get("_commpage_update_dyld_flags", 0xfffffff00740dd60)
     dyld_flags_va = symbols.get("_dyld_flags", 0xfffffff007b2d660)
@@ -649,26 +651,7 @@ loop_dev:
     adr x0, cand_table
     add x26, x0, w26, sxtw   // dev_str pointer
 
-    // Target A: Try Mount onto "/mnt1" (flags = 0x01: MNT_RDONLY)
-    mov x0, x26              // dev_str
-    mov w1, w27              // dev_str len
-    mov w2, #0x01            // flags = MNT_RDONLY
-    adr x3, str_mnt1         // mountpoint "/mnt1"
-    mov w4, #6               // mountpoint len
-    bl try_one_mount
-    cbz w0, mnt1_ok
-
-    // If errno != 2, log mnt1 failure
-    cmp w0, #2
-    b.eq 2f
-    mov w28, w0
-    mov x0, x26
-    ldr x16, ={stage_fn:#x}
-    blr x16
-    mov w0, w28
-    bl log_errno
-2:
-    // Target B: Try Preboot Mount onto "/private/preboot" (flags = 0x01)
+    // Target A: Try Preboot Mount onto "/private/preboot" (flags = 0x01: MNT_RDONLY)
     mov x0, x26              // dev_str
     mov w1, w27              // dev_str len
     mov w2, #0x01            // flags = MNT_RDONLY
@@ -678,6 +661,25 @@ loop_dev:
     cbz w0, preboot_ok
 
     // If errno != 2, log preboot failure
+    cmp w0, #2
+    b.eq 2f
+    mov w28, w0
+    mov x0, x26
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    mov w0, w28
+    bl log_errno
+2:
+    // Target B: Try Mount onto "/mnt1" (flags = 0x01: MNT_RDONLY)
+    mov x0, x26              // dev_str
+    mov w1, w27              // dev_str len
+    mov w2, #0x01            // flags = MNT_RDONLY
+    adr x3, str_mnt1         // mountpoint "/mnt1"
+    mov w4, #6               // mountpoint len
+    bl try_one_mount
+    cbz w0, mnt1_ok
+
+    // If errno != 2, log mnt1 failure
     cmp w0, #2
     b.eq 3f
     mov w28, w0
@@ -914,15 +916,11 @@ log_errno:
 .align 2
 cand_table:
     .word dev_disk3s1 - cand_table, 13
-    .word dev_disk3s2 - cand_table, 13
+    .word dev_disk3 - cand_table, 11
     .word dev_disk2s1 - cand_table, 13
-    .word dev_disk2s2 - cand_table, 13
+    .word dev_disk2 - cand_table, 11
     .word dev_disk4s1 - cand_table, 13
-    .word dev_disk4s2 - cand_table, 13
-    .word dev_disk1s1 - cand_table, 13
-    .word dev_disk1s2 - cand_table, 13
-    .word dev_disk0s1 - cand_table, 13
-    .word dev_disk0s2 - cand_table, 13
+    .word dev_disk4 - cand_table, 11
     .word 0, 0
 
 hex_chars:
@@ -941,24 +939,16 @@ str_preboot:
 
 dev_disk3s1:
     .asciz "/dev/disk3s1"
-dev_disk3s2:
-    .asciz "/dev/disk3s2"
+dev_disk3:
+    .asciz "/dev/disk3"
 dev_disk2s1:
     .asciz "/dev/disk2s1"
-dev_disk2s2:
-    .asciz "/dev/disk2s2"
+dev_disk2:
+    .asciz "/dev/disk2"
 dev_disk4s1:
     .asciz "/dev/disk4s1"
-dev_disk4s2:
-    .asciz "/dev/disk4s2"
-dev_disk1s1:
-    .asciz "/dev/disk1s1"
-dev_disk1s2:
-    .asciz "/dev/disk1s2"
-dev_disk0s1:
-    .asciz "/dev/disk0s1"
-dev_disk0s2:
-    .asciz "/dev/disk0s2"
+dev_disk4:
+    .asciz "/dev/disk4"
 
 str_env1_mnt1:
     .asciz "DYLD_SHARED_CACHE_DIR=/mnt1/System/Library/Caches/com.apple.dyld"
