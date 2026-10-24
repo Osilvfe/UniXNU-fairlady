@@ -16,6 +16,7 @@ Applies all systematic fixes to kernel.prelinked.macho:
 12. SMMU: expand geometry limits for SM8850 (112 context banks, 1 MiB MMIO)
 13. SMMU: take over bootloader pre-mapped UFS stream (SMR1/S2CR1)
 14. Native Root: bypass verified block policy and publish block storage devices directly
+15. Rootauth: bypass FSIOC_KERNEL_ROOTAUTH sealed volume check in bsd_init
 """
 
 import os
@@ -320,6 +321,19 @@ banner_text:
         pub_loop_bytes = bytes.fromhex("f40740f995100090b5423291760240f9170080d2ff0214ebca000054a07a77f8e10316aa2df8ff97f7060091faffff171a0080528f000014")
         old_discard_bytes = bytes.fromhex("e8bcfff0086d0d91a80200f948008052a82e01b9f60740f9d40600d197100090f7423291f37a74f895100090b5c23291130200b4a86a7438")
         patch_foff(text_off + (0xfffffff0079a6e44 - text_vm), old_discard_bytes, pub_loop_bytes, "ufsPrepareRootWindows direct block publisher loop (direct)")
+
+    # 15. Rootvp Authentication Bypass (FSIOC_KERNEL_ROOTAUTH bypass in bsd_init)
+    # When mounting unsigned root volume, VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH) fails
+    # with "rootvp not authenticated after mounting @bsd_init.c:1101".
+    # Bypass this check so bsd_init accepts the mounted APFS root volume and proceeds to launchd.
+    bsd_init_fn = symbols.get("_bsd_init")
+    if bsd_init_fn:
+        bi_foff = text_off + (bsd_init_fn - text_vm)
+        patch_foff(bi_foff + 0xa84, bytes.fromhex("20010037"), bytes.fromhex("09000014"), "bsd_init bypass rootauth check (b 0x76bec68)")
+        patch_foff(bi_foff + 0xaa4, bytes.fromhex("800b0035"), bytes.fromhex("1f2003d5"), "bsd_init nop rootauth cbnz panic")
+    else:
+        patch_foff(text_off + 0x472c44, bytes.fromhex("20010037"), bytes.fromhex("09000014"), "bsd_init bypass rootauth check (direct)")
+        patch_foff(text_off + 0x472c64, bytes.fromhex("800b0035"), bytes.fromhex("1f2003d5"), "bsd_init nop rootauth cbnz panic (direct)")
 
     path.write_bytes(data)
     print(f"\nAll patches successfully applied to {macho_path}!")
