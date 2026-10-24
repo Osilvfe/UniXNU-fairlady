@@ -577,14 +577,14 @@ logo_span_data:
     # 5. Inject DYLD_SHARED_CACHE_DIR and DYLD_FALLBACK_LIBRARY_PATH into PID 1 envp via copyout
     # 6. Call original ___mac_execve with the augmented envp
 
-    # Restore pristine bytes at old cave (0xfffffff0073fd9a8) if backup exists
+    # Restore pristine zero padding and ARM64 exception vectors at old cave (0xfffffff0073fd9a8)
     old_cave_va = 0xfffffff0073fd9a8
     old_cave_foff = text_off + (old_cave_va - text_vm)
-    bak_path = Path(str(macho_path) + ".bak")
-    if bak_path.is_file():
-        bak_data = bak_path.read_bytes()
-        data[old_cave_foff:old_cave_foff+1625] = bak_data[old_cave_foff:old_cave_foff+1625]
-        print(f"  [OK] Restored pristine kernel text at 0x{old_cave_va:x} (foff 0x{old_cave_foff:x})")
+    vec_foff = text_off + (0xfffffff0073fe000 - text_vm)
+    # The pristine area was 1624 bytes of zero padding followed by 00040014 at 0x3fa000 (_ExceptionVectorsBase)
+    data[old_cave_foff:vec_foff] = bytes(vec_foff - old_cave_foff)
+    data[vec_foff:vec_foff+4] = bytes.fromhex("00040014")
+    print(f"  [OK] Restored pristine zero padding and ARM64 exception vector at 0x{old_cave_va:x} (foff 0x{old_cave_foff:x})")
 
     # Place new hook in the 5,712-byte zero cave at the end of __TEXT_EXEC
     mount_cave_va = 0xfffffff007a6e9c0
@@ -636,6 +636,10 @@ hook_systemos_mount_and_execve:
     ldr x16, ={iosleep_fn:#x}
     blr x16
 
+    // Default env pointers (preboot)
+    adr x22, str_env1_preboot
+    adr x23, str_env2_preboot
+
     // 2. Candidate loop
     adr x25, cand_table
 loop_dev:
@@ -645,16 +649,16 @@ loop_dev:
     adr x0, cand_table
     add x26, x0, w26, sxtw   // dev_str pointer
 
-    // Try Union Mount onto "/" (flags = 0x21)
+    // Target A: Try Mount onto "/mnt1" (flags = 0x01: MNT_RDONLY)
     mov x0, x26              // dev_str
     mov w1, w27              // dev_str len
-    mov w2, #0x21            // flags = MNT_RDONLY | MNT_UNION
-    adr x3, str_slash        // mountpoint "/"
-    mov w4, #2               // mountpoint len
+    mov w2, #0x01            // flags = MNT_RDONLY
+    adr x3, str_mnt1         // mountpoint "/mnt1"
+    mov w4, #6               // mountpoint len
     bl try_one_mount
-    cbz w0, union_ok
+    cbz w0, mnt1_ok
 
-    // If errno != 2, log union failure
+    // If errno != 2, log mnt1 failure
     cmp w0, #2
     b.eq 2f
     mov w28, w0
@@ -664,7 +668,7 @@ loop_dev:
     mov w0, w28
     bl log_errno
 2:
-    // Try Preboot Mount onto "/private/preboot" (flags = 0x01)
+    // Target B: Try Preboot Mount onto "/private/preboot" (flags = 0x01)
     mov x0, x26              // dev_str
     mov w1, w27              // dev_str len
     mov w2, #0x01            // flags = MNT_RDONLY
@@ -683,15 +687,26 @@ loop_dev:
     mov w0, w28
     bl log_errno
 3:
+    // Target C: Try Union Mount onto "/" (flags = 0x21: MNT_RDONLY | MNT_UNION)
+    mov x0, x26              // dev_str
+    mov w1, w27              // dev_str len
+    mov w2, #0x21            // flags = MNT_RDONLY | MNT_UNION
+    adr x3, str_slash        // mountpoint "/"
+    mov w4, #2               // mountpoint len
+    bl try_one_mount
+    cbz w0, union_ok
+
     b loop_dev
 
-union_ok:
+mnt1_ok:
     mov x0, x26
     ldr x16, ={stage_fn:#x}
     blr x16
-    adr x0, msg_union_ok
+    adr x0, msg_mnt1_ok
     ldr x16, ={stage_fn:#x}
     blr x16
+    adr x22, str_env1_mnt1
+    adr x23, str_env2_mnt1
     b mount_success
 
 preboot_ok:
@@ -699,6 +714,17 @@ preboot_ok:
     ldr x16, ={stage_fn:#x}
     blr x16
     adr x0, msg_preboot_ok
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    adr x22, str_env1_preboot
+    adr x23, str_env2_preboot
+    b mount_success
+
+union_ok:
+    mov x0, x26
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    adr x0, msg_union_ok
     ldr x16, ={stage_fn:#x}
     blr x16
     b mount_success
@@ -719,15 +745,15 @@ mount_success:
     blr x16
 
 inject_env:
-    // copyout DYLD_SHARED_CACHE_DIR
-    adr x0, str_env1
+    // copyout DYLD_SHARED_CACHE_DIR from [x22]
+    mov x0, x22
     add x1, x21, #0x400
     mov x2, #80
     ldr x16, ={copyout_fn:#x}
     blr x16
 
-    // copyout DYLD_FALLBACK_LIBRARY_PATH
-    adr x0, str_env2
+    // copyout DYLD_FALLBACK_LIBRARY_PATH from [x23]
+    mov x0, x23
     add x1, x21, #0x600
     mov x2, #55
     ldr x16, ={copyout_fn:#x}
@@ -763,16 +789,16 @@ inject_env:
     ldr x16, ={execve_fn:#x}
     blr x16
 
-    ldp x27, x28, [sp, #80]
-    ldp x25, x26, [sp, #64]
-    ldp x23, x24, [sp, #48]
-    ldp x21, x22, [sp, #32]
-    ldp x19, x20, [sp, #16]
     ldp x29, x30, [sp]
+    ldp x19, x20, [sp, #16]
+    ldp x21, x22, [sp, #32]
+    ldp x23, x24, [sp, #48]
+    ldp x25, x26, [sp, #64]
+    ldp x27, x28, [sp, #80]
     add sp, sp, #96
     ret
 
-// try_one_mount(dev_str [x0], dev_len [w1], flags [w2], mountpoint [x3], mountpoint_len [w4]) -> w0 errno
+// try_one_mount(x0: dev_str, w1: dev_len, w2: flags, x3: mountpoint, w4: mountpoint_len) -> w0: errno
 try_one_mount:
     sub sp, sp, #0x1b0
     stp x29, x30, [sp, #0x180]
@@ -784,7 +810,7 @@ try_one_mount:
     mov w23, w1       // dev_len
     mov w24, w2       // flags
     mov x25, x3       // mountpoint
-    mov w4,  w4       // mountpoint_len
+    mov w5,  w4       // mountpoint_len
 
     // copyout("apfs", scratch + 0x100, 5)
     adr x0, str_apfs
@@ -796,7 +822,7 @@ try_one_mount:
     // copyout(mountpoint, scratch + 0x120, mountpoint_len)
     mov x0, x25
     add x1, x21, #0x120
-    uxtw x2, w4
+    uxtw x2, w5
     ldr x16, ={copyout_fn:#x}
     blr x16
 
@@ -888,13 +914,14 @@ log_errno:
 .align 2
 cand_table:
     .word dev_disk1s1 - cand_table, 13
+    .word dev_disk0s1 - cand_table, 13
+    .word dev_disk1s2 - cand_table, 13
+    .word dev_disk0s2 - cand_table, 13
     .word dev_disk2s1 - cand_table, 13
-    .word dev_disk3s1 - cand_table, 13
     .word dev_disk1 - cand_table, 11
+    .word dev_disk0 - cand_table, 11
     .word dev_disk2 - cand_table, 11
     .word dev_disk3 - cand_table, 11
-    .word dev_disk0s2 - cand_table, 13
-    .word dev_disk0s2s1 - cand_table, 15
     .word 0, 0
 
 hex_chars:
@@ -904,6 +931,8 @@ str_prefix_err:
 
 str_apfs:
     .asciz "apfs"
+str_mnt1:
+    .asciz "/mnt1"
 str_slash:
     .asciz "/"
 str_preboot:
@@ -911,30 +940,39 @@ str_preboot:
 
 dev_disk1s1:
     .asciz "/dev/disk1s1"
+dev_disk0s1:
+    .asciz "/dev/disk0s1"
+dev_disk1s2:
+    .asciz "/dev/disk1s2"
+dev_disk0s2:
+    .asciz "/dev/disk0s2"
 dev_disk2s1:
     .asciz "/dev/disk2s1"
-dev_disk3s1:
-    .asciz "/dev/disk3s1"
 dev_disk1:
     .asciz "/dev/disk1"
+dev_disk0:
+    .asciz "/dev/disk0"
 dev_disk2:
     .asciz "/dev/disk2"
 dev_disk3:
     .asciz "/dev/disk3"
-dev_disk0s2:
-    .asciz "/dev/disk0s2"
-dev_disk0s2s1:
-    .asciz "/dev/disk0s2s1"
 
-str_env1:
+str_env1_mnt1:
+    .asciz "DYLD_SHARED_CACHE_DIR=/mnt1/System/Library/Caches/com.apple.dyld"
+str_env2_mnt1:
+    .asciz "DYLD_FALLBACK_LIBRARY_PATH=/mnt1/usr/lib"
+
+str_env1_preboot:
     .asciz "DYLD_SHARED_CACHE_DIR=/private/preboot/System/Library/Caches/com.apple.dyld"
-str_env2:
+str_env2_preboot:
     .asciz "DYLD_FALLBACK_LIBRARY_PATH=/private/preboot/usr/lib"
 
-msg_union_ok:
-    .asciz "[XNU] SystemOS union mounted to /"
+msg_mnt1_ok:
+    .asciz "[XNU] SystemOS mounted to /mnt1"
 msg_preboot_ok:
     .asciz "[XNU] SystemOS mounted to /private/preboot"
+msg_union_ok:
+    .asciz "[XNU] SystemOS union mounted to /"
 msg_all_fail:
     .asciz "[XNU] SystemOS mount failed on all devices"
 msg_env_ok:

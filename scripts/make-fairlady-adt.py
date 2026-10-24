@@ -50,8 +50,6 @@ def empty_nvram_proxy():
     ]
 
 
-MANIFEST_HASH = bytes.fromhex('4787d7d9d6900c21e7fdd7b2192a932648aa024d158d1e0250c15a29d710ff7eca70dad2819ede499301dec31d10ba61')
-
 def make_tree(memory_size, random_seed, ramdisk=False, packed_ramdisk=False, trust_cache=False, root_match_uuid=None, iphone_identity=False):
     if len(random_seed) != 64:
         raise ValueError('Random seed must be 64 bytes')
@@ -73,18 +71,17 @@ def make_tree(memory_size, random_seed, ramdisk=False, packed_ramdisk=False, tru
         ('ESEC', struct.pack('<I', 1)),
         ('SDOM', struct.pack('<I', 1)),
         ('snon', bytes(32)),
-        ('BNCH', MANIFEST_HASH),
+        ('BNCH', bytes(48)),
     ]
 
     chosen_props = [
-        ('boot-manifest-hash', MANIFEST_HASH),
         ('random-seed', random_seed),
         *empty_nvram_proxy(),
         ('dram-base', bytes(8)),
         ('dram-size', bytes(8)),
         ('darwinboot-memory-size', struct.pack('<Q', memory_size)),
         ('crypto-hash-method', b'sha2-384\0'),
-        ('boot-args', b'-v serial=0 ignition_level=31\0'),
+        ('boot-args', b'amfi_get_out_of_my_way=1 amfi_allow_any_signature=1 cs_enforcement_disable=1 cs_integrity_skip=1 -v\0'),
         ('amfi-only-platform-code', struct.pack('<I', 1)),
         ('amfi-allows-trust-cache-load', struct.pack('<I', 1)),
     ]
@@ -96,10 +93,7 @@ def make_tree(memory_size, random_seed, ramdisk=False, packed_ramdisk=False, tru
             ('effective-security-mode-sep', struct.pack('<I', 1)),
         ])
     if root_match_uuid:
-        xml = ('<dict><key>IOProviderClass</key><string>IOMedia</string>'
-               '<key>IOPropertyMatch</key><dict><key>UUID</key><string>' +
-               str(root_match_uuid).upper() + '</string></dict></dict>\0')
-        chosen_props.append(('root-matching', xml.encode()))
+        chosen_props.append(('root-matching', root_match_uuid.encode() + b'\0'))
 
     product_props = [
         ('product-name', b'OnePlus 15T\0'),
