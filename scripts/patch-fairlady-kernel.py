@@ -631,8 +631,8 @@ hook_systemos_mount_and_execve:
     blr x16
 1:
 
-    // 1. IOSleep(300) to allow AppleAPFS to probe Window 1
-    mov w0, #300
+    // 1. IOSleep(1000) to allow AppleAPFS to probe Window 1
+    mov w0, #1000
     ldr x16, ={iosleep_fn:#x}
     blr x16
 
@@ -913,15 +913,16 @@ log_errno:
 
 .align 2
 cand_table:
-    .word dev_disk1s1 - cand_table, 13
-    .word dev_disk0s1 - cand_table, 13
-    .word dev_disk1s2 - cand_table, 13
-    .word dev_disk0s2 - cand_table, 13
+    .word dev_disk3s1 - cand_table, 13
+    .word dev_disk3s2 - cand_table, 13
     .word dev_disk2s1 - cand_table, 13
-    .word dev_disk1 - cand_table, 11
-    .word dev_disk0 - cand_table, 11
-    .word dev_disk2 - cand_table, 11
-    .word dev_disk3 - cand_table, 11
+    .word dev_disk2s2 - cand_table, 13
+    .word dev_disk4s1 - cand_table, 13
+    .word dev_disk4s2 - cand_table, 13
+    .word dev_disk1s1 - cand_table, 13
+    .word dev_disk1s2 - cand_table, 13
+    .word dev_disk0s1 - cand_table, 13
+    .word dev_disk0s2 - cand_table, 13
     .word 0, 0
 
 hex_chars:
@@ -938,24 +939,26 @@ str_slash:
 str_preboot:
     .asciz "/private/preboot"
 
-dev_disk1s1:
-    .asciz "/dev/disk1s1"
-dev_disk0s1:
-    .asciz "/dev/disk0s1"
-dev_disk1s2:
-    .asciz "/dev/disk1s2"
-dev_disk0s2:
-    .asciz "/dev/disk0s2"
+dev_disk3s1:
+    .asciz "/dev/disk3s1"
+dev_disk3s2:
+    .asciz "/dev/disk3s2"
 dev_disk2s1:
     .asciz "/dev/disk2s1"
-dev_disk1:
-    .asciz "/dev/disk1"
-dev_disk0:
-    .asciz "/dev/disk0"
-dev_disk2:
-    .asciz "/dev/disk2"
-dev_disk3:
-    .asciz "/dev/disk3"
+dev_disk2s2:
+    .asciz "/dev/disk2s2"
+dev_disk4s1:
+    .asciz "/dev/disk4s1"
+dev_disk4s2:
+    .asciz "/dev/disk4s2"
+dev_disk1s1:
+    .asciz "/dev/disk1s1"
+dev_disk1s2:
+    .asciz "/dev/disk1s2"
+dev_disk0s1:
+    .asciz "/dev/disk0s1"
+dev_disk0s2:
+    .asciz "/dev/disk0s2"
 
 str_env1_mnt1:
     .asciz "DYLD_SHARED_CACHE_DIR=/mnt1/System/Library/Caches/com.apple.dyld"
