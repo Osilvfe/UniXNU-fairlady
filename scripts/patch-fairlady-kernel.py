@@ -565,6 +565,52 @@ logo_span_data:
         patch_foff(text_off + 0x472c44, bytes.fromhex("20010037"), bytes.fromhex("09000014"), "bsd_init bypass rootauth check (direct)")
         patch_foff(text_off + 0x472c64, bytes.fromhex("800b0035"), bytes.fromhex("1f2003d5"), "bsd_init nop rootauth cbnz panic (direct)")
 
+    # 15B. Mandatory Access Control (MAC) Mount & Permission Bypass
+    # When PID 1 or early kernel hooks invoke mount(), MAC framework policy hooks
+    # (AMFI & Sandbox) deny mounting with EPERM (0x01) because userland entitlements
+    # are not yet initialized.
+    # Force MAC mount check routines to return 0 (success) and skip coveredvp permission checks.
+    mac_mount_fn = symbols.get("_mac_mount_check_mount")
+    mac_mount_late_fn = symbols.get("_mac_mount_check_mount_late")
+    mac_remount_fn = symbols.get("_mac_mount_check_remount")
+    mac_snapshot_fn = symbols.get("_mac_mount_check_snapshot_mount")
+    mac_label_fn = symbols.get("_mac_mount_check_label_update")
+    prep_coveredvp_fn = symbols.get("_prepare_coveredvp")
+
+    ret0_bytes = bytes.fromhex("00008052c0035fd6")  # mov w0, #0; ret
+
+    if mac_mount_fn:
+        patch_foff(text_off + (mac_mount_fn - text_vm), [bytes.fromhex("fc6fbaa9fa6701a9"), ret0_bytes], ret0_bytes, "_mac_mount_check_mount bypass")
+    else:
+        patch_foff(text_off + 0x71a104, [bytes.fromhex("fc6fbaa9fa6701a9"), ret0_bytes], ret0_bytes, "_mac_mount_check_mount bypass (direct)")
+
+    if mac_mount_late_fn:
+        patch_foff(text_off + (mac_mount_late_fn - text_vm), [bytes.fromhex("f85fbca9f65701a9"), ret0_bytes], ret0_bytes, "_mac_mount_check_mount_late bypass")
+    else:
+        patch_foff(text_off + 0x71a2c4, [bytes.fromhex("f85fbca9f65701a9"), ret0_bytes], ret0_bytes, "_mac_mount_check_mount_late bypass (direct)")
+
+    if mac_remount_fn:
+        patch_foff(text_off + (mac_remount_fn - text_vm), [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_mount_check_remount bypass")
+    else:
+        patch_foff(text_off + 0x71aac0, [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_mount_check_remount bypass (direct)")
+
+    if mac_snapshot_fn:
+        patch_foff(text_off + (mac_snapshot_fn - text_vm), [bytes.fromhex("fc6fbaa9fa6701a9"), ret0_bytes], ret0_bytes, "_mac_mount_check_snapshot_mount bypass")
+    else:
+        patch_foff(text_off + 0x71a76c, [bytes.fromhex("fc6fbaa9fa6701a9"), ret0_bytes], ret0_bytes, "_mac_mount_check_snapshot_mount bypass (direct)")
+
+    if mac_label_fn:
+        patch_foff(text_off + (mac_label_fn - text_vm), [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_mount_check_label_update bypass")
+    else:
+        patch_foff(text_off + 0x71b2f8, [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_mount_check_label_update bypass (direct)")
+
+    if prep_coveredvp_fn:
+        b_skip_perm = bytes.fromhex("13000014")  # b #0xfffffff00748f884
+        patch_foff(text_off + (prep_coveredvp_fn - text_vm) + 0x80, [bytes.fromhex("64020037"), b_skip_perm], b_skip_perm, "_prepare_coveredvp skip getattr & suser check")
+    else:
+        b_skip_perm = bytes.fromhex("13000014")
+        patch_foff(text_off + 0x243838, [bytes.fromhex("64020037"), b_skip_perm], b_skip_perm, "_prepare_coveredvp skip getattr & suser check (direct)")
+
     # 16. Option B: SystemOS (Cryptex) Auto-Mount & DYLD_SHARED_CACHE_DIR Injection
     # When PID 1 (/sbin/launchd) boots, dyld in EL0 requires the shared cache (dyld_shared_cache_arm64).
     # On non-Apple hardware, Cryptex1 (SystemOS) is unmounted on the secondary slice.
@@ -627,7 +673,7 @@ hook_systemos_mount_and_execve:
     cbz x0, 1f
     ldr x0, [x0, #0xd8]
     cbz x0, 1f
-    add x0, x0, #0x4ec
+    add x0, x0, #0x4e4
     ldr x16, ={stage_fn:#x}
     blr x16
 1:
@@ -637,9 +683,9 @@ hook_systemos_mount_and_execve:
     ldr x16, ={iosleep_fn:#x}
     blr x16
 
-    // Default env pointers (preboot)
-    adr x22, str_env1_preboot
-    adr x23, str_env2_preboot
+    // Default env pointers (mnt1)
+    adr x22, str_env1_mnt1
+    adr x23, str_env2_mnt1
 
     // 2. Candidate loop
     adr x25, cand_table
@@ -650,26 +696,7 @@ loop_dev:
     adr x0, cand_table
     add x26, x0, w26, sxtw   // dev_str pointer
 
-    // Target A: Try Preboot Mount onto "/private/preboot" (flags = 0x01: MNT_RDONLY)
-    mov x0, x26              // dev_str
-    mov w1, w27              // dev_str len
-    mov w2, #0x01            // flags = MNT_RDONLY
-    adr x3, str_preboot      // mountpoint "/private/preboot"
-    mov w4, #17              // mountpoint len
-    bl try_one_mount
-    cbz w0, preboot_ok
-
-    // If errno != 2, log preboot failure
-    cmp w0, #2
-    b.eq 2f
-    mov w28, w0
-    mov x0, x26
-    ldr x16, ={stage_fn:#x}
-    blr x16
-    mov w0, w28
-    bl log_errno
-2:
-    // Target B: Try Mount onto "/mnt1" (flags = 0x01: MNT_RDONLY)
+    // Target A: Try Mount onto "/mnt1" (flags = 0x01: MNT_RDONLY)
     mov x0, x26              // dev_str
     mov w1, w27              // dev_str len
     mov w2, #0x01            // flags = MNT_RDONLY
@@ -680,15 +707,15 @@ loop_dev:
 
     // If errno != 2, log mnt1 failure
     cmp w0, #2
-    b.eq 3f
+    b.eq 2f
     mov w28, w0
     mov x0, x26
     ldr x16, ={stage_fn:#x}
     blr x16
     mov w0, w28
     bl log_errno
-3:
-    // Target C: Try Union Mount onto "/" (flags = 0x21: MNT_RDONLY | MNT_UNION)
+2:
+    // Target B: Try Union Mount onto "/" (flags = 0x21: MNT_RDONLY | MNT_UNION)
     mov x0, x26              // dev_str
     mov w1, w27              // dev_str len
     mov w2, #0x21            // flags = MNT_RDONLY | MNT_UNION
@@ -698,6 +725,25 @@ loop_dev:
     cbz w0, union_ok
 
     // If errno != 2, log union failure
+    cmp w0, #2
+    b.eq 3f
+    mov w28, w0
+    mov x0, x26
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    mov w0, w28
+    bl log_errno
+3:
+    // Target C: Try Preboot Mount onto "/private/preboot" (flags = 0x01: MNT_RDONLY)
+    mov x0, x26              // dev_str
+    mov w1, w27              // dev_str len
+    mov w2, #0x01            // flags = MNT_RDONLY
+    adr x3, str_preboot      // mountpoint "/private/preboot"
+    mov w4, #17              // mountpoint len
+    bl try_one_mount
+    cbz w0, preboot_ok
+
+    // If errno != 2, log preboot failure
     cmp w0, #2
     b.eq 4f
     mov w28, w0
@@ -926,9 +972,11 @@ log_errno:
 
 .align 2
 cand_table:
+    .word dev_disk1s1 - cand_table, 13
     .word dev_disk3s1 - cand_table, 13
     .word dev_disk2s1 - cand_table, 13
     .word dev_disk4s1 - cand_table, 13
+    .word dev_disk1 - cand_table, 11
     .word dev_disk3 - cand_table, 11
     .word dev_disk2 - cand_table, 11
     .word dev_disk4 - cand_table, 11
@@ -948,12 +996,16 @@ str_slash:
 str_preboot:
     .asciz "/private/preboot"
 
+dev_disk1s1:
+    .asciz "/dev/disk1s1"
 dev_disk3s1:
     .asciz "/dev/disk3s1"
 dev_disk2s1:
     .asciz "/dev/disk2s1"
 dev_disk4s1:
     .asciz "/dev/disk4s1"
+dev_disk1:
+    .asciz "/dev/disk1"
 dev_disk3:
     .asciz "/dev/disk3"
 dev_disk2:
