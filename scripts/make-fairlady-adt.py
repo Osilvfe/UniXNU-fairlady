@@ -50,7 +50,7 @@ def empty_nvram_proxy():
     ]
 
 
-def make_tree(memory_size, random_seed, ramdisk=False, packed_ramdisk=False, trust_cache=False, root_match_uuid=None):
+def make_tree(memory_size, random_seed, ramdisk=False, packed_ramdisk=False, trust_cache=False, root_match_uuid=None, iphone_identity=False):
     if len(random_seed) != 64:
         raise ValueError('Random seed must be 64 bytes')
     memory_map_props = []
@@ -85,8 +85,22 @@ def make_tree(memory_size, random_seed, ramdisk=False, packed_ramdisk=False, tru
         ('amfi-only-platform-code', struct.pack('<I', 1)),
         ('amfi-allows-trust-cache-load', struct.pack('<I', 1)),
     ]
+    if iphone_identity:
+        chosen_props.extend([
+            ('certificate-production-status', struct.pack('<I', 0)),
+            ('effective-production-status-ap', struct.pack('<I', 0)),
+            ('certificate-security-mode', struct.pack('<I', 1)),
+            ('effective-security-mode-sep', struct.pack('<I', 1)),
+        ])
     if root_match_uuid:
         chosen_props.append(('root-matching', root_match_uuid.encode() + b'\0'))
+
+    product_props = [
+        ('product-name', b'OnePlus 15T\0'),
+        ('model', b'PLZ110\0'),
+        ('board-id', struct.pack('<I', 25821)),
+        ('artwork-device-idiom', b'phone\0'),
+    ]
 
     return node('device-tree', [
         ('model', b'OnePlus 15T\0'),
@@ -130,11 +144,7 @@ def make_tree(memory_size, random_seed, ramdisk=False, packed_ramdisk=False, tru
             ('sleep-disabled', struct.pack('<I', 1)),
         ]),
         node('options'),
-        node('product', [
-            ('product-name', b'OnePlus 15T\0'),
-            ('model', b'PLZ110\0'),
-            ('board-id', struct.pack('<I', 25821)),
-        ]),
+        node('product', product_props),
     ])
 
 
@@ -152,6 +162,7 @@ def main():
     parser.add_argument('--root-match-volume-uuid', default=None)
     parser.add_argument('--unique-chip-id', default=None)
     parser.add_argument('--ipad-identity', action='store_true')
+    parser.add_argument('--iphone-identity', action='store_true', default=True)
     parser.add_argument('--psci-method', default=None)
     args = parser.parse_args()
 
@@ -162,6 +173,7 @@ def main():
         packed_ramdisk=args.packed_data_ramdisk,
         trust_cache=args.trust_cache,
         root_match_uuid=args.root_match_volume_uuid,
+        iphone_identity=args.iphone_identity,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(data)
