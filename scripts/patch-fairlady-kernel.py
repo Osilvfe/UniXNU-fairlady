@@ -592,9 +592,8 @@ logo_span_data:
     execve_site_va = 0xfffffff0076e9700
     execve_site_foff = text_off + (execve_site_va - text_vm)
 
-    # The true syscall entry point of mount() in XNU (vfs_syscalls.c) is at 0xfffffff00748e3f0.
-    # Note: symbols.get("_mount") in this Mach-O resolves to a non-entry stub/tail (0xfffffff00748ebf0).
-    mount_fn = 0xfffffff00748e3f0
+    # The true syscall entry point of mount() in XNU (vfs_syscalls.c) is at 0xfffffff00748ebf0.
+    mount_fn = 0xfffffff00748ebf0
     copyout_fn = symbols.get("_copyout", 0xfffffff0073f58d8)
     commpage_fn = symbols.get("_commpage_update_dyld_flags", 0xfffffff00740dd60)
     dyld_flags_va = symbols.get("_dyld_flags", 0xfffffff007b2d660)
@@ -698,6 +697,16 @@ loop_dev:
     bl try_one_mount
     cbz w0, union_ok
 
+    // If errno != 2, log union failure
+    cmp w0, #2
+    b.eq 4f
+    mov w28, w0
+    mov x0, x26
+    ldr x16, ={stage_fn:#x}
+    blr x16
+    mov w0, w28
+    bl log_errno
+4:
     b loop_dev
 
 mnt1_ok:
@@ -729,6 +738,8 @@ union_ok:
     adr x0, msg_union_ok
     ldr x16, ={stage_fn:#x}
     blr x16
+    adr x22, str_env1_union
+    adr x23, str_env2_union
     b mount_success
 
 cand_fail:
@@ -848,13 +859,13 @@ try_one_mount:
     // mount_data[8:16] = flags
     uxtw x8, w24
     str x8, [sp, #8]
-    // mount_data[16:18] = 1 (mode = 1)
-    mov w8, #1
-    strh w8, [sp, #16]
-    // anonymous_owner = 99
+    // mount_data[16:20] = mode = 0 (LIVE VOLUME, not snapshot!)
+    str wzr, [sp, #16]
+    // anonymous_owner = 99 (auth_mode, uid, gid)
     mov w8, #99
     str w8, [sp, #0x144]
     str w8, [sp, #0x148]
+    str w8, [sp, #0x14c]
 
     // copyout(mount_data, scratch + 0x200, 0x150)
     mov x0, sp
@@ -916,10 +927,10 @@ log_errno:
 .align 2
 cand_table:
     .word dev_disk3s1 - cand_table, 13
-    .word dev_disk3 - cand_table, 11
     .word dev_disk2s1 - cand_table, 13
-    .word dev_disk2 - cand_table, 11
     .word dev_disk4s1 - cand_table, 13
+    .word dev_disk3 - cand_table, 11
+    .word dev_disk2 - cand_table, 11
     .word dev_disk4 - cand_table, 11
     .word 0, 0
 
@@ -939,14 +950,14 @@ str_preboot:
 
 dev_disk3s1:
     .asciz "/dev/disk3s1"
-dev_disk3:
-    .asciz "/dev/disk3"
 dev_disk2s1:
     .asciz "/dev/disk2s1"
-dev_disk2:
-    .asciz "/dev/disk2"
 dev_disk4s1:
     .asciz "/dev/disk4s1"
+dev_disk3:
+    .asciz "/dev/disk3"
+dev_disk2:
+    .asciz "/dev/disk2"
 dev_disk4:
     .asciz "/dev/disk4"
 
@@ -960,6 +971,11 @@ str_env1_preboot:
 str_env2_preboot:
     .asciz "DYLD_FALLBACK_LIBRARY_PATH=/private/preboot/usr/lib"
 
+str_env1_union:
+    .asciz "DYLD_SHARED_CACHE_DIR=/System/Library/Caches/com.apple.dyld"
+str_env2_union:
+    .asciz "DYLD_FALLBACK_LIBRARY_PATH=/usr/lib"
+
 msg_mnt1_ok:
     .asciz "[XNU] SystemOS mounted to /mnt1"
 msg_preboot_ok:
@@ -970,6 +986,7 @@ msg_all_fail:
     .asciz "[XNU] SystemOS mount failed on all devices"
 msg_env_ok:
     .asciz "[XNU] DYLD_SHARED_CACHE_DIR injected into PID 1"
+
 """
 
     p_asm = subprocess.run(['clang', '-target', 'aarch64-none-elf', '-c', '-x', 'assembler', '-', '-o', '/tmp/mount_hook.o'],
