@@ -12,6 +12,10 @@ Applies all systematic fixes to kernel.prelinked.macho:
 8. Security Policy: bypass exec MAC policy refusal (SIGKILL 9/8)
 9. Hardware: bypass missing Apple PMGR hardware check in AMFI
 10. Banner: inject hardware info banner on load_init_program交接
+11. OSMetaClass: bypass duplicate class panic for IOBlockStorageDevice
+12. SMMU: expand geometry limits for SM8850 (112 context banks, 1 MiB MMIO)
+13. SMMU: take over bootloader pre-mapped UFS stream (SMR1/S2CR1)
+14. Native Root: bypass verified block policy and publish block storage devices directly
 """
 
 import os
@@ -290,6 +294,32 @@ banner_text:
         patch_foff(text_off + 0x75b384, bytes.fromhex("7f010072"), bytes.fromhex("df010071"), "planUfsSmmuBank retain matching slot (direct)")
         patch_foff(text_off + 0x75b3e8, bytes.fromhex("ad01032a"), bytes.fromhex("1f2003d5"), "planUfsSmmuBank bypass !ourBank conflict (direct)")
         patch_foff(text_off + 0x75b3f0, bytes.fromhex("2b008052"), bytes.fromhex("6b000052"), "planUfsSmmuBank reuse = ourBank (direct)")
+
+    # 14. Native Root Unsigned Bring-Up & Direct Block Publication
+    # When booted with native-ufs-root=1 without upstream private verified block keys:
+    # A) Bypass ufsBuildRootPlan requirement for distinct OS and SystemOS windows
+    # B) Bypass ufsPrepareRootWindows minimum window count check (count >= 1)
+    # C) Replace the unverified discard path with a direct NativeUfsBlock::start publisher loop
+    start_root_fn = symbols.get("__ZN9NativeUfs9startRootEP9IOService")
+    prep_root_fn = symbols.get("__ZN12_GLOBAL__N_121ufsPrepareRootWindowsIZN9NativeUfs9startRootEP9IOServiceE10OperationsEENS_24UfsRootPublicationResultERT_j")
+
+    if start_root_fn:
+        sr_foff = text_off + (start_root_fn - text_vm)
+        patch_foff(sr_foff + 0x27c, bytes.fromhex("88170051"), bytes.fromhex("18000014"), "startRoot bypass ufsBuildRootPlan (b 0x79a6640)")
+    else:
+        patch_foff(text_off + (0xfffffff0079a65e0 - text_vm), bytes.fromhex("88170051"), bytes.fromhex("18000014"), "startRoot bypass ufsBuildRootPlan (direct)")
+
+    if prep_root_fn:
+        pr_foff = text_off + (prep_root_fn - text_vm)
+        patch_foff(pr_foff + 0x2c, bytes.fromhex("62000054"), bytes.fromhex("03000014"), "ufsPrepareRootWindows count >= 1 bypass (b 0x79a6cc4)")
+        pub_loop_bytes = bytes.fromhex("f40740f995100090b5423291760240f9170080d2ff0214ebca000054a07a77f8e10316aa2df8ff97f7060091faffff171a0080528f000014")
+        old_discard_bytes = bytes.fromhex("e8bcfff0086d0d91a80200f948008052a82e01b9f60740f9d40600d197100090f7423291f37a74f895100090b5c23291130200b4a86a7438")
+        patch_foff(pr_foff + 0x1b8, old_discard_bytes, pub_loop_bytes, "ufsPrepareRootWindows direct block publisher loop")
+    else:
+        patch_foff(text_off + (0xfffffff0079a6cb8 - text_vm), bytes.fromhex("62000054"), bytes.fromhex("03000014"), "ufsPrepareRootWindows count >= 1 bypass (direct)")
+        pub_loop_bytes = bytes.fromhex("f40740f995100090b5423291760240f9170080d2ff0214ebca000054a07a77f8e10316aa2df8ff97f7060091faffff171a0080528f000014")
+        old_discard_bytes = bytes.fromhex("e8bcfff0086d0d91a80200f948008052a82e01b9f60740f9d40600d197100090f7423291f37a74f895100090b5c23291130200b4a86a7438")
+        patch_foff(text_off + (0xfffffff0079a6e44 - text_vm), old_discard_bytes, pub_loop_bytes, "ufsPrepareRootWindows direct block publisher loop (direct)")
 
     path.write_bytes(data)
     print(f"\nAll patches successfully applied to {macho_path}!")
