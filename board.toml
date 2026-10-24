@@ -21,12 +21,13 @@ loader = "firmware"
 title = "OnePlus 15T (fairlady) UniXNU"
 dram_size = "0x20000000"
 timeout = 10
-kernel_args = ["-v", "serial=0", "debug=0x14e", "cpus=1", "-enable_kprintf_spam", "kt_fixed_zones=240", "rd=md0"]
+kernel_args = ["-v", "serial=0", "debug=0x14e", "cpus=1", "-enable_kprintf_spam", "kt_fixed_zones=240", "native-ufs-root=1"]
 
 [payload.adt]
 tool = "scripts/make-fairlady-adt.py"
 owned_memory_size = "0x10000000"
 cpu_regs = "0"
+root_match_volume_uuid = "DADD93F8-DBBF-4B17-A1DF-0F11E64172F7"
 
 [bootimg]
 embed_payload = true

@@ -93,7 +93,10 @@ def make_tree(memory_size, random_seed, ramdisk=False, packed_ramdisk=False, tru
             ('effective-security-mode-sep', struct.pack('<I', 1)),
         ])
     if root_match_uuid:
-        chosen_props.append(('root-matching', root_match_uuid.encode() + b'\0'))
+        xml = ('<dict><key>IOProviderClass</key><string>IOMedia</string>'
+               '<key>IOPropertyMatch</key><dict><key>UUID</key><string>' +
+               str(root_match_uuid).upper() + '</string></dict></dict>\0')
+        chosen_props.append(('root-matching', xml.encode()))
 
     product_props = [
         ('product-name', b'OnePlus 15T\0'),
