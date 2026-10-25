@@ -611,6 +611,44 @@ logo_span_data:
         b_skip_perm = bytes.fromhex("13000014")
         patch_foff(text_off + 0x243838, [bytes.fromhex("64020037"), b_skip_perm], b_skip_perm, "_prepare_coveredvp skip getattr & suser check (direct)")
 
+    # 15C. Mandatory Access Control (MAC) Vnode Open & Device Access Bypass
+    # When _mount_common opens the underlying block device (e.g., /dev/disk3 or /dev/disk2),
+    # MAC framework calls _mac_vnode_check_open which denies access (EPERM 0x01) without
+    # disk-device-access entitlements.
+    # Force _mac_vnode_check_open to return 0 and bypass device authorize checks.
+    mac_vnode_open_fn = symbols.get("_mac_vnode_check_open")
+    mac_vnode_ioctl_fn = symbols.get("_mac_vnode_check_ioctl")
+    mac_vnode_read_fn = symbols.get("_mac_vnode_check_read")
+    mac_vnode_write_fn = symbols.get("_mac_vnode_check_write")
+
+    if mac_vnode_open_fn:
+        patch_foff(text_off + (mac_vnode_open_fn - text_vm), [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_vnode_check_open bypass")
+    else:
+        patch_foff(text_off + 0x717230, [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_vnode_check_open bypass (direct)")
+
+    if mac_vnode_ioctl_fn:
+        patch_foff(text_off + (mac_vnode_ioctl_fn - text_vm), [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_vnode_check_ioctl bypass")
+    else:
+        patch_foff(text_off + 0x7167d8, [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_vnode_check_ioctl bypass (direct)")
+
+    if mac_vnode_read_fn:
+        patch_foff(text_off + (mac_vnode_read_fn - text_vm), [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_vnode_check_read bypass")
+    else:
+        patch_foff(text_off + 0x7173dc, [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_vnode_check_read bypass (direct)")
+
+    if mac_vnode_write_fn:
+        patch_foff(text_off + (mac_vnode_write_fn - text_vm), [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_vnode_check_write bypass")
+    else:
+        patch_foff(text_off + 0x719654, [bytes.fromhex("fa67bba9f85f01a9"), ret0_bytes], ret0_bytes, "_mac_vnode_check_write bypass (direct)")
+
+    # In _mount_common: bypass _mac_vnode_check_open call site on block device
+    # At 0xfffffff00748ea4c (foff 0x48aa4c): bl _mac_vnode_check_open (f9511394) -> mov w0, #0 (00008052)
+    patch_foff(text_off + 0x242a4c, [bytes.fromhex("f9511394"), bytes.fromhex("00008052")], bytes.fromhex("00008052"), "_mount_common bypass devvp _mac_vnode_check_open")
+
+    # In _mount_common: bypass device node authorization check
+    # At 0xfffffff00748e4d4 (foff 0x48a4d4): cbz w0, #0xfffffff00748e504 (80010034) -> b #0xfffffff00748e504 (0c000014)
+    patch_foff(text_off + 0x2424d4, [bytes.fromhex("80010034"), bytes.fromhex("0c000014")], bytes.fromhex("0c000014"), "_mount_common bypass devvp _vnode_authorize")
+
     # 16. Option B: SystemOS (Cryptex) Auto-Mount & DYLD_SHARED_CACHE_DIR Injection
     # When PID 1 (/sbin/launchd) boots, dyld in EL0 requires the shared cache (dyld_shared_cache_arm64).
     # On non-Apple hardware, Cryptex1 (SystemOS) is unmounted on the secondary slice.
@@ -972,14 +1010,14 @@ log_errno:
 
 .align 2
 cand_table:
-    .word dev_disk1s1 - cand_table, 13
-    .word dev_disk3s1 - cand_table, 13
-    .word dev_disk2s1 - cand_table, 13
-    .word dev_disk4s1 - cand_table, 13
-    .word dev_disk1 - cand_table, 11
     .word dev_disk3 - cand_table, 11
     .word dev_disk2 - cand_table, 11
+    .word dev_disk1 - cand_table, 11
     .word dev_disk4 - cand_table, 11
+    .word dev_disk3s1 - cand_table, 13
+    .word dev_disk2s1 - cand_table, 13
+    .word dev_disk1s1 - cand_table, 13
+    .word dev_disk4s1 - cand_table, 13
     .word 0, 0
 
 hex_chars:
