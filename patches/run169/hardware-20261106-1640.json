@@ -1,0 +1,17 @@
+{
+  "run": 169,
+  "image": "2026-11-06-16-40-43-205.jpg",
+  "image_sha256": "5a8b65004d15c97d577b946beb333ed7073cab95309780d2b4e299a391a9c133",
+  "boot_sha256": "79e3334976b057d1d54fa2170555be2c4dac360f46a1f5d6afba1b5378758b64",
+  "alive_visible_hex": "4",
+  "last_checkpoint": "GPUX live s=26 TX=83 v=1300b83 B=2",
+  "outcome": "900e",
+  "outcome_evidence": "User explicitly confirms this Run169 entered 900e.",
+  "raw_header": {"sequence": 19, "words": 11, "id": 131},
+  "qualification": "TX is a pre-transfer drawing point. Healthy RAW publish/notify/ACK/BUSY checkpoints deliberately defer painting. This is not a fault PC or proof that notification completed.",
+  "async_fault_visible": false,
+  "gpu_fault_visible": false,
+  "smmu_clean_proven": false,
+  "cp_execution_proven": false,
+  "gpu_rendering_qualified": false
+}

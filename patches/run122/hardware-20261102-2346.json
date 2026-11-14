@@ -1,0 +1,32 @@
+{
+  "round": "run122",
+  "image": "artifacts/current/run122/UniXNU-fairlady-run122-gmu-qtb500-boot.img",
+  "image_sha256": "cd4fc09a878da0430ed61cd9b7641a9d8990d1e90efd1ff932f2e46db31afa6a",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-02-23-46-52-036.jpg",
+    "sha256": "16767cf3c4fb00a296339d537f6c8dd75e704beb4ea0acb74cf5e0fb747e9bae"
+  },
+  "observed": {
+    "alive_hex": "6",
+    "gpu": "GPU A840 gmu-memfail fw=4/4",
+    "memory": "GMUM FAIL s=4/9 cb=14 e=6 f=1/1 t=1 st=1 p=8cc967000000 off=1",
+    "tcm": "GMUL it=127 dt=16 sk=1 m=3 v=50030030 p=50000124 h=20070001"
+  },
+  "findings": {
+    "context_bank_decimal": 20,
+    "qtb500_fence_handshake_passed": true,
+    "temporary_sid5_route_installed": true,
+    "ecats_transaction_attempted": true,
+    "qtb500_done": true,
+    "qtb500_output_fault_bit": false,
+    "raw_output": "0x8cc967000000",
+    "upstream_field_get_physical": "0x8cc967000",
+    "expected_owned_physical_not_printed": true,
+    "raw_output_comparison_failed": true,
+    "qtb500_route_and_context_cleanup_verified": true,
+    "all_142_pages_verified": false
+  },
+  "interpretation": "QTB500 now halts and completes a non-faulting ECATS transaction. Run122 compares the masked raw OUTFLD0 against a byte physical address, but the pinned vendor source uses FIELD_GET(bits63:12), requiring a right shift by 12. The host model also incorrectly supplied an unencoded PA, hiding the defect. The photo does not print the expected allocation address, so its equality to the decoded result remains unverified.",
+  "next": "Run123 fixes both the QTB500 PA extraction and register model, retains generic ARM PAR semantics, and reports raw/decoded/expected addresses on comparison failure. Re-run all 142 hardware page translations without changing the actual page tables.",
+  "hardware_tested": true
+}

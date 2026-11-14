@@ -1,0 +1,16 @@
+{
+  "run": 105,
+  "build": "21H461",
+  "evidence_kind": "user-text-feedback",
+  "user_statement": "好像确实是熄屏问题，现在就是一直在显示",
+  "system_picture_reported_to_remain_visible": true,
+  "elapsed_time_seconds": null,
+  "new_video_or_hud_counters_provided": false,
+  "idle_sleep_hypothesis_supported": true,
+  "specific_preference_responsible_identified": false,
+  "continuous_live_ui_refresh_verified": false,
+  "touch_or_unlock_tested": false,
+  "hello_or_setup_completion_proven": false,
+  "full_runtime_qualification": false,
+  "phone_operated_by_analysis_agent": false
+}

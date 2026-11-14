@@ -1,0 +1,54 @@
+{
+  "run": 104, "build": "21H461", "manual_transcription": true,
+  "photo_directory": "out/current/run104/analysis/video-20261031-1349",
+  "video_path": "/home/osilvfe/Downloads/2026-10-31-13-49-46-918.mp4",
+  "video_duration_seconds": 60.647666, "video_bytes": 153696441,
+  "video_sha256": "6be76554233290c241f30ad551415481db4c61fcf98a12b66293917d99d5e43a",
+  "extraction": "ffmpeg fps=1/5, automatic rotation metadata -90; ImageMagick additional -90 degrees produces readable upright copies; sample numbers are not exact source timestamps",
+  "cache_slide": "0x0f904000",
+  "pids": {"SB": 26, "CH": 92, "LA": 95},
+  "same_boot_as_1301_video": false,
+  "photos": [
+    {"name": "upright-01.png", "alive_hex": "4f", "copy_count": 0, "retire_count": 0},
+    {"name": "upright-04.png", "alive_hex": "5d", "copy_count": 0, "retire_count": 0},
+    {"name": "upright-05.png", "copy_count": 1, "retire_count": 0, "frame_kind": "S", "sample_pixels": 29700, "sample_count": 1, "swap_path": [1, 1, 0, 0], "method_and_rpc_status_hex": [null, null], "validation": [1, 1], "why": 0},
+    {"name": "upright-06.png", "nonblank_system_ui_visible": true, "appearance": "Enter Passcode; iPad requires your passcode after restarting; status bar and lock icon"},
+    {"name": "upright-07.png", "nonblank_system_ui_visible": true, "copy_count": 3, "retire_count": 3, "frame_kind": "S", "sample_pixels": 3210240, "sample_count": 3, "swap_path": [3, 3, 3, 3], "method_and_rpc_status_hex": ["0", "0"], "validation": [3, 3], "why": 0},
+    {"name": "upright-08.png", "nonblank_system_ui_visible": true, "copy_count": 4, "retire_count": 4, "frame_kind": "S", "sample_pixels": 3210240, "sample_count": 4, "swap_path": [4, 4, 4, 4], "method_and_rpc_status_hex": ["0", "0"], "validation": [4, 4], "why": 0},
+    {"name": "upright-09.png", "system_ui_visible": false, "copy_count": 7, "retire_count": 7, "frame_kind": "B", "sample_pixels": 0, "sample_count": 7, "swap_path": [7, 7, 7, 7], "method_and_rpc_status_hex": ["0", "0"], "validation": [7, 7], "why": 5},
+    {"name": "upright-10.png", "system_ui_visible": false, "copy_count": 7, "retire_count": 7, "frame_kind": "B", "sample_pixels": 0, "sample_count": 7, "swap_path": [7, 7, 7, 7], "method_and_rpc_status_hex": ["0", "0"], "validation": [7, 7], "why": 5},
+    {"name": "upright-11.png", "system_ui_visible": false, "copy_count": 7, "retire_count": 7, "frame_kind": "B", "sample_pixels": 0, "sample_count": 7},
+    {"name": "upright-12.png", "system_ui_visible": false, "copy_count": 7, "retire_count": 7, "frame_kind": "B", "sample_pixels": 0, "sample_count": 7, "swap_path": [7, 7, 7, 7], "method_and_rpc_status_hex": ["0", "0"], "validation": [7, 7], "why": 5}
+  ],
+  "observations": {
+    "nonblank_system_ui_visible_in_indexed_frames": true, "blank_submission_proven": true,
+    "blank_reason_5_is_an_acceptance_reason_not_error": true,
+    "after_ui_disappearance_copy_status_hex": "0", "after_ui_disappearance_method_and_rpc_status_hex": ["0", "0"],
+    "after_ui_disappearance_validation_accepted": 7, "after_ui_disappearance_validation_total": 7,
+    "last_copy_count": 7, "last_retire_count": 7, "last_frame_kind": "B",
+    "handoff_memory_mib": 4096, "kernel_memory_mib": 4096,
+    "data_state": 4, "data_error": 0, "initial_var_entries": 207, "physical_data_write": false,
+    "last_var_available_kib": 831044, "var_total_kib": 1048576, "last_io_writes": 3835,
+    "last_io_bytes_hex": "185fe7c", "last_io_syncs": 24, "observed_lsd_io_failures": 0,
+    "visible_panic_or_ui_exit_in_indexed_frames": false,
+    "stable_display_proven": false, "idle_policy_cause_proven": false,
+    "hello_or_setup_completion_proven": false, "touch_or_unlock_tested": false
+  },
+  "stack_pages": [
+    {"photo": "upright-10.png", "role": "SB", "generation": 25, "page": 0, "frame_count": 10, "syscall": -47, "addresses": ["1db0881b0", "1db087fb8", "1977c5a6c", "1977c50dc"]},
+    {"photo": "upright-11.png", "role": "SB", "generation": 25, "page": 4, "frame_count": 10, "syscall": -47, "addresses": ["1977c47d0", "1d71c8814", "199cbd268", "199d6790c"]},
+    {"photo": "upright-10.png", "role": "CH", "generation": 25, "page": 0, "frame_count": 11, "syscall": -47, "addresses": ["1db0881b0", "1db087fb8", "1977c5a6c", "1977c50dc"]},
+    {"photo": "upright-11.png", "role": "CH", "generation": 25, "page": 4, "frame_count": 11, "syscall": -47, "addresses": ["1977c47d0", "1d71c8814", "199cbd268", "199d6790c"]},
+    {"photo": "upright-10.png", "role": "LA", "generation": 25, "page": 0, "frame_count": 9, "syscall": -47, "addresses": ["1db0881b0", "1db087fb8", "1977c5a6c", "1977c50dc"]},
+    {"photo": "upright-11.png", "role": "LA", "generation": 25, "page": 4, "frame_count": 9, "syscall": -47, "addresses": ["1977c47d0", "1967df368", "1967df254", "10050102c"]}
+  ],
+  "limitations": [
+    "This is a different boot from the 13:01 clip; PID, slide, counters and stack pages must not be joined across the two clips.",
+    "A successful explicit blank request explains the filmed UI removal; why the caller requested blank is not identified by these counters.",
+    "Idle dim/sleep is a supported next experiment, not a confirmed cause; successful blank must not be suppressed or treated as a copy error.",
+    "There is no observed panic or UI-exit evidence, but the bounded observer does not prove every service remained healthy.",
+    "The early copy1/retire0 and missing method-return counts are non-atomic in-flight observations, not by themselves a stuck method.",
+    "Only partial post-blank stacks are recorded; unresolved executable frames remain unresolved.",
+    "No Hello, unlock, touch, SEP, or stable display qualification follows from the passcode screen."
+  ]
+}

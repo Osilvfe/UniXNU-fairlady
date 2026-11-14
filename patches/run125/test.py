@@ -1,0 +1,285 @@
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+
+
+DEVICE = Path(__file__).resolve().parents[2]
+PATCHES = Path(__file__).resolve().parent
+CURRENT = DEVICE / 'out/current/run125'
+
+
+def main():
+    (CURRENT / 'analysis/host-tests.json').unlink(missing_ok=True)
+    execute = runpy.run_path(str(DEVICE / 'patches/run93/test.py'))['execute']
+    with tempfile.TemporaryDirectory(prefix='fairlady-run125-') as temporary:
+        directory = Path(temporary)
+        flags = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-I' + str(PATCHES),
+                 '-I' + str(DEVICE / 'patches/run107')]
+        execute(directory, 'platform', (PATCHES / 'platform-test.cpp').read_text(), flags, 'clang++')
+        execute(directory, 'gpu-power', (PATCHES / 'gpu-power-test.cpp').read_text(),
+                ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-I' + str(PATCHES)], 'clang++')
+        execute(directory, 'gmu-cx', (PATCHES / 'gmu-cx-test.cpp').read_text(),
+                ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-I' + str(PATCHES)], 'clang++')
+        gmu_image = DEVICE / 'out/inputs/gpu-firmware/21H461/gen80200_gmu.bin'
+        gmu_source = directory / 'gmu-load.cpp'
+        gmu_binary = directory / 'gmu-load'
+        gmu_source.write_text((PATCHES / 'gmu-load-test.cpp').read_text())
+        subprocess.run(['clang++', '-g', '-fsanitize=address,undefined', '-std=c++17',
+            '-Wall', '-Wextra', '-Werror', '-I' + str(PATCHES), str(gmu_source), '-o', str(gmu_binary)], check=True)
+        subprocess.run([str(gmu_binary), str(gmu_image)], check=True)
+        for name in ('ArmSmmu4K', 'ArmSmmu4KContext'):
+            subprocess.run(['clang', '-g', '-fsanitize=address,undefined', '-std=c11',
+                '-Wall', '-Wextra', '-Werror', '-c', str(PATCHES / 'arm-smmu' / (name + '.c')),
+                '-o', str(directory / (name + '.o'))], check=True)
+        memory_binary = directory / 'gmu-memory'
+        subprocess.run(['clang++', '-g', '-fsanitize=address,undefined', '-std=c++17',
+            '-Wall', '-Wextra', '-Werror', str(PATCHES / 'gmu-memory-test.cpp'),
+            str(directory / 'ArmSmmu4K.o'), str(directory / 'ArmSmmu4KContext.o'), '-o', str(memory_binary)], check=True)
+        subprocess.run([str(memory_binary), str(gmu_image)], check=True)
+        previous = (PATCHES / 'gmu-memory-test.cpp').read_text().split('int main(', 1)[0]
+        previous = previous.replace('#include "GmuMemoryTestSeq.h"',
+            '#include "' + str(DEVICE / 'patches/run120/GmuMemoryTestSeq.h') + '"')
+        previous += '''
+int main() {
+    ArmSmmu4KConfig config = {32, 36, tablePhysical, 1024};
+    ArmSmmu4KRange range = {0x4000, arenaPhysical, 4096, 7, 1, 3};
+    ArmSmmu4KResult tables;
+    assert(ArmSmmu4KBuild(&config, &range, 1, tableData, 16, &tables) == ArmSmmu4KSuccess);
+    Model model;
+    for (unsigned bank = 0; bank < 8; bank++) model.put32((32 + bank) * 4096, 0x1066);
+    FairladyGmuTranslationReport report;
+    assert(gmuTestTranslations(model, 0x40000, config, tables, &range, 1, &report) == 3);
+    assert(model.writes.empty() && report.bank == 0xffffffffu);
+    puts("PASS: Run120 rejects all disabled-but-configured banks before any write");
+}
+'''
+        execute(directory, 'run120-bank-reproducer', previous,
+            ['-std=c++17', '-I' + str(PATCHES), str(directory / 'ArmSmmu4K.o'),
+             str(directory / 'ArmSmmu4KContext.o')], 'clang++')
+        legacy = previous.split('int main()', 1)[0].replace('patches/run120/GmuMemoryTestSeq.h',
+            'patches/run121/GmuMemoryTestSeq.h')
+        legacy += '''
+int main() {
+    Model model;
+    model.allowLegacyReads = true;
+    FairladyEcatsState report;
+    assert(qcomEcatsBegin(model, 0x4c017e18, 20, &report) == 14);
+    assert(model.writes.empty() && model.tbuWrites.empty());
+    assert(!(model.tbu[0x410 / 8] & 1u) && !model.tbuRead64(0x418) && !model.tbu[0x448 / 8]);
+    puts("PASS: Run121 ARM-TBU precheck falsely rejects an idle QTB500 register model");
+}
+'''
+        execute(directory, 'run121-legacy-tbu-reproducer', legacy,
+            ['-std=c++17', '-I' + str(PATCHES), str(directory / 'ArmSmmu4K.o'),
+             str(directory / 'ArmSmmu4KContext.o')], 'clang++')
+        encoded = previous.split('int main()', 1)[0].replace('patches/run120/GmuMemoryTestSeq.h',
+            'patches/run122/GmuMemoryTestSeq.h')
+        encoded += '''
+int main() {
+    ArmSmmu4KConfig config = {32, 36, tablePhysical, 1024};
+    ArmSmmu4KRange range = {0x4000, arenaPhysical, 4096, 7, 1, 3};
+    ArmSmmu4KResult tables;
+    assert(ArmSmmu4KBuild(&config, &range, 1, tableData, 16, &tables) == ArmSmmu4KSuccess);
+    Model model;
+    model.put32(0x20, 0x4c017e18);
+    FairladyGmuTranslationReport report;
+    assert(gmuTestTranslations(model, 0x40000, config, tables, &range, 1, &report) == 9);
+    assert(report.tested == 0 && report.restored == 1 && model.ecatsCalls == 1);
+    assert(report.lastPar == arenaPhysical << 12 && report.lastPar >> 12 == arenaPhysical);
+    puts("PASS: Run122 mask-only comparison rejects the correctly encoded QTB500 physical address");
+}
+'''
+        execute(directory, 'run122-qtb-pa-reproducer', encoded,
+            ['-std=c++17', '-I' + str(PATCHES), str(directory / 'ArmSmmu4K.o'),
+             str(directory / 'ArmSmmu4KContext.o')], 'clang++')
+        upstream = (PATCHES / 'upstream/peripherals-test.cpp').read_text()
+        protocol = upstream[upstream.index('static void descriptor('):upstream.index('struct MMIO {')]
+        protocol += upstream[upstream.index('static void touch()'):upstream.index('static void buttons()')]
+        protocol = '#include <cassert>\n#include <cstdio>\n#include <cstring>\n#include <vector>\n#include <utility>\n#include "S3910.h"\n#include "Reports.h"\n' + protocol
+        protocol = protocol.replace('assert(r.size()==n);memcpy(p,r.data(),n);return 0;', 'assert(r.size()>=n);for(size_t extra=n;extra<r.size();extra++)assert(r[extra]==0x5a);memcpy(p,r.data(),n);return 0;')
+        protocol += '\nint main() { descriptor(touchDescriptor,sizeof(touchDescriptor),true); touch(); touchV2(); edgeContacts(); puts("PASS: actual TouchComm v1/v2, CRC/retries/limits, touch identity/contact release"); }\n'
+        protocol_flags = ['-std=c++17', '-I' + str(PATCHES / 'upstream'), str(PATCHES / 'upstream/S3910.c')]
+        execute(directory, 'touchcomm', protocol, protocol_flags, 'clang++')
+        strict_flags = ['-std=c++17', '-I' + str(PATCHES / 'upstream'), str(PATCHES / 'upstream/S3910.c')]
+        execute(directory, 'v1-layout', (PATCHES / 'v1-layout-test.cpp').read_text(), strict_flags, 'clang++')
+        old_source = directory / 'S3910-old.cpp'
+        old_source.write_text((DEVICE / 'patches/run108/upstream/S3910.c').read_text())
+        old_binary = directory / 'old-v1-reproducer'
+        subprocess.run(['clang++', '-g', '-fsanitize=address,undefined', '-std=c++17',
+            '-I' + str(PATCHES / 'upstream'), str(DEVICE / 'patches/run109/v1-layout-test.cpp'), str(old_source), '-o', str(old_binary)], check=True)
+        subprocess.run([str(old_binary), '--expect-old'], check=True)
+        geni = (PATCHES / 'upstream/geni-spi-test.c').read_text().replace('../GeniSpi.h', 'GeniSpi.h')
+        execute(directory, 'geni-spi', geni, ['-std=c11', '-I' + str(PATCHES / 'upstream'), str(PATCHES / 'upstream/GeniSpi.c')])
+        functions = runpy.run_path(str(DEVICE / 'scripts/test-fairlady-display-trace.py'))['function']
+        driver = (PATCHES / 'FairladyTouch.cpp').read_text()
+        preflight = driver[driver.index('        unsigned count = read(0x20)'):driver.index('        UfsSmmuPlan plan =')]
+        smmu = (PATCHES / 'touch-dma-test.cpp').read_text().replace('@PREFLIGHT@', preflight)
+        execute(directory, 'touch-dma', smmu, ['-std=c++17', '-I' + str(PATCHES / 'upstream')], 'clang++')
+        adapter = functions(driver, 'transfer', 'int ') + functions(driver, 'readTouch', 'static int ')
+        adapter_source = '''#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include "GeniSpi.h"
+#include "S3910.h"
+static unsigned calls;
+static int result;
+static uint32_t fairlady_touch_sample, fairlady_touch_header, fairlady_touch_version, fairlady_touch_command;
+static int geni_transfer(geni_spi *spi, const uint8_t *tx, uint8_t *rx, size_t size, int keep) {
+    assert(tx && rx && !keep);
+    for (size_t index=0; index<size; index++) assert(tx[index]==0xff);
+    memset(rx,0xa5,size); calls++; spi->snap_irq=0x1234; return result;
+}
+struct FairladyTouch {
+    geni_spi spi={}; s3910 controller={}; bool dmaExposed=false;
+#define geni_spi_transfer geni_transfer
+''' + adapter + '''
+#undef geni_spi_transfer
+};
+int main() {
+    FairladyTouch device; uint8_t bytes[S3910_PAYLOAD_MAX+8]={};
+    assert(!device.readTouch(&device,bytes,4) && calls==1 && fairlady_touch_header==0xa5a5a5a5);
+    assert(device.readTouch(&device,bytes,sizeof(bytes))==-90 && calls==1);
+    assert(device.readTouch(&device,nullptr,4)==-22 && device.readTouch(&device,bytes,0)==-22);
+    device.spi.use_dma=1; result=-110;
+    assert(device.readTouch(&device,bytes,4)==-110 && device.dmaExposed && fairlady_touch_sample==0x1234);
+}
+'''
+        execute(directory, 'actual-read-adapter', adapter_source, ['-std=c++17', '-I' + str(PATCHES / 'upstream')], 'clang++')
+        release = functions(driver, 'releaseContacts', 'void ')
+        peer = (PATCHES / 'v1-layout-test.cpp').read_text()
+        peer = peer[peer.index('struct V1Controller {'):peer.index('int main(')]
+        recovery = (PATCHES / 'tick-recovery-test.cpp').read_text().replace('@PEER@', peer)
+        recovery = recovery.replace('@RELEASE@', release).replace('@TICK@', functions(driver, 'tick', 'static void '))
+        execute(directory, 'actual-timer-recovery', recovery, strict_flags, 'clang++')
+        release_source = '#include <cassert>\n#include "S3910.h"\nstruct Driver { s3910_frame previous={}; unsigned calls=0; void send(const s3910_frame &frame) {calls++;previous=frame;}\n' + release
+        release_source += '\n}; int main() { Driver driver; driver.releaseContacts(); assert(!driver.calls); driver.previous.contact[3].active=1; driver.releaseContacts(); assert(driver.calls==1); driver.releaseContacts(); assert(driver.calls==1); }\n'
+        execute(directory, 'real-contact-release-only', release_source, ['-std=c++17', '-I' + str(PATCHES / 'upstream')], 'clang++')
+        fixtures = DEVICE / 'drivers/BootProgress/Test'
+        console = (fixtures / 'console.c').read_text().replace('#include "../BootProgress.c"',
+            '#include "' + str(CURRENT / 'build/fairlady/boot-progress/BootProgress.c') + '"')
+        (directory / 'console.c').write_text(console)
+        original = (fixtures / 'scanout-hud.c').read_text()
+        decoder = original[original.index('static void decode('):original.index('\nint main(void)')]
+        source = (DEVICE / 'patches/run106/compact-hud.c').read_text().replace('@DECODE@', decoder).replace('RUN106', 'RUN125')
+        source = 'unsigned test_gpu_on;\n' + source
+        source = source.replace('assert(HUD_ROWS == 4);', 'assert(HUD_ROWS == 6);')
+        source = source.replace('4 * LINE + 4 * 28', '4 * LINE + 6 * 28')
+        source = source.replace('strstr(text, "SW5 c/l/d/e=")', 'strstr(text, "TOUCH ready")')
+        source = source.replace('"UI BB X=1 E=1"', '"UI BB=1/1"')
+        source = source.replace('assert(strstr(text, "AKS RAM on=1") && !strstr(text, "STALE"));',
+            'assert(strstr(text, "AKS RAM on=1") && !strstr(text, "STALE"));\n'
+            '            test_gpu_on = 1;\n'
+            '            scanout_overlay();\n'
+            '            decode(text, sizeof(text));\n'
+            '            assert(strstr(text, "RUN125 RAM=4096/4096M DATA=4/0 init=208 W=OFF GPU A840 need-fw fw=0/4"));\n'
+            '            assert(strstr(text, "GMUM E=3 n=9 pg=162 cb=20 hw=162/162 sid=5 on=1"));\n'
+            '            assert(strstr(text, "GMUH q=3 tbl=60014000 log=60004000 cfg=1 reset=1"));\n'
+            '            test_gpu_on = 0;\n'
+            '            scanout_overlay();')
+        exit_check = 'assert(strstr(text, "UI BB=1/1"));'
+        source = source.replace(exit_check, exit_check + '''
+        boot_progress_exit(210, "SpringBoard", 0x100, 6, 1);
+        char reason[180];
+        scanout_service_line(0, reason, sizeof(reason));
+        assert(strstr(reason, "SB=1/1 st=100 ns=6 c=1"));
+''')
+        source += '\nvoid fairlady_input_start(void) {}\nvoid fairlady_touch_start(void) {}\nvoid fairlady_gpu_start(void) {}\n'
+        source += 'void fairlady_touch_progress_line(char *buffer, size_t capacity) { snprintf(buffer, capacity, "TOUCH ready r=0 v=0 n=3 f=3 c=2 b=1f e=1 x=100 y=200"); }\n'
+        source += 'void fairlady_gpu_status_line(char *buffer, size_t capacity) { snprintf(buffer, capacity, "%s", test_gpu_on ? "GPU A840 need-fw fw=0/4" : ""); }\n'
+        source += 'void fairlady_gpu_probe_line(char *buffer, size_t capacity) { snprintf(buffer, capacity, "GMUM E=3 n=9 pg=162 cb=20 hw=162/162 sid=5 on=1"); }\n'
+        source += 'void fairlady_gmu_progress_line(char *buffer, size_t capacity) { snprintf(buffer, capacity, "%s", test_gpu_on ? "GMUH q=3 tbl=60014000 log=60004000 cfg=1 reset=1" : ""); }\n'
+        hud_flags = ['-std=gnu17', '-I' + str(DEVICE / 'drivers/BootProgress'),
+            '-I' + str(DEVICE / 'out/linux-controller/drivers/DarwinBoot/DarwinBootPkg/Driver'),
+            '-DXNU_FAIRLADY_MATCHED_21H461=1', '-DXNU_FAIRLADY_EARLY_HUD=1',
+            '-DXNU_FAIRLADY_UI_ROLE_PROBE=1', '-DXNU_FAIRLADY_LSD_TRACE=1',
+            '-DXNU_FAIRLADY_LSD_ACTIVITY=1', '-DXNU_FAIRLADY_LSD_LONGRUN=1',
+            '-DXNU_FAIRLADY_UI_DISPLAY_CHAIN=1', '-DXNU_FAIRLADY_SWAP_PATH=1',
+            '-DXNU_FAIRLADY_GPU_PROBE=1']
+        execute(directory, 'compact-hud', source, hud_flags)
+        panic_fixture = (fixtures / 'panic-layout.c').read_text()
+        read_screen = panic_fixture[panic_fixture.index('static void read_screen('):panic_fixture.index('static void write_frame(')]
+        panic = (PATCHES / 'panic-first.c').read_text().replace('@DECODE@', read_screen)
+        execute(directory, 'panic-first', panic, hud_flags)
+    nativeadreno = DEVICE.parent / 'NativeAdreno-fairlady'
+    gpu_tests = CURRENT / 'analysis/nativeadreno-host-tests'
+    subprocess.run(['python3', str(nativeadreno / 'scripts/test-host.py'), '--output', str(gpu_tests)], check=True)
+    gpu_report = json.loads((gpu_tests / 'report.json').read_text())
+    assert gpu_report['passed'] and gpu_report['results']['preflight'] == dict(build_returncode=0, test_returncode=0)
+    nativeufs = DEVICE.parent / 'NativeUfs-fairlady'
+    ufs_tests = CURRENT / 'analysis/nativeufs-host-tests'
+    subprocess.run(['python3', str(nativeufs / 'scripts/test-host.py'), '--output', str(ufs_tests)], check=True)
+    ufs_report = json.loads((ufs_tests / 'report.json').read_text())
+    assert ufs_report['passed'] and all(value == dict(build_returncode=0, test_returncode=0)
+                                        for value in ufs_report['results'].values())
+    firmware = runpy.run_path(str(PATCHES / 'gpu-firmware.py'))
+    with tempfile.TemporaryDirectory(prefix='fairlady-run125-fw-') as firmware_temporary:
+        directory = Path(firmware_temporary)
+        empty_source = directory / 'firmware-empty'
+        empty_report, empty_assets = firmware['inspect'](empty_source)
+        assert empty_report['provided'] is False and not empty_assets
+        empty_output = directory / 'FirmwareEmpty.cpp'
+        firmware['generate'](empty_assets, empty_output)
+        assert 'fairlady_gpu_firmware_count __attribute__((used)) = 0;' in empty_output.read_text()
+        complete_source = directory / 'firmware-complete'
+        complete_source.mkdir()
+        for name in firmware['NAMES']:
+            (complete_source / name).write_bytes(b'\x7fELF' + b'\x5a' * 124)
+        full_report, full_assets = firmware['inspect'](complete_source)
+        assert full_report['provided'] and len(full_assets) == 4 and full_report['elf_magic_every_file']
+        assert all(value['bytes'] == 128 for value in full_report['files'].values())
+        full_output = directory / 'FirmwareFull.cpp'
+        firmware['generate'](full_assets, full_output)
+        generated = full_output.read_text()
+        assert 'fairlady_gpu_firmware_count __attribute__((used)) = 4;' in generated
+        assert all('"%s"' % name in generated for name in firmware['NAMES'])
+        oversized = directory / 'firmware-oversized'
+        oversized.mkdir()
+        for name in firmware['NAMES']:
+            (oversized / name).write_bytes(b'\x7fELF' + b'\x5a' * 124)
+        (oversized / firmware['NAMES'][0]).write_bytes(b'\x7fELF' + b'\x5a' * (5 * 1024**2))
+        oversize_report, oversize_assets = firmware['inspect'](oversized)
+        assert not oversize_report['provided'] and not oversize_assets
+        assert oversize_report['invalid'][0]['reason'] == 'size'
+    report = dict(asan_ubsan=True, scoped_gpio9_avdd_and_vddi_1800mv=True,
+                  wrong_owner_duplicate_identity_readback_and_timeouts_refused=True,
+                  exact_l4b_e0_unique_vrm_lookup=True, rsc_v2_v3_v4_active_only=True,
+                  canoe_clock_and_correct_pin_offset=True, original_touchcomm_v1_v2_exercised=True,
+                  original_geni_pio_and_se_dma_exercised=True, actual_read_adapter_exercised=True,
+                  smmu_geometry_conflicts_and_owned_high_dma_exercised=True, six_row_hud_gpucc_probe_gmu_tcm_and_fault_priority=True,
+                  exact_v1_negotiated_trailer_lengths=True, old_fixed_length_overread_reproduced=True,
+                  corrupt_reports_bounded_not_silently_ignored=True, empty_failure_report_not_injected=True,
+                  actual_timer_recovers_after_500_errors=True, backoff_capped_at_250_ms=True,
+                  first_springboard_exit_reason_exercised=True,
+                  gpu_preflight_status_row_composed=True,
+                  gpu_preflight_asan_ubsan_passed=True,
+                  gpu_firmware_missing_and_complete_sets_handled=True, nativeufs_host_tests_passed=True, gpu_power_sequence_exercised=True, gmu_tcm_loader_exercised=True,
+                  ufs_first_error_and_end_preserved=True, gmu_ddr_plan_copy_and_atos_exercised=True,
+                  gmu_run120_nonzero_disabled_bank_rejection_reproduced=True,
+                  gmu_disabled_nonzero_sctlr_and_clear_first_exercised=True,
+                  gmu_routed_enabled_banks_preserved=True, gmu_no_bank_diagnostics_exercised=True,
+                  qcom_ecats_142_pages_with_nonzero_disabled_sctlr_exercised=True,
+                  qtb500_64bit_fence_input_done_and_full_pa_exercised=True,
+                  qtb500_busy_timeout_fault_restore_exercised=True,
+                  qtb500_legacy_arm_tbu_mmio_forbidden=True,
+                  run121_wrong_arm_tbu_layout_reproduced=True,
+                  qtb500_field_get_mask_and_shift_exercised=True,
+                  qtb500_encoded_hardware_example_exercised=True,
+                  run122_mask_only_rejection_reproduced=True,
+                  qtb500_decoded_and_expected_failure_fields_exercised=True,
+                  gen8_hfi_17_headers_64k_log_and_queue_geometry_exercised=True,
+                  retained_sid5_162_pages_and_route_change_rollback_exercised=True,
+                  hfi_registers_require_reset_and_verify_readback=True,
+                  standard64_gpu_scm_init9_and_x6_resume_exercised=True,
+                  cx_timer_progress_irq_restoration_and_failures_exercised=True,
+                  legacy_gpio_1_9_layout_scoped_and_readback_exercised=True,
+                  panic_caller_and_raw_format_visible_before_formatter=True,
+                  panic_report_repaint_idempotent_and_marked=True,
+                  hardware_tested=False)
+    (CURRENT / 'analysis/host-tests.json').write_text(json.dumps(report, indent=2) + '\n')
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == '__main__':
+    main()

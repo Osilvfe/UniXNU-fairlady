@@ -1,0 +1,79 @@
+{
+  "review_date": "2026-11-04",
+  "source_sha256": {
+    "device:package/PaganiGpu.cpp": {
+      "revision": "d414fffd5b04eccae3610cbd7bedc760e45fcc45",
+      "bytes": 23610,
+      "sha256": "6716d22efd9efb234f7189de8ee8b5da6f9709c3c82120ee70e51efd7c9305f6"
+    },
+    "device:package/PaganiGpuVotes.c": {
+      "revision": "d414fffd5b04eccae3610cbd7bedc760e45fcc45",
+      "bytes": 2759,
+      "sha256": "18d881a4aa88088c237c838243dcf79495a533c8d8cececcd2fe926c30fe79f1"
+    },
+    "firmware:AdrenoHfiStartup.c": {
+      "revision": "505d0a1ac079339ee1486f0e19cfd8bd36a282a2",
+      "bytes": 9283,
+      "sha256": "fd074e66fd9e8a1a891726ffa02acf9d1829f5d14b1db4c1c7101226a7a28c34"
+    },
+    "gpu:NativeAdrenoA830HwInit.cpp": {
+      "revision": "c61a603f7ced699439d20611d29c335757aa7f12",
+      "bytes": 9547,
+      "sha256": "6418ec87142e25c8766f48295a48739d0d6ce997c92e02380bf6582816bf0969"
+    },
+    "gpu:NativeAdrenoCpInit.cpp": {
+      "revision": "c61a603f7ced699439d20611d29c335757aa7f12",
+      "bytes": 3507,
+      "sha256": "31ec591352ea207b2ca36741b76814443d171bb30a983f072187d6c1bd7353bd"
+    },
+    "gpu:NativeAdrenoGpuContext.cpp": {
+      "revision": "c61a603f7ced699439d20611d29c335757aa7f12",
+      "bytes": 14630,
+      "sha256": "780c9342e45765fcda4248ec4767f29625e1f1714b2bd575b7f7492386ba92dd"
+    },
+    "soc:kits/Sm8750Platform/Sm8750Gmu.c": {
+      "revision": "669bceeaadc298e085f33d393c941eaca9e2c08c",
+      "bytes": 19782,
+      "sha256": "f029c03b4d97711142bf51c4f0c3607b4602b9640d3b0662835760bb8d5bcb6d"
+    },
+    "soc:kits/Sm8750Platform/Sm8750GpuZap.c": {
+      "revision": "669bceeaadc298e085f33d393c941eaca9e2c08c",
+      "bytes": 3086,
+      "sha256": "3541b1f33139b2591d3724caed6eaa203db72283b24d2559880b0cc45f2252b7"
+    },
+    "record:STAGE6.md": {
+      "revision": "47ddb3ffc0e7b8f1d5cc2ccc4669be1cb03d4a0e",
+      "bytes": 262725,
+      "sha256": "82d5d32f161a41c2f8b5bdce36c5cd41d5edccbd1edd39206c9beb0d899de070"
+    }
+  },
+  "source_checks_passed": true,
+  "hardware_test_executed_here": false,
+  "reference_hardware_record": {
+    "device": "OnePlus 13T / SM8750 / A830",
+    "os": "iPadOS 17.7.11 / 21H461",
+    "run91_submitted": 4547,
+    "run91_completed": 4547,
+    "run91_bad": 0,
+    "run91_gpu_presentations_per_second": 40,
+    "run91_cpu_copy_frequency": 0,
+    "metal_main8_desktop_confirmed": true,
+    "metal_main8_fresh_gpu_counters_available": false
+  },
+  "successful_reference_path": "AP-owned ring/CP, not HFI ISSUE_CMD_RAW",
+  "reference_optional_feature_ids": [
+    12,
+    9
+  ],
+  "reference_enabled_optional_feature_ids": [],
+  "reference_hwsched_feature_enabled": false,
+  "successful_reference_signed_pas13": true,
+  "latest_standalone_integration_hardware_confirmed": false,
+  "local_path": "HWSCHED enabled; CP commands through HFI ISSUE_CMD_RAW 131",
+  "ap_ring_on_sm8850_qualified": false,
+  "current_crash_cause_proven": false,
+  "recommendation": "Evaluate a separately owned AP-ring profile using SM8850 firmware and registers; do not add AP SQE start to the current HWSCHED profile.",
+  "new_boot_built": false,
+  "firmware_modified": false,
+  "phone_operated": false
+}

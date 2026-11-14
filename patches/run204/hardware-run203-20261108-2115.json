@@ -1,0 +1,31 @@
+{
+  "tested_round": "run203",
+  "photo": "out/current/run204/analysis/hardware/run203-20261108-211508.jpg",
+  "photo_sha256": "841cd6e0f6aa6b108516c982cc14930430c5d346b8786867b3cbe0de65531e88",
+  "photo_bytes": 3776417,
+  "alive_hex": "3e",
+  "ram": "4096/4096M",
+  "data": "4/0",
+  "init": 208,
+  "physical_writes": "OFF",
+  "gpu": "A840 gpu-user-ready fw=4/4",
+  "gpue": "Vulkan(VkResultCode(-5))",
+  "gpur": "M=6501 E=6501 b=0 op=18/0 q=0/0 r=0",
+  "confirmed": [
+    "Turnip dylib loading passed and the real Metal runtime reached Vulkan",
+    "Device-open stage failed with VK_ERROR_MEMORY_MAP_FAILED",
+    "No Native shader submissions or retirements recorded"
+  ],
+  "source_findings_not_hardware_traces": [
+    "Public BO used a wired kernel Device-cache descriptor but Turnip requested a Normal noncacheable WriteCombine view",
+    "Native clientMemoryForType results and actual IOConnectMapMemory RPC results were not represented in externalMethod error counters",
+    "Upstream systemDescriptor uses a named pageable object pinned before mapping, with matching WriteCombine mode"
+  ],
+  "not_claimed": [
+    "Which exact internal IOKit or VM condition returned the mapping failure",
+    "Vulkan device or shader rendering passed",
+    "System Metal composition or 60 fps",
+    "Display or touch regression from zero counters in a single early photo"
+  ],
+  "released_run203_image_sources_and_archive_modified": false
+}

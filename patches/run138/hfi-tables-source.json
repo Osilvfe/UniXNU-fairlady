@@ -1,0 +1,51 @@
+{
+  "repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+  "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "prefix": "vendor/qcom/opensource/graphics-kernel/",
+  "compiled": false,
+  "files": {
+    "reference/adreno_gen8_rpmh.c": "c52070a3fb20fd7d8d6a0a1363f62e46b0a14abe8714ad17b74c6c0d57f00b25",
+    "reference/adreno_rpmh.c": "aab499a0010afc33c29b0e2c25d367eb27617f5d7fa1e2224b152660ce88565e",
+    "reference/adreno_rpmh.h": "bde14a6072bcd6e959cb127d355c5de9d440674e0def5458d7cf5c66a62ac27f",
+    "reference/kgsl_pwrctrl.c": "c9cf64a78a7cf1d2127fcd01ff6dea143458f1166a6f0d6899433959cc5d5c35",
+    "reference/adreno.c": "995d1571dbc6746b676eb25f971701e1a6a10e2bd44be092dad7584ae6e75fcb",
+    "reference/adreno_gen8_hfi.c": "192945d849d32c9f0dbcdcd6b97242cfcb114cdea87768e5fa3592239b668a0b",
+    "reference/adreno_hfi.h": "e733c9bc147495d66aa0a855e363f80299f52840f817698956c87ebcc30e2a06",
+    "reference/kgsl_gmu_core.h": "a7db0bb35e230ffc6120ae2328c627d3d19508b767d16f3cfa9ece1fe3e6a9c7",
+    "reference/adreno-gpulist.h": "f6a85f6ee3dbe5be7ed67f99a5add1526566148ac1f3656bbdb8e1a56aaeae74"
+  },
+  "previous_hardware": "../run137/hardware-20261104-1437.json",
+  "ack_status": "HFI minor7: word2 return data, word3 gmu_ret_type; 8=GMU_ERROR_NO_ENTRY. Table uploads require both zero, exact embedded request header and matching response ID. No ignored negative ACK.",
+  "runtime": {
+    "order": [
+      "controller ready",
+      "H2F_MSG_TABLE id15 version0 GPU_PERF type1",
+      "H2F_MSG_BW_VOTE_TBL id3"
+    ],
+    "gpu_opp": {
+      "hz": 222000000,
+      "virtual_level": 52,
+      "cx_dependency": "0xffffffff",
+      "policy": "Only this positive OPP shared by all four board DT power profiles (three explicit speed bins plus fallback); CPR-rev0 low-corner remaps do not affect level0x34. No speed-bin assumption or full DVFS enabled."
+    },
+    "gmu_opp": {
+      "hz": 475000000,
+      "virtual_level": 56
+    },
+    "voltage_source": "Read-only live command DB gfx.lvl/cx.lvl/mx.lvl and optional gmxc.lvl; index and dependency formulas from vendor adreno_gen8_rpmh.c/adreno_rpmh.c; never substitute a guessed physical index.",
+    "bandwidth_source": "Board DT qcom,bus-table-ddr (12 levels) and cnoc (2 levels), live SH0/MC0/ACV/CN0 BCM address/unit/width/VCD; gmu_ab false matches Gen8.2.1 profile. Build commit/wait bits per VCD and peak-only votes, ACV bit2 at MHZ_TO_KBPS(2736,4).",
+    "wire": {
+      "perf_words": 17,
+      "perf_aligned_words": 20,
+      "bw_words": 160,
+      "sequence": [
+        1,
+        2
+      ],
+      "expected_acks": 2
+    },
+    "guard": "All table preparation before CM3 release, invalid/duplicate/missing command DB refuses code86 with no new GMU writes. No CORE_FW_START, DCVS, GX enable or new AP BCM vote.",
+    "failure": "Either table negative ACK, data!=0, corrupt packet, mismatched header/id or timeout captures then reasserts reset; no retry."
+  },
+  "hardware_tested": false
+}

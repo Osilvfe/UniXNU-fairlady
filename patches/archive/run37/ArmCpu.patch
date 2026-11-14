@@ -1,0 +1,54 @@
+diff --git a/ArmCpu.cpp b/ArmCpu.cpp
+index a1f7bc6..72cdd28 100644
+--- a/ArmCpu.cpp
++++ b/ArmCpu.cpp
+@@ -311,13 +311,19 @@ bool ArmCpu::wakeRedistributor (bool local)
+ 
+ bool ArmCpu::prepareGic (void)
+ {
+-  if (!mapGic () || !initDistributor () || !wakeRedistributor (true)) { return false; }
++  kprintf ("ArmCpu: map GICv3\n");
++  if (!mapGic ()) { kprintf ("ArmCpu: GIC mapping failed\n"); return false; }
++  kprintf ("ArmCpu: initialize distributor\n");
++  if (!initDistributor ()) { kprintf ("ArmCpu: distributor initialization failed\n"); return false; }
++  kprintf ("ArmCpu: wake boot redistributor\n");
++  if (!wakeRedistributor (true)) { kprintf ("ArmCpu: redistributor wake failed\n"); return false; }
+   gGicShared = 1;
+   return true;
+ }
+ 
+ void ArmCpu::enableGic (void)
+ {
++  kprintf ("ArmCpu: enable CPU GIC interface\n");
+   uint64_t value;
+   __asm__ volatile ("mrs %0, icc_sre_el1" : "=r" (value));
+   value |= 1;
+@@ -353,11 +359,16 @@ void ArmCpu::enableGic (void)
+     armcpu_gic_boot[7] = static_cast<uint32_t> (sre);
+   }
+   armcpu_gic_ready = 1;
++  if (!secondary) {
++    kprintf ("ArmCpu: GIC ready PPI=%08x PMR=%x IGRPEN1=%x SRE=%x\n",
++             armcpu_gic_boot[1], armcpu_gic_boot[5], armcpu_gic_boot[6], armcpu_gic_boot[7]);
++  }
+ }
+ 
+ 
+ bool ArmCpu::start (IOService *provider)
+ {
++  kprintf ("ArmCpu: start\n");
+   unsigned skip = 0;
+   PE_parse_boot_argn ("armcpu-skip-gic", &skip, sizeof (skip));
+   skipGic = skip != 0;
+@@ -724,6 +735,11 @@ void ArmCpu::enableCPUTimeBase (bool enabled)
+ {
+   uint64_t value = enabled ? 1 : 2;
+   __asm__ volatile ("msr cntv_ctl_el0, %0; isb" :: "r" (value) : "memory");
++  if (enabled && !secondary) {
++    uint64_t frequency, control;
++    __asm__ volatile ("mrs %0, cntfrq_el0; mrs %1, cntv_ctl_el0" : "=r" (frequency), "=r" (control));
++    kprintf ("ArmCpu: virtual timer Hz=%llu CTL=%llx, PPI 27\n", frequency, control);
++  }
+ }
+ 
+ void ArmCpu::quiesceCPU (void)

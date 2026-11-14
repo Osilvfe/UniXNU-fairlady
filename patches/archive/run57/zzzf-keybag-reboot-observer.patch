@@ -1,0 +1,69 @@
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -85,5 +85,32 @@
+ #if defined(XNU_INIT_CACHE_TRACE) && XNU_INIT_CACHE_TRACE && defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS
+ extern void boot_progress_cache_call(const char *);
++extern void boot_progress_keybag_write(const char *, size_t, const char *, int);
++
++static void
++native_keybag_write_trace(proc_t process, unsigned short code, const uint64_t *arguments, uint64_t result, int carry)
++{
++	if ((code != SYS_write && code != SYS_write_nocancel) || strcmp(process->p_name, "keybagd")) {
++		return;
++	}
++	char bytes[256] = {0}, status[112];
++	size_t captured = 0;
++	int copy_error = 0;
++	if (!carry && result) {
++		if (result > arguments[2]) {
++			copy_error = EINVAL;
++		} else {
++			captured = result < sizeof(bytes) ? (size_t)result : sizeof(bytes);
++			uint64_t offset = result - captured;
++			copy_error = arguments[1] > UINT64_MAX - offset ? EFAULT :
++			    copyin((user_addr_t)(arguments[1] + offset), bytes, captured);
++			if (copy_error) captured = 0;
++		}
++	}
++	snprintf(status, sizeof(status), "write sc=%u fd=%llu C=%d ret=%llu captured=%zu copy=%d",
++	    code, (unsigned long long)arguments[0], carry, (unsigned long long)result, captured, copy_error);
++	boot_progress_keybag_write(bytes, captured, status, !carry && result > captured);
++}
++
+ uint64_t native_init_cache_syscalls;
+ char native_init_cache_discovery[112];
+ char native_init_cache_failure[112];
+@@ -271,6 +301,10 @@
+ 	arm_prepare_syscall_return(callp, state, uthread, error);
+ 
+ #if defined(XNU_INIT_CACHE_TRACE) && XNU_INIT_CACHE_TRACE && defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS
++	if (is_saved_state64(state)) {
++		native_keybag_write_trace(proc, code, uthread->uu_arg, saved_state64(state)->x[0],
++		    (saved_state64(state)->cpsr & PSR64_CF) != 0);
++	}
+ 	if (pid == 1 && is_saved_state64(state)) {
+ 		native_init_cache_trace(code, uthread->uu_arg, saved_state64(state)->x[0],
+ 		    (saved_state64(state)->cpsr & PSR64_CF) != 0);
+--- a/bsd/kern/kern_xxx.c
++++ b/bsd/kern/kern_xxx.c
+@@ -102,6 +102,10 @@
+ extern void reset_osvariant_status(void);
+ extern void reset_osreleasetype(void);
+ 
++#if XNU_INIT_CACHE_TRACE && XNU_BOOT_PROGRESS
++extern void boot_progress_reboot(const char *, int, unsigned, const char *);
++#endif
++
+ int
+ reboot(struct proc *p, struct reboot_args *uap, __unused int32_t *retval)
+ {
+@@ -153,6 +157,9 @@
+ #endif
+ #endif
+ 	if (!error) {
++#if XNU_INIT_CACHE_TRACE && XNU_BOOT_PROGRESS
++		boot_progress_reboot(p->p_name, proc_getpid(p), (unsigned)uap->opt, message);
++#endif
+ 		OSBitOrAtomic(P_REBOOT, &p->p_flag);  /* No more signals for this proc */
+ 		error = reboot_kernel(uap->opt, message);
+ 	}

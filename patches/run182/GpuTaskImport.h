@@ -1,0 +1,20 @@
+#pragma once
+#include <IOKit/IOReturn.h>
+#include <kern/task.h>
+#include <stdint.h>
+
+class IOMemoryDescriptor;
+
+enum { FGPU_IMPORT_BYTES = 16384, FGPU_IMPORT_PAGES = 4, FGPU_IMPORT_PAGE_BYTES = 4096 };
+
+struct FairladyGpuTaskImport {
+    IOMemoryDescriptor *descriptor;
+    uint64_t physical[FGPU_IMPORT_PAGES];
+    uint32_t references;
+    bool prepared, quarantined;
+};
+
+IOReturn FairladyGpuTaskImportBind(FairladyGpuTaskImport &, task_t, uint64_t, uint64_t, unsigned);
+IOReturn FairladyGpuTaskImportUnbind(FairladyGpuTaskImport &);
+IOReturn FairladyGpuTaskImportAcquire(FairladyGpuTaskImport &);
+IOReturn FairladyGpuTaskImportRetire(FairladyGpuTaskImport &, bool);

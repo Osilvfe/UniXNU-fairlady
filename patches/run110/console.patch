@@ -1,0 +1,45 @@
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -664,7 +664,7 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN109 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN110 / 21H461");
+     value_raw("caller", caller);
+     text_raw("FORMAT (before printf)\n");
+     limited_text_raw(format ? format : "<no panic format>", 2);
+@@ -769,7 +769,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN109 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN110 / 21H461"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -835,7 +835,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN109 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN110 / 21H461");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -975,11 +975,12 @@
+         else user_fault_line(selected + 1, buffer, capacity);
+     } else if (!line) {
+         if (ui_exits[0].count || ui_exits[1].count || ui_exits[2].count)
+-            snprintf(buffer, capacity, "UI BB X=%u E=%u SB X=%u E=%u CM X=%u E=%u", ui_exits[0].count,
++            snprintf(buffer, capacity, "UI BB=%u/%u SB=%u/%u st=%x ns=%x c=%llx CM=%u/%u", ui_exits[0].count,
+                      ui_exits[0].failures, ui_exits[1].count, ui_exits[1].failures,
+-                     ui_exits[2].count, ui_exits[2].failures);
++                     (unsigned)ui_exits[1].first_failure.status, ui_exits[1].first_failure.name_space,
++                     (unsigned long long)ui_exits[1].first_failure.code, ui_exits[2].count, ui_exits[2].failures);
+         else
+-            snprintf(buffer, capacity, "RUN109 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF",
++            snprintf(buffer, capacity, "RUN110 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF",
+                      (unsigned long long)(handoff_memory_size >> 20),
+                      (unsigned long long)((&mem_size ? mem_size : 0) >> 20),
+                      native_owner_data_stage, native_owner_data_status, native_owner_initial_var_entries);

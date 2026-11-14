@@ -1,0 +1,29 @@
+{
+  "round": "run117",
+  "image": "artifacts/current/run117/UniXNU-fairlady-run117-gpu-gcc-read-boot.img",
+  "image_bytes": 90488832,
+  "image_sha256": "7d666af5be19de617a793b207ef88f5f362be22424aa7b086a097f33e7f5786a",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-10-31-22-53-57-789.jpg",
+    "bytes": 3958269,
+    "sha256": "90d562f3c6383f113db7e6ea14af4feec4cffa4a346f0764a02c1413abf3d6b0"
+  },
+  "observed": {
+    "gpu_line": "GPU A840 powered fw=4/4",
+    "gpup_line": "GPUP g=1 m=1 x=1 h=1 n=1 gm=88000003 a=8000000 cx=fa22f800 hw=82000202",
+    "run_line": "RUN117 RAM=4096/4096M DATA=4/0 init=208 W=OFF",
+    "touch_line": "TOUCH T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0",
+    "hud_line": "HUD copy=0/ffffffff retire=0 sample=?:0 n=0",
+    "alive": "a"
+  },
+  "findings": [
+    "No panic: the GCC page base 0x171000 read at offset 0x10 is backed and returns 0x88000003",
+    "gm bit0=1: gcc_gpu_gemnoc_gfx is already enabled by the bootloader in hwcg mode (bit1/bit3/bit27/bit31 set), so the memnoc parent needs no write",
+    "a=0x08000000 has bit31 clear: the AHB branch is not halted, so TCM access is not blocked by a stopped branch",
+    "hw=0x82000202 has bit31 set: the CX GDSC stays powered, matching Run115",
+    "GEN8_GMU_CM3_ITCM_START/DTCM_START live inside the gmu@3d37000 window which DTB covers with 0x68000 bytes"
+  ],
+  "conclusion": "GPUCC offsets, CX GDSC, three polled branches, AHB and the GCC memnoc branch are all confirmed on this board. Run118 may use the GMU register window for ITCM/DTCM upload without further clock work.",
+  "phone_operated": true,
+  "hardware_tested": true
+}

@@ -1,0 +1,57 @@
+--- a/GpuStart.cpp
++++ b/GpuStart.cpp
+@@ -11,6 +11,7 @@
+ #include "GmuClock.h"
+ #include "GmuBoot.h"
+ #include "GpuSqeObserve.h"
++#include "GpuSecureMemory.h"
+ 
+ extern "C" {
+ extern volatile int native_owner_data_stage, native_owner_data_status;
+@@ -24,6 +25,8 @@
+ static FairladyGmuLoadReport gmu_load = {};
+ static volatile unsigned gmu_load_state;    // 0 idle, 1 done, 2 skipped
+ static FairladyGmuMemoryReport gmu_memory = {};
++static FairladyGpuSecureReport gpu_secure = {};
++static volatile unsigned gpu_secure_state;
+ static volatile unsigned gmu_memory_state;
+ static FairladyGmuCxReport gmu_cx = {};
+ static FairladyGmuRailsReport gmu_rails = {};
+@@ -132,6 +135,12 @@
+         __atomic_store_n(&gmu_memory_state, 1U, __ATOMIC_RELEASE);
+         gpu_phase = mapped == kIOReturnSuccess ? "gmu-prepared" : "gmu-memfail";
+         if (mapped != kIOReturnSuccess) return;
++        gpu_phase = "gpu-secure-memory";
++        fairlady_gpu_checkpoint(40, 0, 0, 0);
++        const IOReturn secured = FairladyGpuSecurePrepare(gmu_memory, &gpu_secure);
++        __atomic_store_n(&gpu_secure_state, 1U, __ATOMIC_RELEASE);
++        gpu_phase = secured == kIOReturnSuccess ? "secure-memory-ready" : "secure-memory-stop";
++        return;
+         gpu_phase = "gmu-coldboot";
+         fairlady_gpu_checkpoint(7, 0, 0, 0);
+         IOReturn booted = FairladyGmuBoot(gmu_memory, gmu_clock, gmu_load.steps.versionHfi, &gmu_boot);
+@@ -260,6 +269,24 @@
+     if (!buffer || !capacity) return;
+     buffer[0] = 0;
+     if (gpu_requested != 1) return;
++    if (__atomic_load_n(&gpu_secure_state, __ATOMIC_ACQUIRE) == 1) {
++        const auto &state = gpu_secure;
++        if (state.status == kIOReturnSuccess)
++            snprintf(buffer, capacity, "GPUS READY s=%u/%u b=%u pt=%u/%u data=%u cb=%x sid=2 on=%u",
++                state.phase, state.result, unsigned(state.bridge.registered), state.sharedPages,
++                state.tablePages, state.dataPages, state.domain.bank, state.domain.active);
++        else {
++            const auto &call = state.phase >= 5 ? state.transfer.assignment :
++                state.bridge.create.calls ? state.bridge.create :
++                state.bridge.enable.calls ? state.bridge.enable :
++                state.bridge.createQuery.calls ? state.bridge.createQuery : state.bridge.enableQuery;
++            snprintf(buffer, capacity, "GPUS STOP s=%u/%u b=%u pt=%u/%u cb=%x smc=%llx/%llx q=%u",
++                state.phase, state.result, unsigned(state.bridge.registered), state.sharedPages,
++                state.tablePages, state.domain.bank, (unsigned long long)call.status,
++                (unsigned long long)call.reply, state.quarantined);
++        }
++        return;
++    }
+     if (!__atomic_load_n(&gpu_exec_state, __ATOMIC_ACQUIRE) &&
+         __atomic_load_n(&gpu_checkpoint_ready, __ATOMIC_ACQUIRE)) {
+         snprintf(buffer, capacity, "%s", gpu_checkpoint_line);

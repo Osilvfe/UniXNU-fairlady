@@ -1,0 +1,54 @@
+diff --git a/BootProgress.c b/BootProgress.c
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -24,6 +24,11 @@
+                "Early framebuffer map requires the native 4 KiB bootstrap ABI");
+ #endif
+ #include <DiagFont.h>
++#if XNU_FAIRLADY_MATCHED_21H461
++extern unsigned native_owner_initial_var_entries;
++#endif
+ 
+ #ifndef XNU_FAIRLADY_SCANOUT_HUD
+ #define XNU_FAIRLADY_SCANOUT_HUD 0
+@@ -647,7 +652,7 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN90");
++    panic_open("OnePlus 15T / XNU PANIC / RUN92 / 21H461");
+     value_raw("caller", caller);
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+@@ -749,7 +754,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN90"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN92 / 21H461"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -815,7 +820,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN90");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN92 / 21H461");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -939,6 +944,13 @@
+ {
+ #if XNU_FAIRLADY_UI_ROLE_PROBE
+ #if XNU_FAIRLADY_LSD_TRACE
++#if XNU_FAIRLADY_MATCHED_21H461
++    if (line == 2 && !ui_fault_ready()) {
++        snprintf(buffer, capacity, "21H461 DATA RAM s=%d e=%d init=%u W=OFF",
++                 native_owner_data_stage, native_owner_data_status, native_owner_initial_var_entries);
++        return;
++    }
++#endif
+ #if XNU_FAIRLADY_PERSIST_DATA
+     if (line == 2 && !ui_fault_ready()) {
+         snprintf(buffer, capacity, "DATA s=%u init=%u g=%u/%u p=%llx w=%llx e=%llx/%u",

@@ -1,0 +1,10 @@
+--- a/build-image.py
++++ b/build-image.py
+@@ -133,6 +133,7 @@
+                  for value in additions if not value.startswith('sheng-log-reserve=')]
+     assert 'sheng-data-persist=0' in additions and '-apfs_shared_datavolume' in additions
+     assert not any(value.startswith(('sheng-log=', 'sheng-data-reset=', 'sheng-aks=')) for value in additions)
++    additions.append('sheng-aks=1')
+     image_directory.mkdir(exist_ok=True)
+     fat = image_directory / 'payload.fat'
+     output = BOOT_IMAGE

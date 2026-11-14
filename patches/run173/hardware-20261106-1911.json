@@ -1,0 +1,13 @@
+{
+  "run": 173,
+  "image": "2026-11-06-19-11-49-169.jpg",
+  "image_sha256": "8f6a322b807bde662b31a9296122fb42f060f4d203509b34050a3cc5a4d05d57",
+  "boot_sha256": "b623cfeb0e074a3ddfa7e81a321eb405d3a713223504a6b17944bf82b1ec3680",
+  "alive_visible_hex": "1f",
+  "alive_visible_seconds": 31,
+  "last_status": "GPUQ s=32/0 n=256/256 f=47510100 want=47510100 ok=1 p=0",
+  "outcome": "256-distinct-serial-device-writebacks-and-full-ledger-passed",
+  "later_alive_observation_available": false,
+  "gpu_2d_or_3d_rendering_proven": false,
+  "long_term_stability_qualified": false
+}

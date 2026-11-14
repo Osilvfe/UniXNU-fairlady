@@ -1,0 +1,59 @@
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[2]
+PATCH = Path(__file__).resolve().parent
+CURRENT = ROOT / 'out/current/run208'
+ANALYSIS = CURRENT / 'analysis'
+
+
+def main():
+    pins = json.loads((PATCH / 'reference/control-inputs.json').read_text())
+    for name, expected in pins.items():
+        assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == expected, name
+    method = runpy.run_path(str(PATCH / 'test.py'))['method']
+    mesa = ROOT / 'out/build-support/run199/mesa/src/freedreno/vulkan'
+    producer = method((mesa / 'tu_cmd_buffer.cc').read_text(), 'static void\ntu_init_hw(')
+    start = producer.index('   if (CHIP >= A7XX) {', producer.index('   tu_disable_draw_states(cmd, cs);'))
+    end = producer.index('   tu_cs_sanity_check(cs);', start)
+    code = (PATCH / 'native-control-test.cpp').read_text().replace('@PROLOGUE@', producer[start:end])
+    source = (mesa / 'tu_cs.h').read_text()
+    code = code.replace('@THREAD@', method(source, 'static inline void\ntu7_thread_control('))
+    code = code.replace('@PREDICATE@', method(source, 'static inline void\ntu7_set_pred_mask('))
+    kernel = (CURRENT / 'build/fairlady/gpu/GmuBoot.cpp').read_text()
+    code = code.replace('@EXECUTE@', method(kernel, 'IOReturn FairladyGpuNativeExecute('))
+    host = ANALYSIS / 'native-control-test.cpp'
+    host.write_text(code)
+    target = ANALYSIS / 'native-control-test'
+    generated = ROOT / 'out/build-support/run199/turnip-ios/src/freedreno/registers/adreno'
+    subprocess.run(['/usr/bin/clang++', '-std=c++17', '-Wall', '-Wextra', '-Werror',
+                    '-Wno-deprecated-declarations', '-O1', '-g', '-fsanitize=address,undefined',
+                    '-fno-sanitize-recover=all', '-I' + str(CURRENT / 'build/fairlady/gpu'),
+                    '-I' + str(PATCH / 'tests/include'), '-I' + str(generated),
+                    str(host), '-o', str(target)], check=True)
+    result = subprocess.run([str(target)], capture_output=True, text=True, check=True)
+    (ANALYSIS / 'native-control-test.log').write_text(result.stdout + result.stderr)
+    native = (PATCH / 'GpuNativeClient.inc').read_text()
+    submit = method(native, '    IOReturn submit(')
+    assert submit.index('gpuNativeSnapshot(') < submit.index('gpuNativeSeal(program)') < submit.index('fence = ++nativeNextFence')
+    assert 'gpuNativeSealedRoot(program)' in method(kernel, 'IOReturn FairladyGpuNativeExecute(')
+    report = dict(asan_ubsan_passed=True, actual_pinned_turnip_a8xx_prologue_executed=True,
+        actual_generated_pm4_constants_used=True, typed_controls_and_original_709b0002_reproduced=True,
+        both_br_bv_ambles_relocated_and_original_writes_cannot_mutate_snapshots=True,
+        kmd_type3_reserved_flags_bad_addresses_cycles_and_budget_overflows_refused=True,
+        sealed_root_both_thread_drawstate_and_amble_cleanup_before_private_fence=True,
+        original_19_word_hwsched_raw_envelope_and_32_word_limit_preserved=True,
+        production_execute_success_failure_timeout_and_unknown_dma_retention_tested=True,
+        actual_ios_gpu_not_executed=True, pinned_inputs=pins,
+        source_sha256={str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
+                       for path in (PATCH / 'GpuNativeControl.h', PATCH / 'GpuNativeSubmit.h',
+                                    PATCH / 'GpuNativeClient.inc', CURRENT / 'build/fairlady/gpu/GmuBoot.cpp')})
+    (ANALYSIS / 'native-control-tests.json').write_text(json.dumps(report, indent=2) + '\n')
+    print(result.stdout, end='', flush=True)
+
+
+if __name__ == '__main__':
+    main()

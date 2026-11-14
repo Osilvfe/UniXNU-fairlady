@@ -1,0 +1,27 @@
+{
+  "round": "run115",
+  "image": "artifacts/current/run115/UniXNU-fairlady-run115-gpu-power-boot.img",
+  "image_bytes": 90488832,
+  "image_sha256": "78edbf3d436f3f7c62e8b721855eed2e8dabfab3e1a5150539107916e5a1c2ac",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-10-31-22-38-22-038.jpg"
+  },
+  "observed": {
+    "alive_hex": "a",
+    "hud": [
+      "RUN115 ... GPU A840 power-fail fw=4/4",
+      "AKS RAM on=1 o=0 q7/17/35=0/0/0 last=0 rc=ffffffff",
+      "GPUP FAIL r=e00002d6 f=12 gd=1 m=1 x=1 a=0 h=0 cx=fa22f800 hw=82000202"
+    ]
+  },
+  "findings": [
+    "CX GDSC powered: gd=1 and GDS_HW_CTRL 0x82000202 has bit31 set, so clearing SW_COLLAPSE works",
+    "GDSCR after power-on 0xfa22f800: SW_COLLAPSE now 0 while RETAIN_FF and the 0xf/2/2 waits survive",
+    "CX_GMU (m=1) and CXO (x=1) enabled and latched",
+    "AHB reported f=12 because the sequencer polled bit0, but gpu_cc_ahb_clk is BRANCH_HALT_DELAY: no halt bit exists, Linux only writes the enable and delays 10 us",
+    "AKS is still at o=0 in this early frame (alive=10 s); the earlier Run114 frame at alive=44 s had o=34, so this is timing, not a regression caused by GPU power"
+  ],
+  "conclusion": "Run116 must follow clk-branch.c semantics: AHB is delay-only, success is \"not stopped\"; also enable GCC gcc_gpu_memnoc_gfx which the vendor lists as memnoc_clk.",
+  "phone_operated": true,
+  "hardware_tested": true
+}

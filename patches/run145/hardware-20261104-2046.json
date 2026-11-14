@@ -1,0 +1,32 @@
+{
+  "round": "run145",
+  "photo": "/home/osilvfe/Downloads/2026-11-04-20-46-13-905.jpg",
+  "photo_sha256": "ce87c5118c88c255631704735c43406c8041a92d7060958ae8af0fe7edf027eb",
+  "user_report": "Crash into 900e again; photograph is the last screen",
+  "observed": {
+    "alive": "0x4",
+    "ram_megabytes": "4096/4096",
+    "data": "4/0",
+    "initial_var_items": 208,
+    "persistent_write": "OFF",
+    "gpu_status": "A840 power fw=4/4",
+    "last_checkpoint": "GPUX live s=26 TX=83 v=d00b83",
+    "raw_id": 131,
+    "raw_header": "0x00d00b83",
+    "raw_sequence": 13,
+    "raw_words": 11,
+    "ack_recorded": false,
+    "crash_pc": null
+  },
+  "evidence_limits": [
+    "TX is recorded before the transfer helper; it does not prove queue publication or doorbell completion.",
+    "No ACK or CP completion is established.",
+    "The host saw 05c6:900e once, but it disappeared before the capture transport connected.",
+    "No new dump was obtained and no Sahara reset was sent.",
+    "User explicitly declined further 900e capture; work continues from source and visible checkpoints."
+  ],
+  "image_sha256": "6e4b679a27fb16cf4d384ce7390002bb19ddeb973dd86a0674a1e74982aeedfa",
+  "original_source_snapshot_sha256": "af1ee7a32d493b1d3c53e14227f4ffac907e98b5d1c408d7baa1a3e3639f6516",
+  "gpu_renderer_qualified": false,
+  "phone_booted_or_flashed_by_agent": false
+}

@@ -1,0 +1,56 @@
+{
+  "run": 93,
+  "build": "21H461",
+  "manual_transcription": true,
+  "photo_directory": "out/current/run93/analysis/photos-1841",
+  "cache_slide": "0x04dd0000",
+  "lsd_pid": 98,
+  "new_boot_relative_to_1805_series": true,
+  "all_photos": {
+    "copy_count": 0,
+    "copy_status": "ffffffff",
+    "retire_count": 0,
+    "sample_count": 0,
+    "data_state": 4,
+    "data_error": 0,
+    "initial_var_entries": 205,
+    "physical_data_write": false,
+    "hard_error_samples": 0,
+    "rpc_count": 18,
+    "selector": 50,
+    "rpc_status": "e00002c7",
+    "installd_probe_absent": true,
+    "visible_panic": false
+  },
+  "photos": [
+    {"name": "2026-10-29-18-41-04-345.jpg", "alive_hex": "b1", "pages_hex": "260f", "pass": 37, "syscalls": 3658, "warm_captures": 512, "dropped": 3124, "live": 22, "act_generation": 7, "fs": {"syscall": 398, "error": 0, "result": 4, "path_visible": "/Appl .../PlugIns/MessagesNotificationExtension.appex"}},
+    {"name": "2026-10-29-18-43-14-963.jpg", "alive_hex": "130", "pages_hex": "19f6", "pass": 63, "syscalls": 5029, "warm_captures": 512, "dropped": 4476, "live": 41, "act_generation": 13, "fs": {"syscall": 340, "error": 0, "result": 0, "path_visible": "/Appl ...Extension.appex/_CodeSignature/CodeResources"}},
+    {"name": "2026-10-29-18-46-27-148.jpg", "alive_hex": "1ea", "pages_hex": "1a50", "pass": 101, "syscalls": 6321, "warm_captures": 512, "dropped": 5748, "live": 61, "act_generation": 21, "fs": {"syscall": 5, "error": 2, "result": 2, "path_visible": "/Applications/NewDeviceSetupUIService.app/PlugIns"}},
+    {"name": "2026-10-29-18-48-22-434.jpg", "alive_hex": "25a", "pages_hex": "261e", "pass": 124, "syscalls": 8581, "warm_captures": 512, "dropped": 8005, "live": 64, "act_generation": 23, "fs": {"syscall": 398, "error": 0, "result": 4, "path_visible": "/Applications/Setup.app"}, "regular_path_budget_exhausted": true, "displayed_act_age_passes": 13},
+    {"name": "2026-10-29-18-50-09-525.jpg", "alive_hex": "2c2", "pages_hex": "1b7c", "pass": 146, "syscalls": 46944, "warm_captures": 512, "dropped": 46368, "live": 64, "act_generation": 23, "fs": {"syscall": 398, "error": 0, "result": 4, "path_visible": "/Applications/Setup.app"}, "regular_path_budget_exhausted": true, "displayed_act_age_passes": 35}
+  ],
+  "stack_pages": [
+    {"photo": "2026-10-29-18-41-04-345.jpg", "role": "ACT", "generation": 7, "captured_pass": 34, "syscall": 340, "error": 2, "frame_count": 16, "page": 12, "path_tail": "MessagesNotificationExtension.appex/embedded.mobileprovision", "addresses": ["1bd205050", "1bd1a301c", "18cada500", "18cb46260"]},
+    {"photo": "2026-10-29-18-43-14-963.jpg", "role": "ACT", "generation": 13, "captured_pass": 60, "syscall": 5, "error": 0, "frame_count": 16, "page": 12, "path_tail": "/Applications/Screen Time.app/Screen Time", "addresses": ["1bd1fa8ec", "1bd1ccb68", "1bd1ce194", "1bd205050"]},
+    {"photo": "2026-10-29-18-46-27-148.jpg", "role": "ACT", "generation": 21, "captured_pass": 99, "syscall": 5, "error": 0, "frame_count": 16, "page": 8, "path_tail": "NewDeviceSetupUIService.app/NewDeviceSetupUIService", "addresses": ["1bd1cce3c", "1bd1fa9c8", "1bd1ba7fc", "1bd1b9d4c"]},
+    {"photo": "2026-10-29-18-48-22-434.jpg", "role": "ACT", "generation": 23, "captured_pass": 111, "syscall": 398, "error": 0, "frame_count": 16, "page": 4, "path_tail": "/Applications/Setup.app", "addresses": ["1bd1b88c0", "1bd1b867c", "1bd1c77c8", "1bd1c6d80"]},
+    {"photo": "2026-10-29-18-50-09-525.jpg", "role": "ACT", "generation": 23, "captured_pass": 111, "syscall": 398, "error": 0, "frame_count": 16, "page": 12, "path_tail": "/Applications/Setup.app", "addresses": ["1bd1ccd3c", "1bd1fa9c8", "1bd1ba7fc", "1bd1b9d4c"]},
+    {"photo": "2026-10-29-18-41-04-345.jpg", "role": "LS", "syscall": 375, "frame_count": 9, "page": 4, "addresses": ["18cb8eaa8", "194386cc0", "1943580e4", "18cb74bcc"]},
+    {"photo": "2026-10-29-18-48-22-434.jpg", "role": "LS", "syscall": 375, "frame_count": 9, "page": 0, "addresses": ["194373ff8", "1943696dc", "1943692f8", "18cb95384"]},
+    {"photo": "2026-10-29-18-50-09-525.jpg", "role": "LS", "syscall": 375, "frame_count": 9, "page": 8, "addresses": ["1ae22e228"]},
+    {"photo": "2026-10-29-18-41-04-345.jpg", "role": "LW1", "frame_count": 16, "page": 4, "addresses": ["1e2443df0", "1e27bec24", "1e27bef54", "1e27b21cc"]},
+    {"photo": "2026-10-29-18-43-14-963.jpg", "role": "LW1", "frame_count": 16, "page": 12, "addresses": ["1bd1ec1b8", "1bd1eb1e4", "1bd1ed3e4", "1bd1f2868"]},
+    {"photo": "2026-10-29-18-46-27-148.jpg", "role": "LW2", "frame_count": 16, "page": 4, "addresses": ["18bc9f460", "18bc9e7e4", "18bc9e6c0", "1e2444ee8"]},
+    {"photo": "2026-10-29-18-48-22-434.jpg", "role": "LW2", "frame_count": 16, "page": 0, "addresses": ["194357784", "18cb4cb08", "18cb4ca24", "18bca0490"]},
+    {"photo": "2026-10-29-18-50-09-525.jpg", "role": "LW2", "frame_count": 16, "page": 8, "addresses": ["1e2446978", "194386d74", "19435a894", "19436277c"]}
+  ],
+  "limitations": [
+    "This is a new boot: use PID98 / slide0x04dd0000, never PID95 / slide0x1302c000.",
+    "No complete ACT generation; only the two ACT23 pages may be combined.",
+    "Ordinary FS and ACT capture stops after 512 warm plus64 live samples; sc and drop still count selected syscalls.",
+    "ACT23 was captured at pass111, not at the pass124/146 display times; Setup.app is stale evidence, not a current blocking path.",
+    "Independent LS/LW pages are separate snapshots; their identities/PCs may be compared but they are not a single atomic stack.",
+    "Hard error capture is selected-path only and does not observe every write/truncate/fsync error.",
+    "No measured seeding completion or nonblank UI; syscall activity alone is not proof of useful forward progress."
+  ]
+}

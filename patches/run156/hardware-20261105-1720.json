@@ -1,0 +1,20 @@
+{
+  "date": "2026-11-05",
+  "run": 156,
+  "photo": "/home/osilvfe/Downloads/2026-11-05-17-20-14-110.jpg",
+  "photo_sha256": "d8c701deb4bee80e403c87dd87e16d92f827b9f2c6ca3496aa7ce6cb4a47c05c",
+  "alive_hex": "4",
+  "last_line": "GPUX live s=32 W=3d02054 v=1 B=2",
+  "user_confirmed_900e": true,
+  "sqe_return_marker_seen": false,
+  "hold_seen": false,
+  "ap_bus_groups_completed": 2,
+  "nonzero_wptr_submitted_by_this_run": false,
+  "cp_init_submitted_by_this_run": false,
+  "zap_reached": false,
+  "root_cause_proven": false,
+  "last_repaint_is_fault_pc": false,
+  "conclusion": "Confirmed 900e with empty AP ring and no local CP_INIT/nonzero WPTR. Those submissions are not necessary for this reproduction; SQE store completion and GPU fetch remain unproven.",
+  "phone_operated": false,
+  "dump_collected": false
+}

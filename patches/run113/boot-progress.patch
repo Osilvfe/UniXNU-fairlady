@@ -1,0 +1,200 @@
+diff --git a/BootProgress.c b/BootProgress.c
+index 3079a0d..6e44a3c 100644
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -147,6 +147,10 @@ enum { UI_PROCESS_ROWS = 9, UI_EXIT_TARGETS = 3, UI_ROWS = UI_PROCESS_ROWS + UI_
+ enum { HISTORY = 8, STAGE_BYTES = 80 };
+ static char stages[HISTORY][STAGE_BYTES], root_stage[STAGE_BYTES], root_detail[192];
+ static unsigned stage_count, panic_state, panic_limit, panic_clipped, panic_content_rows;
++// Panic output is captured as text and then painted, so a stalled panel refresh
++// cannot leave a half-drawn report: the halt loop repaints it forever.
++static char panic_report[4096];
++static unsigned panic_report_length, panic_capture, panic_paint_pass;
+ static unsigned console_pending;
+ static unsigned scanout_owned;
+ #if XNU_FAIRLADY_SCANOUT_HUD
+@@ -283,6 +287,7 @@ static int geometry(uintptr_t base, uint64_t w, uint64_t h, uint64_t pitch, uint
+ 
+ static void clear_line(unsigned y)
+ {
++    if (panic_capture) return;
+     if (!framebuffer || y + LINE > height) return;
+     for (unsigned dy = 0; dy < LINE; dy++) {
+         volatile uint32_t *pixels = (volatile uint32_t *)framebuffer + (y + dy) * stride;
+@@ -292,6 +297,7 @@ static void clear_line(unsigned y)
+ 
+ static void glyph(unsigned char c, unsigned x, unsigned y, uint32_t color)
+ {
++    if (panic_capture) return;
+     if (!framebuffer || x + CELL > width || y + LINE > height) return;
+     if (c < 32 || c > 126) c = '?';
+     uint64_t bits = font[c - 32];
+@@ -319,8 +325,12 @@ static void putc_raw(char c)
+         if (panic_state && row >= panic_limit) { panic_clipped = 1; return; }
+         if ((row + 1) * LINE > height) row = log_top;
+         clear_line(row * LINE);
++        if (panic_capture && panic_report_length + 1 < sizeof(panic_report))
++            panic_report[panic_report_length++] = '\n';
+         if (c == '\n') return;
+     }
++    if (panic_capture && panic_report_length + 1 < sizeof(panic_report))
++        panic_report[panic_report_length++] = c;
+     glyph((unsigned char)c, column++ * CELL, row * LINE, 0xffffffff);
+ }
+ 
+@@ -631,6 +641,68 @@ static void panic_halt(void)
+ #endif
+ }
+ 
++enum { PANIC_FIRST_ROW = 5, PANIC_CELLS = 12, PANIC_CELL = 14, PANIC_CELL_ROWS = 12 };
++
++// Markers live inside the colour bar, i.e. the first rows panic_open proved
++// writable. Each completed repaint lights one more cell; a full white block at
++// the right end means the last pass reached the end of the report.
++static void panic_marker(unsigned complete)
++{
++    if (!framebuffer || !panic_paint_pass || width < PANIC_CELLS * PANIC_CELL + 30) return;
++    unsigned cells = panic_paint_pass <= PANIC_CELLS ? panic_paint_pass : PANIC_CELLS;
++    unsigned left = width - PANIC_CELLS * PANIC_CELL - 30;
++    for (unsigned cell = 0; cell < PANIC_CELLS; cell++) {
++        uint32_t color = cell < cells ? 0xffffffff : 0xff101010;
++        for (unsigned y = 4 * LINE - PANIC_CELL_ROWS; y < 4 * LINE; y++) {
++            volatile uint32_t *line = (volatile uint32_t *)framebuffer + y * stride;
++            for (unsigned x = left + cell * PANIC_CELL; x + 2 < left + (cell + 1) * PANIC_CELL; x++) line[x] = color;
++        }
++    }
++    for (unsigned y = 4 * LINE - PANIC_CELL_ROWS; y < 4 * LINE; y++) {
++        volatile uint32_t *line = (volatile uint32_t *)framebuffer + y * stride;
++        for (unsigned x = width - 24; x < width; x++) line[x] = complete ? 0xffffffff : 0xff101010;
++    }
++    barrier();
++}
++
++// Paints the captured report from PANIC_FIRST_ROW. Repainting is additive so a
++// repeated pass only rewrites the same glyphs and costs no full-frame clear.
++static void panic_paint(unsigned complete, unsigned clear_rows)
++{
++    if (!framebuffer || !panic_report_length) return;
++    unsigned capture = panic_capture;
++    panic_capture = 0;
++    unsigned paint_row = PANIC_FIRST_ROW, paint_column = 0;
++    for (unsigned index = 0; index < panic_report_length; index++) {
++        char value = panic_report[index];
++        if (value == '\n' || (paint_column + 1) * CELL > width) {
++            paint_row++; paint_column = 0;
++            if (value == '\n') continue;
++        }
++        if (paint_row >= panic_limit || (paint_row + 1) * LINE > height) break;
++        if (!paint_column && clear_rows) clear_line(paint_row * LINE);
++        glyph((unsigned char)value, paint_column++ * CELL, paint_row * LINE, 0xffffffff);
++        if (paint_row + 1 > panic_content_rows) panic_content_rows = paint_row + 1;
++    }
++    if (complete) panic_paint_pass++;
++    panic_marker(complete);
++    panic_capture = capture;
++}
++
++// Stops capturing text and enters the halted repaint loop.
++static void panic_idle(void)
++{
++    panic_capture = 0;
++    panic_paint(1, 1);
++#ifndef BOOT_PROGRESS_TEST
++    for (;;) {
++        uint64_t hertz = frequency(), started = counter();
++        while (hertz && counter() - started < hertz) __asm__ volatile("yield");
++        panic_paint(1, 0);
++    }
++#endif
++}
++
+ static void panic_open(const char *title)
+ {
+     scanout_owned = 0;
+@@ -646,6 +718,7 @@ static void panic_open(const char *title)
+             pixels[x] = x < width / 3 ? 0xffff4040 : x < 2 * width / 3 ? 0xff40ff40 : 0xff4080ff;
+     }
+     row = 4; column = 0; text_raw(title); putc_raw('\n'); barrier();
++    panic_report_length = 0; panic_paint_pass = 0; panic_capture = 1;
+ }
+ 
+ static void panic_footer(const char *status)
+@@ -664,13 +737,18 @@ void boot_progress_panic(const char *format, va_list *args, unsigned long caller
+     if (!framebuffer) return;
+     irq_save();
+     if (panic_state) {
++        panic_capture = 0;
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN112 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN113 / 21H461");
+     value_raw("caller", caller);
++    format_raw("fb=%llx/%llx %ux%u s%u\n", (unsigned long long)framebuffer,
++               (unsigned long long)framebuffer_pa, width, height, stride);
+     text_raw("FORMAT (before printf)\n");
+     limited_text_raw(format ? format : "<no panic format>", 2);
+     barrier();
++    // Make the raw reason visible before formatting can stall the core.
++    panic_paint(0, 1);
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+     if (format && args) {
+@@ -728,7 +806,9 @@ void boot_progress_panic(const char *format, va_list *args, unsigned long caller
+     }
+     text_raw("last: "); limited_text_raw(stage_count ? stages[(stage_count - 1) % HISTORY] : "none", 2);
+     text_raw("root: "); limited_text_raw(root_sequence ? root_stage : "not entered", 2);
+-    panic_footer("HALTED: no software reboot"); panic_halt();
++    panic_footer("HALTED: no software reboot");
++    panic_idle();
++    panic_halt();
+ }
+ 
+ // No kernel services, stack protector, SIMD, or relocated pointers on this path.
+@@ -740,6 +820,7 @@ void early_boot_progress_init(boot_args *args)
+     handoff_memory_size = args->memSize;
+     early_boot_stage = 1;
+     panic_state = 0; stage_count = 0; root_sequence = 0; fault_valid = 0; panic_content_rows = 0;
++    panic_report_length = 0; panic_capture = 0; panic_paint_pass = 0;
+     console_pending = 0; scanout_owned = 0;
+ #if XNU_FAIRLADY_SCANOUT_HUD
+     scanout_gate = 0;
+@@ -776,7 +857,7 @@ void early_boot_progress_init(boot_args *args)
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN112 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN113 / 21H461"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -842,11 +923,11 @@ void boot_progress_init(void)
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN112 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN113 / 21H461");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+-    if (framebuffer) panic_footer("HALTED: no software reboot");
++    if (framebuffer) { panic_footer("HALTED: no software reboot"); panic_idle(); }
+     panic_halt();
+ }
+ 
+@@ -854,6 +935,7 @@ void boot_progress_kernel_exception(uint64_t esr, uint64_t elr, uint64_t far)
+ {
+     uint64_t flags = irq_save();
+     if (panic_state) {
++        panic_capture = 0;
+         panic_limit = height / LINE;
+         row = panic_limit - 2; column = 0; clear_line(row * LINE); clear_line((row + 1) * LINE);
+         text_raw("NESTED EXCEPTION ESR "); hex_raw(esr); putc_raw('\n');
+@@ -990,7 +1072,7 @@ static void scanout_service_line(unsigned line, char *buffer, size_t capacity)
+         else {
+             char gpu[40] = {0};
+             if (fairlady_gpu_status_line) fairlady_gpu_status_line(gpu, sizeof(gpu));
+-            snprintf(buffer, capacity, "RUN112 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF%s%s",
++            snprintf(buffer, capacity, "RUN113 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF%s%s",
+                      (unsigned long long)(handoff_memory_size >> 20),
+                      (unsigned long long)((&mem_size ? mem_size : 0) >> 20),
+                      native_owner_data_stage, native_owner_data_status, native_owner_initial_var_entries,

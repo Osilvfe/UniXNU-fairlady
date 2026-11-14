@@ -1,0 +1,10 @@
+--- a/scripts/build-xnu-4k-baseline.sh
++++ b/scripts/build-xnu-4k-baseline.sh
+@@ -39,6 +39,7 @@
+ # inside the systemos patch. Reverse newest first; the loop below re-applies them in name order.
+ for LATE_PATCH in "$ROOT/patches/xnu/zzzzz-root-panic-progress.patch" "$ROOT/patches/xnu/zzzz-early-boot-progress.patch" \
+     "$ROOT/patches/xnu/zzzz0-sheng-boot-policy-scope.patch" \
++    "$ROOT/patches/xnu/zzzh-owner-data-timezone.patch" \
+     "$ROOT/patches/xnu/zzzg-owner-data-skeleton.patch" \
+     "$ROOT/patches/xnu/zzzf-keybag-reboot-observer.patch" \
+     "$ROOT/patches/xnu/zzze-cache-discovery-state.patch" "$ROOT/patches/xnu/zzzd-init-cache-trace.patch" \

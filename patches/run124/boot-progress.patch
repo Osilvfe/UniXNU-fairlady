@@ -1,0 +1,79 @@
+diff --git a/BootProgress.c b/BootProgress.c
+index 6e44a3c..adc0b37 100644
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -40,6 +40,9 @@ extern unsigned native_owner_initial_var_entries;
+ #ifndef XNU_FAIRLADY_LSD_TRACE
+ #define XNU_FAIRLADY_LSD_TRACE 0
+ #endif
++#ifndef XNU_FAIRLADY_GPU_PROBE
++#define XNU_FAIRLADY_GPU_PROBE 0
++#endif
+ #ifndef XNU_FAIRLADY_LSD_ACTIVITY
+ #define XNU_FAIRLADY_LSD_ACTIVITY 0
+ #endif
+@@ -114,6 +117,8 @@ extern void native_aks_progress_line(char *, size_t);
+ extern void fairlady_input_start(void);
+ extern void fairlady_touch_start(void);
+ extern void fairlady_touch_progress_line(char *, size_t);
++extern void fairlady_gpu_probe_line(char *, size_t) __attribute__((weak));
++extern void fairlady_gmu_progress_line(char *, size_t) __attribute__((weak));
+ extern void fairlady_input_progress_line(char *, size_t);
+ extern void fairlady_gpu_start(void) __attribute__((weak));
+ extern void fairlady_gpu_status_line(char *, size_t) __attribute__((weak));
+@@ -155,7 +159,7 @@ static unsigned console_pending;
+ static unsigned scanout_owned;
+ #if XNU_FAIRLADY_SCANOUT_HUD
+ _Alignas(8) static unsigned scanout_gate;
+-enum { HUD_ROWS = 4 };
++enum { HUD_ROWS = XNU_FAIRLADY_GPU_PROBE ? 6 : 4 };
+ _Alignas(8) static unsigned hud_dirty;
+ static char hud_lines[HUD_ROWS][96];
+ static void scanout_overlay(void);
+@@ -740,7 +744,7 @@ void boot_progress_panic(const char *format, va_list *args, unsigned long caller
+         panic_capture = 0;
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN113 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN124 / 21H461");
+     value_raw("caller", caller);
+     format_raw("fb=%llx/%llx %ux%u s%u\n", (unsigned long long)framebuffer,
+                (unsigned long long)framebuffer_pa, width, height, stride);
+@@ -857,7 +861,7 @@ void early_boot_progress_init(boot_args *args)
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN113 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN124 / 21H461"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -923,7 +927,7 @@ void boot_progress_init(void)
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN113 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN124 / 21H461");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -1072,7 +1076,7 @@ static void scanout_service_line(unsigned line, char *buffer, size_t capacity)
+         else {
+             char gpu[40] = {0};
+             if (fairlady_gpu_status_line) fairlady_gpu_status_line(gpu, sizeof(gpu));
+-            snprintf(buffer, capacity, "RUN113 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF%s%s",
++            snprintf(buffer, capacity, "RUN124 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF%s%s",
+                      (unsigned long long)(handoff_memory_size >> 20),
+                      (unsigned long long)((&mem_size ? mem_size : 0) >> 20),
+                      native_owner_data_stage, native_owner_data_status, native_owner_initial_var_entries,
+@@ -1182,6 +1186,10 @@ static void scanout_overlay(void)
+         char message[96] = {0};
+         if (!line) native_legacy_scanout_line(message, sizeof(message));
+         else if (line == 1) fairlady_touch_progress_line(message, sizeof(message));
++        else if (XNU_FAIRLADY_GPU_PROBE && line == HUD_ROWS - 2 && fairlady_gpu_probe_line)
++            fairlady_gpu_probe_line(message, sizeof(message));
++        else if (XNU_FAIRLADY_GPU_PROBE && line == HUD_ROWS - 1 && fairlady_gmu_progress_line)
++            fairlady_gmu_progress_line(message, sizeof(message));
+         else if (XNU_FAIRLADY_UI_ROLE_PROBE && line >= 2)
+             scanout_service_line(line - 2, message, sizeof(message));
+         else if (native_legacy_wire_progress_line)

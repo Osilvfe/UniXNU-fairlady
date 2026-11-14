@@ -1,0 +1,47 @@
+--- a/IOUserClient.cpp
++++ b/IOUserClient.cpp
+@@ -4384,6 +4384,15 @@
+ 	return false;
+ }
+ 
++extern "C" int fairlady_gpu_probe_authorized(void);
++static bool
++fairlady_gpu_open_grant(IOService *service, task_t task, uint32_t type)
++{
++	return service && task == current_task() && !type &&
++	    !strcmp(service->getMetaClass()->getClassName(), "FairladyGpu2D") &&
++	    fairlady_gpu_probe_authorized();
++}
++
+ kern_return_t
+ is_io_service_open_extended(
+ 	io_object_t _service,
+@@ -4411,8 +4420,9 @@
+ 		return kIOReturnBadArgument;
+ 	}
+ 
++	const bool fairladyGpuGrant = fairlady_gpu_open_grant(service, owningTask, connect_type);
+ #if CONFIG_MACF
+-	if (!native_sandbox_grant(service) && mac_iokit_check_open_service(kauth_cred_get(), service, connect_type) != 0) {
++	if (!fairladyGpuGrant && !native_sandbox_grant(service) && mac_iokit_check_open_service(kauth_cred_get(), service, connect_type) != 0) {
+ 		return kIOReturnNotPermitted;
+ 	}
+ #endif
+@@ -4572,7 +4582,7 @@
+ 			}
+ #if CONFIG_MACF
+ 			/* The service's grant (native_sandbox_grant) stands in for the sandbox's verdict on the render server's open. */
+-			else if (!native_sandbox_grant(service)
++			else if (!fairladyGpuGrant && !native_sandbox_grant(service)
+ 			    && 0 != mac_iokit_check_open(kauth_cred_get(), client, connect_type)) {
+ 				IOLog("IOUC %s failed MACF in process %s\n",
+ 				    client->getMetaClass()->getClassName(), creatorNameCStr);
+@@ -4581,7 +4591,7 @@
+ #endif
+ 
+ 			if ((kIOReturnSuccess == res)
+-			    && !native_sandbox_grant(service)
++			    && !fairladyGpuGrant && !native_sandbox_grant(service)
+ 			    && gIOUCFilterCallbacks
+ 			    && gIOUCFilterCallbacks->io_filter_resolver) {
+ 				io_filter_policy_t filterPolicy;

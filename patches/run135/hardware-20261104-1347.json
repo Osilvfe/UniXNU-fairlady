@@ -1,0 +1,29 @@
+{
+  "round": "run135",
+  "image": "artifacts/current/run135/UniXNU-fairlady-run135-ao-mask-readback-boot.img",
+  "image_sha256": "2e7e6d669c51e49a8dd30ddc392b69f933f49261012b442a87663a285797404d",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-04-13-47-58-323.jpg",
+    "sha256": "32e53d81480f0b5a3a49414857ac49221eac631e43b543b8654f7f62220e397e"
+  },
+  "observed": {
+    "alive_hex": "8",
+    "gpu": "GPU A840 gmu-bootfail fw=4/4",
+    "memory": "GMUM E=3 n=11 pg=167 cb=20 hw=167/167 sid=5 on=1",
+    "boot": "GMUB s=4/75 fw=0 h=0 ack=0 d=0 e=0 rst=1 at=3d7e070 v=0"
+  },
+  "findings": {
+    "ao_mask_and_cold_register_configuration_passed": true,
+    "all_167_page_translations_and_retained_sid5_passed": true,
+    "cm3_release_write_and_zero_readback_passed": true,
+    "fw_init_result_stayed_zero_until_deadline": true,
+    "post_timeout_cm3_reset_reasserted_and_readback_one": true,
+    "hfi_controller_started": false,
+    "firmware_execution_proven": false,
+    "root_cause_confirmed": false,
+    "missing_pre_reset_execution_and_smmu_evidence": true,
+    "vendor_clock_security_firmware_order_not_matched": true
+  },
+  "phone_operated_by_agent": false,
+  "hardware_tested_by_user": true
+}

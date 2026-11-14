@@ -1,0 +1,63 @@
+--- a/tu_knl_darwin.cc
++++ b/tu_knl_darwin.cc
+@@ -12,6 +12,7 @@
+ #include <string.h>
+ #include <sys/mman.h>
+ #include <unistd.h>
++#include "TurnipBootTrace.h"
+ 
+ #include <IOKit/IOKitLib.h>
+ #include <dispatch/dispatch.h>
+@@ -141,7 +142,7 @@
+ static bool dw_priority_known;
+ 
+ static kern_return_t
+-dw_call(uint32_t method, const void *in, size_t in_size, void *out,
++dw_call_impl(uint32_t method, const void *in, size_t in_size, void *out,
+         size_t out_size)
+ {
+    size_t out_bytes = out_size;
+@@ -157,6 +158,23 @@
+       memcpy(buffer + sizeof(header), in, in_size);
+    return IOConnectCallStructMethod(dw.conn, dw.selector, buffer, sizeof(header) + in_size, out_size ? out : NULL,
+                                     out_size ? &out_bytes : NULL);
++}
++
++static FairladyTurnipBootTrace fairladyBootTrace;
++
++static kern_return_t
++dw_call(uint32_t method, const void *in, size_t in_size, void *out, size_t out_size)
++{
++   const kern_return_t result = dw_call_impl(method, in, in_size, out, out_size);
++   fairladyTurnipCall(fairladyBootTrace, method, uint32_t(result));
++   return result;
++}
++
++extern "C" __attribute__((visibility("default"))) uint32_t tu_fairlady_boot_error(char *, uint32_t);
++extern "C" __attribute__((visibility("default"))) uint32_t
++tu_fairlady_boot_error(char *output, uint32_t capacity)
++{
++   return fairladyTurnipError(fairladyBootTrace, output, capacity);
+ }
+ 
+ /* Finds an admitted selector: the driver answers a tunnel probe (method 0xffffffff) with success for every selector the sandbox lets through. */
+@@ -1022,6 +1040,7 @@
+    NativeAdrenoAbiBoCpuMap req = {.handle = bo->darwin_handle};
+    NativeAdrenoAbiBoCpuMapReply reply = {};
+    kern_return_t kr = dw_call(NativeAdrenoMethodBoCpuMap, &req, sizeof(req), &reply, sizeof(reply));
++   fairladyTurnipCpu(fairladyBootTrace, 1, uint32_t(kr), false, reply.bytes, bo->size);
+    if (kr != KERN_SUCCESS)
+       return vk_errorf(dev, VK_ERROR_MEMORY_MAP_FAILED, "BoCpuMap failed: 0x%x", kr);
+ 
+@@ -1035,7 +1054,11 @@
+    uint32_t options = (placed_addr ? 0 : kIOMapAnywhere) |
+                       ((dw.params.flags & NativeAdrenoParamsOwnedCoherent) ? kIOMapCopybackCache : kIOMapWriteCombineCache);
+    kr = IOConnectMapMemory64(dw.conn, reply.token, mach_task_self(), &address, &length, options);
++   fairladyTurnipCpu(fairladyBootTrace, 2, uint32_t(kr), address != 0, length, bo->size);
+    if (kr != KERN_SUCCESS || !address || length < bo->size) {
++      if (kr == KERN_SUCCESS && address &&
++          IOConnectUnmapMemory64(dw.conn, reply.token, mach_task_self(), address) != KERN_SUCCESS)
++         return vk_errorf(dev, VK_ERROR_MEMORY_MAP_FAILED, "CPU map rollback failed; retaining lease");
+       NativeAdrenoAbiBoCpuUnmap undo = {.handle = bo->darwin_handle, .token = reply.token};
+       dw_call(NativeAdrenoMethodBoCpuUnmap, &undo, sizeof(undo), NULL, 0);
+       return vk_errorf(dev, VK_ERROR_MEMORY_MAP_FAILED, "IOConnectMapMemory64 failed: 0x%x", kr);

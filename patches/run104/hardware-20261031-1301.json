@@ -1,0 +1,80 @@
+{
+  "run": 104,
+  "build": "21H461",
+  "manual_transcription": true,
+  "photo_directory": "out/current/run104/analysis/video-20261031-1301",
+  "video_path": "/home/osilvfe/Downloads/2026-10-31-13-01-25-591.mp4",
+  "video_duration_seconds": 67.3925,
+  "video_bytes": 170824288,
+  "video_sha256": "a276d9c7e467df235925f8d55f1ddaa5ef33939475cf28ad00a46bf5fc3a24a0",
+  "acquisition": {"method": "user-provided local file", "phone_operated": false},
+  "extraction": "13 numbered fps=1/5 samples, plus 13 fps=1 samples after input seek 54s; frame numbers are not exact source timestamps",
+  "cache_slide": "0x07614000",
+  "pids": {"SB": 26, "CH": 95, "LA": 97},
+  "photos": [
+    {"name": "frame-01.png", "alive_hex": "2d", "generation": 9},
+    {"name": "frame-09.png", "alive_hex": "54", "generation": 17},
+    {"name": "frame-10.png", "alive_hex": "59", "generation": 17},
+    {"name": "frame-11.png", "alive_hex": "5e", "generation": 17},
+    {"name": "frame-12.png", "appearance": "black in the filmed screen region before passcode UI; no readable HUD"},
+    {"name": "tail-05.png", "generation": 21, "copy_count": 1, "retire_count": 1, "frame_kind": "S", "sample_nonblack_source_pixels": 41650, "sample_count": 1},
+    {"name": "tail-07.png", "nonblank_system_ui_visible": true, "appearance": "Enter Passcode; iPad requires your passcode after restarting; status bar, lock and red battery icon; HUD absent at this instant"},
+    {"name": "tail-09.png", "nonblank_system_ui_visible": true, "generation": 21, "copy_count": 2, "retire_count": 2, "frame_kind": "S", "sample_nonblack_source_pixels": 3210240, "sample_count": 2},
+    {"name": "tail-11.png", "nonblank_system_ui_visible": true, "appearance": "passcode text visible without HUD at this instant"},
+    {"name": "tail-13.png", "nonblank_system_ui_visible": true, "generation": 21, "copy_count": 3, "retire_count": 3, "frame_kind": "S", "sample_nonblack_source_pixels": 3210240, "sample_count": 3}
+  ],
+  "observations": {
+    "handoff_memory_mib": 4096, "kernel_memory_mib": 4096,
+    "data_state": 4, "data_error": 0, "initial_var_entries": 207,
+    "physical_data_write": false, "observed_lsd_io_failures": 0,
+    "last_var_available_kib": 970924, "var_total_kib": 1048576,
+    "last_io_writes": 3835, "last_io_bytes_hex": "185fe7c", "last_io_syncs": 8,
+    "visible_panic_in_indexed_frames": false,
+    "nonblank_system_ui_visible_in_indexed_frames": true,
+    "observed_ui_strings": ["Enter Passcode", "iPad requires your passcode after restarting", "Wed Dec 31"],
+    "last_copy_count": 3, "last_copy_status_hex": "0", "last_retire_count": 3,
+    "last_frame_kind": "S", "last_sample_nonblack_source_pixels": 3210240, "last_sample_count": 3,
+    "last_swap_path": {
+      "client_entry": 3, "after_lock": 3, "method_return": 3, "rpc_return": 3,
+      "method_status_hex": "0", "rpc_status_hex": "0",
+      "validation_accepted": 3, "validation_total": 3, "last_validation_reason": 0
+    },
+    "stable_display_proven": false, "hello_or_setup_completion_proven": false,
+    "touch_or_unlock_tested": false, "hardware_key_store_proven": false
+  },
+  "subsequent_user_report": {
+    "date": "2026-10-31",
+    "description": "The passcode screen later disappeared, leaving only HUD.",
+    "captured_in_this_video": false,
+    "latest_counters_known": false,
+    "cause_identified": false
+  },
+  "peer_observations": [
+    {"photo": "frame-01.png", "generation": 9, "role": "SB", "peer_pid": 1, "peer_name": "launchd", "status": 7},
+    {"photo": "frame-09.png", "generation": 17, "role": "SB", "peer_pid": 96, "peer_name": "lsd", "status": 7},
+    {"photo": "frame-09.png", "generation": 17, "role": "CH", "peer_pid": -1, "peer_name": "", "status": 8},
+    {"photo": "frame-09.png", "generation": 17, "role": "LA", "peer_pid": -1, "peer_name": "", "status": 8},
+    {"photo": "tail-13.png", "generation": 21, "role": "SB", "peer_pid": -1, "status": 1, "sample_available": false},
+    {"photo": "tail-13.png", "generation": 21, "role": "CH", "peer_pid": -1, "status": 2},
+    {"photo": "tail-13.png", "generation": 21, "role": "LA", "peer_pid": -1, "status": 2}
+  ],
+  "stack_pages": [
+    {"photo": "frame-09.png", "role": "SB", "generation": 17, "page": 0, "frame_count": 16, "syscall": -47, "addresses": ["1d2d981b0", "1d2d97fb8", "196b9d538", "196b9d8d4"]},
+    {"photo": "frame-10.png", "role": "SB", "generation": 17, "page": 4, "frame_count": 16, "syscall": -47, "addresses": ["1e4c87df0", "18e494d10", "18e491528", "18e500b10"]},
+    {"photo": "frame-11.png", "role": "SB", "generation": 17, "page": 8, "frame_count": 16, "syscall": -47, "addresses": ["18e5007cc", "18f37cb2c", "18f2e7dc0", "18f2a12d4"]},
+    {"photo": "tail-09.png", "role": "CH", "generation": 21, "page": 0, "frame_count": 11, "syscall": -47, "addresses": ["1d2d981b0", "1d2d97fb8", "18f4d5a6c", "18f4d50dc"]},
+    {"photo": "tail-13.png", "role": "CH", "generation": 21, "page": 4, "frame_count": 11, "syscall": -47, "addresses": ["18f4d47d0", "1ceed8814", "1919cd268", "191a7790c"]},
+    {"photo": "tail-09.png", "role": "LA", "generation": 21, "page": 0, "frame_count": 9, "syscall": -47, "addresses": ["1d2d981b0", "1d2d97fb8", "18f4d5a6c", "18f4d50dc"]},
+    {"photo": "tail-13.png", "role": "LA", "generation": 21, "page": 4, "frame_count": 9, "syscall": -47, "addresses": ["18f4d47d0", "18e4ef368", "18e4ef254", "1008e0e2c"]}
+  ],
+  "limitations": [
+    "Visible system text plus successful surface transfers prove a nonblank system frame, not Hello, completed Setup, unlock, touch, or stable operation.",
+    "The later HUD-only condition was reported by the user but is outside this video; no shutdown, crash, failed transfer, or overlay-erasure cause is established.",
+    "S counts are budgeted samples of source nonblack RGB pixels, not continuous current-screen measurements.",
+    "The 14-row opaque diagnostic overlay demonstrably covers part of the passcode UI, but this alone does not establish the cause of its later disappearance.",
+    "Passcode wording does not prove a real configured password, Android password inheritance, functioning SEP, or encrypted persistent storage.",
+    "The first nonblank frame follows the two-job isolation experiment; the individual causal job and override consumption are not directly traced.",
+    "Only partial stacks are captured; no missing page is invented and different roles are not atomic snapshots.",
+    "The original prelink qualification flags and frozen build reports remain unchanged."
+  ]
+}

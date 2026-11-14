@@ -1,0 +1,18 @@
+{
+  "tested_round": "run205",
+  "source_photo": "/home/osilvfe/Downloads/2026-11-08-22-30-31-006.jpg",
+  "archived_photo": "out/current/run206/analysis/hardware/run205-20261108-2230.jpg",
+  "photo_sha256": "fdb381fa6cb3618ad7d48465428040bdb7090b668a3f5163043ca563a5909074",
+  "GPUE": "TU cpu=2 kr=35 rpc=14/0 c=10 n=0/20480 a=0",
+  "GPUR": "M=6501 E=6501 b=0 op=18/0 q=0/0 r=0 cm=0/0/0",
+  "interpretation": [
+    "kr is hex: 0x35 = 53 = KERN_DENIED, not POSIX errno35.",
+    "BoCpuMap lease succeeded. IOConnectMapMemory64 failed with no returned address or size.",
+    "rpc14/0 is lease cleanup success, not the original map status.",
+    "cm counts completed local IOKit calls; all-zero does not prove that no IPC was attempted.",
+    "Same-version IOKit map2863 is established by Run205 static disassembly; kobject filter returns policy errors before local map instrumentation.",
+    "Actual denying gate remains hardware-unconfirmed until a matching Run206 kg observation; no shader submission or Vulkan device success yet."
+  ],
+  "candidate_round": "run206",
+  "candidate_hardware_tested": false
+}

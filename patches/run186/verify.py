@@ -1,0 +1,143 @@
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import runpy
+import struct
+import subprocess
+import tempfile
+import zlib
+
+
+DEVICE = Path(__file__).resolve().parents[2]
+CURRENT = DEVICE / 'out/current/run186'
+PREVIOUS = DEVICE / 'out/current/run185'
+ANALYSIS = CURRENT / 'analysis'
+OUTPUT = CURRENT / 'build/fairlady'
+USER = CURRENT / 'user'
+BOOT = DEVICE / 'artifacts/current/run186/UniXNU-fairlady-run186-gpu-visible-boot.img'
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def modules(raw):
+    count = struct.unpack_from('<I', raw)[0]
+    offsets = list(struct.unpack_from('<' + str(count) + 'I', raw, 4)) + [len(raw)]
+    assert count == 3
+    return [raw[offsets[index]:offsets[index + 1]] for index in range(count)]
+
+
+def records(module):
+    count = struct.unpack_from('<I', module, 20)[0]
+    assert len(module) == 24 + count * 24
+    return [module[24 + index * 24:48 + index * 24] for index in range(count)]
+
+
+def main():
+    os.environ.update(json.loads((DEVICE / 'out/build-support/run92/environment.json').read_text()))
+    unpack = runpy.run_path(str(DEVICE / 'patches/run93/verify.py'))['unpack']
+    template = runpy.run_path(str(DEVICE / 'scripts/build-run39-native4k.py'))
+    pack = runpy.run_path(str(DEVICE / 'scripts/build-run40-source-prelink.py'))
+    baseline, shim, firmware, _, dtb, signature = template['unpack_baseline'](DEVICE / 'artifacts/firmware/run36-boot.img')
+    raw, size, combined, actual_dtb = unpack(BOOT)
+    header = bytearray(raw[:4096])
+    header[8:12] = baseline[8:12]
+    assert header == baseline[:4096] and actual_dtb == dtb
+    end = pack['align'](4096 + size)
+    assert not any(raw[4096 + size:end]) and raw[end:] == signature
+    prefix = len(shim) + len(firmware)
+    assert combined[:prefix] == shim + firmware
+    previous_boot = DEVICE / 'artifacts/current/run185/UniXNU-fairlady-run185-iosurface-lock-boot.img'
+    assert digest(previous_boot) == '1b5362944be74754208fde1195518893da7d4e1807352bb1f231e34613dc0a6c'
+    _, _, previous_combined, previous_dtb = unpack(previous_boot)
+    assert previous_dtb == dtb
+    kernel = (CURRENT / 'prelink/kernel.prelinked.macho').read_bytes()
+    with tempfile.TemporaryDirectory(prefix='verify-', dir=CURRENT) as temporary:
+        old, new = [Path(temporary) / name for name in ('previous.fat', 'current.fat')]
+        old.write_bytes(previous_combined[prefix:])
+        new.write_bytes(combined[prefix:])
+        assert new.stat().st_size == old.stat().st_size == 180 * 1024**2
+        for name in (pack['DATA_PATH'], pack['ADT_PATH'], pack['CONFIG_PATH']):
+            assert pack['read_fat_file'](old, name) == pack['read_fat_file'](new, name), name
+        assert pack['read_fat_file'](new, pack['KERNEL_PATH']) == kernel
+        actual_trust = pack['read_fat_file'](new, pack['TRUST_PATH'])
+        assert actual_trust == (USER / 'owner-trust.bundle').read_bytes()
+        old_modules = modules(pack['read_fat_file'](old, pack['TRUST_PATH']))
+        new_modules = modules(actual_trust)
+        assert new_modules[1:] == old_modules[1:]
+        old_owner = bytes.fromhex(json.loads((DEVICE / 'out/current/run185/user/build-report.json').read_text())['cdhash']) + bytes([2, 0, 0, 0])
+        new_owner = bytes.fromhex(json.loads((USER / 'build-report.json').read_text())['cdhash']) + bytes([2, 0, 0, 0])
+        assert set(records(new_modules[0])) - {new_owner} == set(records(old_modules[0])) - {old_owner}
+        assert len(records(new_modules[0])) == len(records(old_modules[0])) == 2479
+        assert new_owner in records(new_modules[0]) and old_owner not in records(new_modules[0])
+    pack['check_darwinboot_kernel'](kernel)
+    assert b'RUN186 / 21H461' in kernel and b'RUN185 / 21H461' not in kernel
+    assert b'GPUUSR s=%u/%x c=%u n=%u/%u i=%u/%u' in kernel
+    build = json.loads((ANALYSIS / 'source-build.json').read_text())
+    assert digest(OUTPUT / 'kernel/kernel.macho') == build['source_kernel_sha256']
+    for filename in ('source-freeze.json', 'reused-link-inputs.json'):
+        for name, expected in json.loads((ANALYSIS / filename).read_text()).items():
+            assert digest(DEVICE / name) == expected, name
+    for name, expected in build['source_sha256'].items():
+        assert digest(DEVICE / name) == expected, name
+    console = OUTPUT / 'boot-progress/BootProgress.c'
+    runpy.run_path(str(DEVICE / 'patches/run186/test-console.py'))['verify_console']()
+    for folder, archive in (('gpu', 'libFairladyGpu.a'), ('boot-progress', 'libBootProgress.a')):
+        actual = OUTPUT / folder / archive
+        baseline = DEVICE / 'out/current/run160' if folder == 'native-ufs' else PREVIOUS
+        old = baseline / 'build/fairlady' / folder / archive
+        members = subprocess.check_output(['llvm-ar', 't', str(actual)], text=True).splitlines()
+        old_members = subprocess.check_output(['llvm-ar', 't', str(old)], text=True).splitlines()
+        assert len(members) == len(set(members))
+        assert members == old_members + (['GpuPresent.o'] if folder == 'gpu' else [])
+        for member in members:
+            contents = subprocess.check_output(['llvm-ar', 'p', str(actual), member])
+            if member in build['changed_objects']:
+                assert contents == (OUTPUT / folder / member).read_bytes()
+            else:
+                assert contents == subprocess.check_output(['llvm-ar', 'p', str(old), member]), member
+    assert (OUTPUT / 'kernel/link.filelist').read_bytes() == (PREVIOUS / 'build/fairlady/kernel/link.filelist').read_bytes()
+    entitlements = plistlib.loads((USER / 'entitlements.plist').read_bytes())
+    assert entitlements == {'com.apple.private.security.no-container': True,
+        'com.apple.security.iokit-user-client-class': ['FairladyGpu2DClient', 'IOSurfaceRootUserClient']}
+    signer = runpy.run_path(str(DEVICE / 'patches/run186/build-user.py'))
+    assert signer['signature_check'](USER / 'fgpu-probe', entitlements) == new_owner[:20].hex()
+    addon = (USER / 'gpu-addon.bin').read_bytes()
+    assert addon[:8] == b'NGPUADD2'
+    count, reserved, length = struct.unpack_from('<IIQ', addon, 8)
+    assert count == 4 and not reserved and length == len(addon)
+    cursor = 24
+    for index in range(count):
+        name_size, mode, raw_bytes, packed_bytes = struct.unpack_from('<IIQQ', addon, cursor)
+        cursor += 24
+        name = addon[cursor:cursor + name_size].rstrip(b'\0').decode()
+        cursor += (name_size + 7) & ~7
+        data = zlib.decompress(addon[cursor:cursor + packed_bytes])
+        cursor += (packed_bytes + 7) & ~7
+        assert len(data) == raw_bytes
+        if name in ('bin/fgpu-probe', 'exec/DumpPanic'):
+            assert mode == 0o755 and data == (USER / 'fgpu-probe').read_bytes()
+    assert cursor == len(addon)
+    tests = json.loads((ANALYSIS / 'surface-tests.json').read_text())
+    assert tests['asan_ubsan_passed'] and tests['actual_userspace_probe_host_passed']
+    for name, expected in tests['tested_source_sha256'].items():
+        assert digest(DEVICE / name) == expected, name
+    report = dict(boot_sha256=digest(BOOT), boot_bytes=BOOT.stat().st_size,
+        run36_header_shim_uefi_dtb_signature_verified=True, adt_ram_data_and_config_unchanged=True,
+        apple_trust_modules_and_original_entries_unchanged=True, only_exact_probe_cdhash_replaced=True,
+        signed_iosurface_probe_both_ram_paths_verified=True,
+        exact_iosurface_access_and_rejection_tests_passed=True, private_bo_and_surface_host_tests_passed=True,
+        noncontiguous_pages_dual_tlb_private_fence_and_cache_source_linked=True,
+        original_panic_renderer_preserved=True, bounded_cpu_copy_present_overlay_linked=True, reused_link_inputs_hashes_verified=True,
+        physical_writes_enabled=False, system_gpu_presentation_enabled=False, hardware_tested=False)
+    (ANALYSIS / 'verification.json').write_text(json.dumps(report, indent=2) + '\n')
+    print(json.dumps(report, indent=2), flush=True)
+    return report
+
+
+if __name__ == '__main__':
+    main()

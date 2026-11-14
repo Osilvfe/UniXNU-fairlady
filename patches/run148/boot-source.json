@@ -1,0 +1,77 @@
+{
+  "repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+  "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "prefix": "vendor/qcom/opensource/graphics-kernel/",
+  "compiled": false,
+  "files": {
+    "reference/adreno.h": "ecd5788afdd46da3f87c245b28748e405d49e300953882c4a934b5aae3a171fb",
+    "reference/adreno-gpulist.h": "f6a85f6ee3dbe5be7ed67f99a5add1526566148ac1f3656bbdb8e1a56aaeae74",
+    "reference/kgsl_gmu_core.c": "96508b11ed90b2f12a24ac83dca4bd4b1725f2996c7d256098e896091368a25b",
+    "reference/kgsl_gmu_core.h": "a7db0bb35e230ffc6120ae2328c627d3d19508b767d16f3cfa9ece1fe3e6a9c7",
+    "reference/adreno_gen8_gmu.c": "8d829f6b5af080b59ba603d7d8b9ab3a69b41fa96c8de54ff36b4391a09e7bc1",
+    "reference/adreno_gen8_hfi.c": "192945d849d32c9f0dbcdcd6b97242cfcb114cdea87768e5fa3592239b668a0b",
+    "reference/gen8_reg.h": "21e7f6c0416ad5b3f117e32c81d477815c56060ebd716be2acc981b71d0d8fc2"
+  },
+  "runtime": {
+    "chip_revision": "ADRENO_GMU_REV(ADRENO_REV_GEN8_2_1) = 0x08020100, not physical chipid0x44050a01",
+    "gmu_registers": "word indices into GPU space; byte offset=(word<<2)-0x37000 in gmu@3d37000/0x68000",
+    "gbif": "Pinned Gen8.2.1 GBIF CX values and HALT BIT3; later GX accesses require OOB lease, power/clock on, fence0 and CM3 live. No GX access while RAW pending.",
+    "cold_order": "Require Run132 clock8/0/lock/reset1, all167 translations/SID5/HFI/VRB/trace and uncached host arena. Mask/clear host sources, configure RPMH/FAL/fresh FW_INIT/BOOT_CONFIG2/HFI/fence/CM3CFG/GBIF/VRB/log/revision/cache bypass, release CM3, require fresh FW_INIT_RESULT&1ff=100, init HFI controller, require STATUS bit0, prepare live-command-DB-derived tables before release, then send/require real PERF and BW ACKs in vendor order. Following the prefix, send HWSCHED/KPROF/CORE/AQE29/START with seven ACKs and bounded callbacks before active GPU sequencing.",
+    "memory": "19 retained GMU regions/4263 pages including immutable service heaps, 138 executable firmware pages; real privileged data and instruction ECATS before release. Owned GPU SID0 ranges prepared/frozen/validated separately, preserving SID5.",
+    "vrb_trace": "VRB size1024 words, trace address at VRB[2]. Trace header DROP/version1,size16K,cookie=trace IOVA,log_type1. Threshold and timeout0 explicitly disable notifications per documented header semantics in polling-only bringup; no synthetic trace consumer.",
+    "host_cache": "IOBufferMemoryDescriptor inTaskWithOptions kIOMapInhibitCache for the complete payload arena, no WB/uncached alias and no cacheline invalidate/clean races on adjacent CPU/GMU-owned HFI indices. Page tables remain cached with existing PoC publication. Shared accesses are volatile32 with system barriers.",
+    "interrupts": "Host sources kept fully masked; no GIC writes or new handlers. Read-only GICD precondition checks INTID112(CX host),332(GPU),336(HFI),337(GMU) disabled. Synchronous reply polling reads queue indices, not a masked IRQ status view.",
+    "ao_mask_readback": {
+      "word": "0x23b06",
+      "physical": "0x03d8ec18",
+      "write": "0xffffffff",
+      "verify_mask": "0x7f",
+      "source": "gen8_reg.h names word0x23b06; gen8_gmu_irq_disable writes UINT_MAX. Run134 photo20261104-1336 observes readback0x7f. Vendor C does not specify a full32 readback contract or this seven-bit field width; the required0x7f mask is fairlady hardware evidence, not a fabricated vendor definition.",
+      "safety": "Every bit0..6 must read1; missing bits, ignored writes and all-ones unreadable reads refuse before release. Write remains UINT_MAX; GIC policy and fault mask0x29 stay unchanged. Reserved-bit readback is not required to echo the write."
+    },
+    "timeouts": "CNTFRQ/CNTPCT monotonic wall-clock checks plus100000 hard-iteration cap: FW100ms,HFI100ms,ACK1000ms; 1ms sleeps between polls. FW NMI/AO watchdog/fence/AHB errors abort early.",
+    "failure_policy": "On post-release failure reassert CM3 reset and record readback; preserve pre-reset FW/ACK/last address/value. Do not unmap/release backing or collapse clocks/rails/votes. No automatic retry.",
+    "ddr_bandwidth": "Real board HFI table levels and live BCM metadata; fixed222MHz/BW1 blocking vote before OOB. No separate AP ICC floor, full DVFS or measured bandwidth guarantee.",
+    "not_implemented": [
+      "generic renderer/user-client/Turnip/Metal UI acceleration",
+      "dynamic per-process GPU VM and general command submission",
+      "normal async HFI IRQ, power-collapse and recovery lifecycle",
+      "full speed-bin/CPR/thermal DVFS and independent AP ICC validation"
+    ],
+    "a740_startup_transplanted": false,
+    "rscc_wake_or_pdc_programming": false,
+    "runtime_success_proven": false,
+    "host_order_correction": {
+      "vendor": "gen8_gmu_first_boot: enable CX GDSC; enable/rate GMU/HUB clocks; SCM init9; CX timer; load FW; configure; release CM3",
+      "previous": "CX/init9/timer and TCM load ran at boot clocks; ARC and full PLL/RCG setup occurred later",
+      "current": "CX GDSC; active ARC floor; unchanged Run132 PLL/RCG sequence; CX/init9/timer; TCM full readback; DDR/SID5/HFI preparation; configure/release",
+      "fw_timeout_root_cause_confirmed": false
+    },
+    "failure_capture": {
+      "when": "once on a post-release error, before reset assertion; no retry or added polling worker",
+      "firmware_mark": "raw DTCM0x10007fdc through host word0x1d3f7, checked against unmodified firmware reset/bootstrap/exception handler instructions",
+      "smmu": "read-only existing context FSR0x58/FAR0x60:64/FSYNR0x68 plus global FSR0x48; no fault clear/resume or GIC writes",
+      "hud": "same sixth row; FW-stage failure replaces unused HFI fields with b/fs/va/sy/ao; success and later HFI failures retain the original GMUB ACK/data/error layout CONTEXT_BAD150 replaces this same row with GMUF e/context/ts/key/value; no extra scrolling."
+    },
+    "a840_reference_review": {
+      "repository": "https://github.com/zg7681/NativeAdreno-myron",
+      "branch": "a8xx",
+      "revision": "5bbeb3b8d049a637a595090319835a49e58a8b56",
+      "verified_online": "2026-11-04",
+      "scope": "A840 ring/CP/IRQ/timer, no matching Gen8.2.1 full GMU coldboot. Main branch26220f1ab79fec643517336fbd81574bd1e0d05a also reviewed; do not transplant its A740 RSC/PDC startup."
+    },
+    "gmu_privileged_mapping": {
+      "vendor_function": "gmu_core_reserve_kernel_block in pinned reference/kgsl_gmu_core.c",
+      "vendor_attributes": "IOMMU_READ | IOMMU_WRITE | IOMMU_PRIV",
+      "previous_difference": "GMU ranges omitted ArmSmmu4KPrivileged, encoding AP01; firmware ranges already had Execute and clear PXN/UXN",
+      "current": "Shared GmuMemoryAccess.h sets Privileged for every GMU region (AP00). Preserve existing firmware cache-region Execute and HFI/log/VRB/trace NX, PA/cache/shareability/AF attributes. No stream privilege override, context/global policy relaxation or SMMU bypass.",
+      "photographed_fault": "Run136 b01141516, FSR408 (permission), IOVA4000, FSYNR70063 (privileged instruction, read, level3)",
+      "live_gate": "167 privileged-data ECATS translations plus138 privileged-instruction ECATS for executable pages. SID5 retention and CM3 release require both classes; instruction input1=3408 from vendor PNU13/IND12/shared/nonsecure fields.",
+      "hardware_fix_validated": true,
+      "hardware_evidence": "../run137/hardware-20261104-1437.json"
+    },
+    "hfi_tables": "Priority0 HWSCHED queues; PERF/BW/HWSCHED/KPROF/CORE/AQE29/START requires seven correlated ACKs. CONTEXT_BAD uses the fixed9 Gen8 layout and packed sections, up to255 words.",
+    "hwsched_audit": "Bounded real START/runtime services, owned SID0 CP smoke with SQE/AQE0 bases and both AQE pipe masks; signed ZAP and device-written sentinel remain required. No generic renderer or hardware success claim."
+  },
+  "hardware_tested": false
+}

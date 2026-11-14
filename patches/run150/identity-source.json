@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+  "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+  "path": "drivers/spmi/spmi-pmic-arb.c",
+  "file": "reference/spmi-pmic-arb.c",
+  "sha256": "350382773d0fe0d9a72ce74ca3fd3929c5427c30f9b42caa68564ed065b8bc1f",
+  "compiled": false,
+  "protocol": {
+    "command": "EXT_READL opcode1, offset4, byte-count-minus-one1",
+    "data": "RDATA0: low byte TYPE, next byte SUBTYPE",
+    "observer_apid_stride": "0x20",
+    "writer_apid_stride": "0x200",
+    "done": 1,
+    "denied": 4,
+    "failure_or_dropped": 10
+  },
+  "local_guard": {
+    "consecutive_identical_pairs": 2,
+    "maximum_identity_transactions": 4,
+    "unstable_error": -11,
+    "invalid_stable_type_error": -19,
+    "identity_failure_has_no_pmic_configuration_writes": true,
+    "unique_owner_apid_and_subtype_allowlist_unchanged": true
+  },
+  "scope": "Paired identity read and bounded stability guard, not a proven fix for the underlying inconsistent readout. Do not infer physical GPIO subtype from the earlier split byte samples.",
+  "hardware_tested": false
+}

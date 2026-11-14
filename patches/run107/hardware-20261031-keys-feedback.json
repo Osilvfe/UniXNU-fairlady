@@ -1,0 +1,56 @@
+{
+  "run": 107,
+  "build": "21H461",
+  "evidence_kind": "photo-and-user-text-feedback",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-10-31-16-57-05-168.jpg",
+    "bytes": 3735599,
+    "sha256": "93efd8a9ff7285fad7db43257799df6c44288a58a5e61cb88ac0cf6ff754db3e",
+    "alive_hex": "17",
+    "ram_handoff_mb": 4096,
+    "ram_kernel_mb": 4096,
+    "keys": {
+      "stage": 5,
+      "result_hex": "0",
+      "pon_apid": 489,
+      "gpio_apid": 529,
+      "raw_hex": "1001",
+      "mask_hex": "0",
+      "successful_reports": 3,
+      "event_driver_found": 1
+    },
+    "display": {
+      "copies": 0,
+      "status_hex": "ffffffff",
+      "retired": 0,
+      "sample_kind": "?",
+      "sample_value": 0,
+      "sample_count": 0
+    },
+    "data_stage": 4,
+    "data_status": 0,
+    "initial_var_entries": 208,
+    "physical_writes_enabled": false
+  },
+  "user_statements": [
+    "按下n会增加2,但是如果到了hello界面，按键就没有反应",
+    "n 仍增长，界面无反应",
+    "我发现了，可以触发电源界面，显示了一部分关机页面"
+  ],
+  "reports_continue_after_hello_user_confirmed": true,
+  "power_menu_partly_visible_user_reported": true,
+  "power_menu_photo_or_video_provided": false,
+  "interpretation": {
+    "physical_key_sampling_and_report_submission_observed": true,
+    "power_key_to_userspace_response_user_reported": true,
+    "volume_ui_response_confirmed": false,
+    "all_buttons_fully_qualified": false,
+    "partial_power_menu_cause_known": false,
+    "early_copy_zero_does_not_establish_later_display_failure": true
+  },
+  "touchscreen_enabled": false,
+  "setup_completed": false,
+  "full_runtime_qualification": false,
+  "release_artifacts_and_snapshot_unchanged": true,
+  "phone_operated_by_analysis_agent": false
+}

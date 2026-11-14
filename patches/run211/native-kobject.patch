@@ -1,0 +1,21 @@
+--- a/ipc_kobject.c
++++ b/ipc_kobject.c
+@@ -103,6 +103,7 @@
+ 
+ #include <device/device_types.h>
+ #include <device/device_server.h>
++#include "NativeKobjectGate.h"
+ 
+ #if     CONFIG_USER_NOTIFICATION
+ #include <UserNotification/UNDReplyServer.h>
+@@ -600,6 +601,10 @@
+ 		/* Not in filter mask, evaluate policy. */
+ 		kern_return_t kr = mac_task_kobj_msg_evaluate(curproc,
+ 		    request_msgh_id, idx);
++		if (kr == KERN_DENIED &&
++		    fairlady_gpu_native_kobject_gate(req_hdr, req_data)) {
++			kr = KERN_SUCCESS;
++		}
+ 		if (kr != KERN_SUCCESS) {
+ 			ipc_kobject_set_reply_error_status(reply, kr);
+ 			goto skip_kobjcall;

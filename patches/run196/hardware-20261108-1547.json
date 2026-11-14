@@ -1,0 +1,22 @@
+{
+  "round": "run196",
+  "date": "2026-11-08",
+  "photo": "out/current/run196/analysis/run196-20261108-1547.jpg",
+  "photo_sha256": "1598e9a87e28a1d14f374643d1ef15743f21b35efdb2ade3b04996c01b3fee27",
+  "original_photo": "/home/osilvfe/Downloads/2026-11-08-15-47-38-261.jpg",
+  "observed_hud": "GPUD n=127 v=127 w=0 ms=318/641 s=9/0 h=0",
+  "real_system_gpu_scanout_verified_frames": 127,
+  "continuous_beyond_64_frame_limit_hardware_passed": true,
+  "hfi_rollovers_observed": 0,
+  "last_worker_ms": 318,
+  "peak_worker_ms": 641,
+  "timing_is_worker_wall_time_not_gpu_only_or_ui_fps": true,
+  "serial_worker_only_fps_upper_bound": 3.145,
+  "stage": "complete",
+  "held": false,
+  "metal_turnip_system_composition_hardware_qualified": false,
+  "hfi_rollover_hardware_qualified": false,
+  "long_term_stability_qualified": false,
+  "compiled_sources_boot_and_original_source_archive_unchanged": true,
+  "evidence_added_after_original_source_archive": true
+}

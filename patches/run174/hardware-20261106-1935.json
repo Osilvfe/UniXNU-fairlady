@@ -1,0 +1,14 @@
+{
+  "run": 174,
+  "image": "2026-11-06-19-35-29-857.jpg",
+  "image_sha256": "6789482fbc012d10d8ea8bfad82a72f0208e3e20f7aa57fd038a3825e8c76c34",
+  "boot_sha256": "08e8fa639d025a939de7185a05dd77fdf73e837dfee6ac1558aaa1b011e78395",
+  "alive_visible_hex": "2d",
+  "alive_visible_seconds": 45,
+  "last_status": "GPU2D s=34/151 n=0/4 f=0 px=0 ok=0 p=1",
+  "outcome": "first-2d-raw-command-or-ack-rejected",
+  "protocol_violation_found": "Run174 sends a 46-word RAW HFI packet; pinned unmodified GMU handler at 0x8df0 rejects lengths above 32 words with return 3.",
+  "exact_hardware_transfer_result_visible": false,
+  "later_device_outcome_reported": false,
+  "gpu_2d_rendering_proven": false
+}

@@ -32,6 +32,7 @@ jobs:
       - name: Prepare the isolated UniXNU source and check the board
         run: |
           python3 scripts/test-upstream.py
+          python3 scripts/test-fairlady-kernel-features.py
           TREE=$(./unixnu --prepare)
           echo "UNIXNU_TREE=$TREE" >> "$GITHUB_ENV"
           python3 "$TREE/scripts/test-kernel-source.py"
@@ -62,7 +63,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          ./unixnu build kernel payload -j 3 2>&1 | tee out/fairlady/logs/actions-build.log
+          ./unixnu build kernel -j 3 2>&1 | tee out/fairlady/logs/actions-build.log
+          python3 scripts/check-fairlady-kernel-features.py out/fairlady/kernel/kernel.macho \
+            --report out/fairlady/logs/kernel-features.json
+          ./unixnu build payload 2>&1 | tee -a out/fairlady/logs/actions-build.log
 
       - name: Check the native panic argument path
         run: |

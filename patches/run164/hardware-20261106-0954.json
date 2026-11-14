@@ -1,0 +1,15 @@
+{
+  "run": 164,
+  "image": "2026-11-06-09-54-36-153.jpg",
+  "image_sha256": "9d9d474efa663d66f4ddcf038f7717910297ab38da0a034ada494caa2c8d14a8",
+  "boot_sha256": "e726e125de8f8dcf4fe8b62ad81604b294c8ea679beccee5b39d323e08b3c77a",
+  "alive_visible_hex": "4",
+  "last_checkpoint": "GPUX live s=26 W=3d7e650 v=1 B=2",
+  "outcome": "900e",
+  "outcome_evidence": "User explicitly identifies this as the last screen before entering900e.",
+  "checkpoint": {"phase": 26, "operation": "W", "address": "0x03d7e650", "value": 1, "ap_bus_groups": 2},
+  "qualification": "The CP-initialization HFI doorbell checkpoint is visible. No NOTIFY/store-return, RAW ACK, CP idle, PAS authentication or GPU fence evidence is visible. A last checkpoint is not the fault PC and does not prove the write completed.",
+  "cp_execution_proven": false,
+  "zap_authenticated_proven": false,
+  "gpu_rendering_qualified": false
+}

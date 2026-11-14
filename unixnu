@@ -10,6 +10,27 @@ import tempfile
 
 DEVICE = Path(__file__).resolve().parent
 UPSTREAM = 'https://github.com/UniXNU/UniXNU.git'
+APPROVED_BOOT_FD_SHA256 = 'a3d0dc3512330a134948cc1d69ad0fa30bc1acbdd804c0994901f03b31e1047b'
+APPROVED_BOOT_SHIM_SOURCE_SHA256 = '29ccf4452559fbfa247dd45fc7b6ea96c46f680cc874e6db60d16b17a07376fe'
+
+
+def option_value(arguments, name):
+    for index, argument in enumerate(arguments):
+        if argument == name and index + 1 < len(arguments):
+            return arguments[index + 1]
+        if argument.startswith(name + '='):
+            return argument.split('=', 1)[1]
+    return None
+
+
+def verify_file(path, expected, label):
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError(f'{label} not found: {path}')
+    actual = hashlib.sha256(path.read_bytes()).hexdigest()
+    if actual != expected:
+        raise ValueError(f'{label} SHA256 {actual} is not the approved {expected}')
+    return actual
 
 
 def prepare(device=DEVICE, source=None):
@@ -56,20 +77,31 @@ def prepare(device=DEVICE, source=None):
 
 
 def main():
-    tree = prepare()
-    if sys.argv[1:] == ['--prepare']:
-        print(tree)
-        return
     os.environ.setdefault('UNIXNU_DEVICE', str(DEVICE))
     os.environ.setdefault('UNIXNU_OUT', str(DEVICE / 'out'))
-    uefi = DEVICE.parent
-    if (uefi / 'Mu-Silicium').is_dir():
+    uefi = DEVICE.parent / 'Mu-Silicium'
+    if uefi.is_dir():
         output = DEVICE / 'out/fairlady/uefi-build'
         if not os.path.lexists(uefi / 'Build'):
             output.mkdir(parents=True, exist_ok=True)
             (uefi / 'Build').symlink_to(os.path.relpath(output, uefi), target_is_directory=True)
         os.environ.setdefault('UNIXNU_UEFI', str(uefi))
-        os.environ.setdefault('UNIXNU_EDK2', str(uefi / 'Mu-Silicium/Mu_Basecore'))
+        os.environ.setdefault('UNIXNU_EDK2', str(uefi / 'Mu_Basecore'))
+    if sys.argv[1:2] == ['bootimg']:
+        arguments = sys.argv[2:]
+        fd = option_value(arguments, '--fd')
+        selected_uefi = Path(option_value(arguments, '--uefi') or os.environ.get('UNIXNU_UEFI', ''))
+        try:
+            if not fd:
+                raise ValueError('fairlady bootimg requires an explicit --fd from the approved build')
+            verify_file(fd, APPROVED_BOOT_FD_SHA256, 'firmware volume')
+            verify_file(selected_uefi / 'BootShim/BootShim.S', APPROVED_BOOT_SHIM_SOURCE_SHA256, 'BootShim source')
+        except ValueError as error:
+            raise SystemExit(f'unixnu: {error}') from None
+    tree = prepare()
+    if sys.argv[1:] == ['--prepare']:
+        print(tree)
+        return
     os.execv(sys.executable, [sys.executable, str(tree / 'unixnu'), *sys.argv[1:]])
 
 

@@ -1,0 +1,35 @@
+{
+  "run": 139,
+  "source": "/home/osilvfe/Downloads/2026-11-04-15-44-54-649.jpg",
+  "observation": "User-provided photo; no phone operation by agent.",
+  "screen": {
+    "alive": "b",
+    "gpu": "A840 gmu-hfi-protocol fw=4/4",
+    "gmum": "E=3 n=11 pg=167 cb=20 hw=167/167 sid=5 on=1",
+    "gmub": "s=8/0 fw=100 h=1 ack=2 d=0 e=0 rst=0 at=60015350 v=110303"
+  },
+  "decoded": {
+    "firmware_ready": true,
+    "hfi_controller_ready": true,
+    "perf_and_bandwidth_tables_accepted": true,
+    "successful_correlated_acks": 2,
+    "reset_after_sequence": false,
+    "last_reply": {
+      "header": "0x110303",
+      "type": 1,
+      "words": 3,
+      "id": 3,
+      "outer_sequence": 1
+    },
+    "correlation": "Uses exact embedded request header, not independent outer response sequence."
+  },
+  "limits": [
+    "Accepted passive tables are not active GPU/DDR votes or GPU rendering.",
+    "No CORE_FW_START, H2F_START, dynamic allocation service or GPU boot was enabled.",
+    "A single photograph does not prove indefinite GMU health."
+  ],
+  "release_unchanged": {
+    "image_sha256": "294d420b1429d6aa2f63aca11ff5001ae141c5400f10eb568551e1fbe2b30ed9",
+    "snapshot_sha256": "f3345b4a54f66713a6ae30d961375ffa6fd1185f58877837d2660e9b9bea9fdd"
+  }
+}

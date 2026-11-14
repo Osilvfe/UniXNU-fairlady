@@ -1,0 +1,33 @@
+{
+  "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+  "branch": "oneplus/sm8850_b_16.0.0_oneplus_15",
+  "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+  "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c",
+  "file": "reference/oneplus-sm8850-arm-smmu-qcom.c",
+  "sha256": "d0c7ac2608bdcc35d67005a509f27bfd5f3a34c44e77d93ec0b6eda20da5475f",
+  "license": "GPL-2.0-only",
+  "compiled": false,
+  "compatible": "qcom,qtb500",
+  "scope": "QTB500-specific register constants, qtb500_tbu_halt_req/poll/resume, qtb500_trigger_atos and qsmmuv500_tbu_impl_init compatible dispatch",
+  "registers": {
+    "fence_request": "0x410",
+    "fence_acknowledge": "0x418",
+    "input0": "0x430",
+    "input1": "0x438",
+    "input2": "0x440",
+    "trigger": "0x448",
+    "status": "0x450",
+    "output": "0x458"
+  },
+  "transaction": {
+    "sid": 5,
+    "input0": "0x5",
+    "input1": "0x2408",
+    "input2": "owned IOVA",
+    "trigger": "0x1",
+    "completion": "STATUS.DONE bit0 set, or OUTFLD0.FAULT bit0 set",
+    "physical_address_mask": "0xfffffffffffff000"
+  },
+  "legacy_arm_tbu_interface_used": false,
+  "hardware_tested": false
+}

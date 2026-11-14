@@ -1,0 +1,7 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8128,3 +8128,3 @@
+ 	if (data_error) panic("offline scratch Data mount failed: %d", data_error);
+-#if defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS
++#if defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS && (!defined(XNU_SHENG_BOOT_POLICY) || XNU_SHENG_BOOT_POLICY)
+ 	extern int sheng_boot_watchdog_policy(void *, uint64_t);

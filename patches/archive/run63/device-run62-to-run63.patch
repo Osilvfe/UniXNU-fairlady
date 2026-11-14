@@ -1,0 +1,361 @@
+--- a/drivers/BootProgress/BootProgress.c
++++ b/drivers/BootProgress/BootProgress.c
+@@ -81,7 +81,7 @@
+ enum { SCALE = 3, CELL = 6 * SCALE, LINE = 14 * SCALE, LOG_TOP = 4 };
+ enum { HISTORY = 8, STAGE_BYTES = 80 };
+ static char stages[HISTORY][STAGE_BYTES], root_stage[STAGE_BYTES], root_detail[192];
+-static unsigned stage_count, panic_state, panic_limit, panic_clipped;
++static unsigned stage_count, panic_state, panic_limit, panic_clipped, panic_content_rows;
+ static unsigned console_pending;
+ #ifdef BOOT_PROGRESS_TEST
+ static unsigned test_barriers;
+@@ -236,6 +236,31 @@
+     while (*s) putc_raw(*s++);
+ }
+ 
++static void __attribute__((format(printf, 1, 2))) format_raw(const char *format, ...)
++{
++    char message[192];
++    va_list args;
++    va_start(args, format);
++    vsnprintf(message, sizeof(message), format, args);
++    va_end(args);
++    text_raw(message);
++}
++
++static void limited_text_raw(const char *text, unsigned lines)
++{
++    unsigned limit = row + (lines ? lines : 1);
++    while (*text) {
++        if ((*text == '\n' || (column + 1) * CELL > width) && row + 1 >= limit) break;
++        putc_raw(*text++);
++    }
++    if (*text == '\n' && !text[1]) text++;
++    if (*text) {
++        row = limit - 1; column = 0; clear_line(row * LINE);
++        text_raw("... [details shortened]\n");
++        panic_clipped = 1;
++    } else if (column) putc_raw('\n');
++}
++
+ static void hex_raw(uint64_t n)
+ {
+     for (int shift = 60; shift >= 0; shift -= 4) {
+@@ -251,27 +276,25 @@
+ 
+ static void native_ufs_state_raw(void)
+ {
+-    text_raw("STORAGE (hex)\n");
+-    if (&native_ufs_probe_calls == NULL) {
+-        text_raw("driver symbols absent\n");
+-        return;
+-    }
+-    text_raw("reads "); hex_raw(native_ufs_block_reads);
+-    text_raw(" failures "); hex_raw(native_ufs_block_failures); putc_raw('\n');
++    if (&native_ufs_probe_calls == NULL) return;
++    if (native_ufs_block_failures)
++        format_raw("UFS failures=%llu reads=%llu\n", (unsigned long long)native_ufs_block_failures,
++                   (unsigned long long)native_ufs_block_reads);
+     if (native_ufs_root_failure) {
+-        text_raw("failure: "); text_raw(native_ufs_root_failure); putc_raw('\n');
++        text_raw("UFS: "); limited_text_raw(native_ufs_root_failure, 3);
+     }
+ }
+ 
+ static void memory_state_raw(void)
+ {
+-    text_raw("MEMORY (hex bytes/pages)\n");
+-    text_raw("handoff="); hex_raw(handoff_memory_size);
+-    text_raw(" kernel="); hex_raw(&mem_size ? mem_size : 0); putc_raw('\n');
+-    text_raw("free="); hex_raw(&vm_page_free_count ? vm_page_free_count : 0);
+-    text_raw(" wired="); hex_raw(&vm_page_wire_count ? vm_page_wire_count : 0); putc_raw('\n');
+-    text_raw("available="); hex_raw(&memorystatus_available_pages ? memorystatus_available_pages : 0);
+-    text_raw(" critical="); hex_raw(&memorystatus_available_pages_critical ? memorystatus_available_pages_critical : 0); putc_raw('\n');
++    format_raw("RAM MiB=%llu/%llu free=%u wired=%u\n",
++               (unsigned long long)(handoff_memory_size >> 20),
++               (unsigned long long)((&mem_size ? mem_size : 0) >> 20),
++               &vm_page_free_count ? vm_page_free_count : 0,
++               &vm_page_wire_count ? vm_page_wire_count : 0);
++    format_raw("pages available=%u critical=%u\n",
++               &memorystatus_available_pages ? memorystatus_available_pages : 0,
++               &memorystatus_available_pages_critical ? memorystatus_available_pages_critical : 0);
+ }
+ 
+ void boot_progress_bind(uintptr_t base, unsigned w, unsigned h, unsigned pitch, unsigned depth)
+@@ -395,125 +418,78 @@
+ 
+ static void keybag_state_raw(void)
+ {
+-    if (reboot_context[0]) {
+-        text_raw(reboot_context); putc_raw('\n');
+-        if (reboot_message[0]) { text_raw("reboot message (prefix): "); text_raw(reboot_message); putc_raw('\n'); }
+-    }
++    if (!reboot_context[0]) return;
++    text_raw(reboot_context); putc_raw('\n');
++    if (reboot_message[0]) limited_text_raw(reboot_message, 2);
+     if (!keybag_write_status[0]) return;
+-    text_raw("KEYBAGD WRITES (last 3 lines; long writes/lines: tail)\n");
+-    text_raw(keybag_write_status); putc_raw('\n');
+     unsigned count = keybag_completed + (keybag_line_length != 0);
+     unsigned start = (keybag_line_index + KEYBAG_LINES - keybag_completed) % KEYBAG_LINES;
+-    if (count > 3) { start = (start + count - 3) % KEYBAG_LINES; count = 3; }
++    if (count > 2) { start = (start + count - 2) % KEYBAG_LINES; count = 2; }
+     for (unsigned index = 0; index < count; index++) {
+-        text_raw(keybag_lines[(start + index) % KEYBAG_LINES]); putc_raw('\n');
++        limited_text_raw(keybag_lines[(start + index) % KEYBAG_LINES], 2);
+     }
+ }
+ 
+ static void ram_data_state_raw(void)
+ {
+     if (!&native_owner_data_status || native_owner_data_status == -1) return;
+-    text_raw("RAM DATA (volatile, unencrypted; values hex)\n");
+-    text_raw("stage="); hex_raw(&native_owner_data_stage ? (uint32_t)native_owner_data_stage : 0);
+-    text_raw(" status="); hex_raw((uint32_t)native_owner_data_status);
+-    text_raw(" RO="); hex_raw(&native_owner_data_readonly ? (uint32_t)native_owner_data_readonly : UINT32_MAX); putc_raw('\n');
+-    text_raw("ready="); hex_raw(&native_ram_block_ready ? native_ram_block_ready : 0);
+-    text_raw(" bytes="); hex_raw(&native_ram_block_bytes ? native_ram_block_bytes : 0); putc_raw('\n');
+-    text_raw("writes="); hex_raw(&native_ram_block_writes ? native_ram_block_writes : 0);
+-    text_raw(" failures="); hex_raw(&native_ram_block_failures ? native_ram_block_failures : 0);
+-    text_raw(" dirs="); hex_raw(&native_owner_data_directories ? native_owner_data_directories : 0); putc_raw('\n');
++    format_raw("RAM Data stage=%d status=%d RO=%d ready=%u\n",
++               &native_owner_data_stage ? native_owner_data_stage : 0, native_owner_data_status,
++               &native_owner_data_readonly ? native_owner_data_readonly : -1,
++               &native_ram_block_ready ? native_ram_block_ready : 0);
++    format_raw("writes=%llu fail=%llu dirs=%u (volatile)\n",
++               (unsigned long long)(&native_ram_block_writes ? native_ram_block_writes : 0),
++               (unsigned long long)(&native_ram_block_failures ? native_ram_block_failures : 0),
++               &native_owner_data_directories ? native_owner_data_directories : 0);
+ }
+ 
+ static void watchdog_compat_state_raw(void)
+ {
+     if (&native_watchdog_compat_started == NULL) return;
+-    extern int snprintf(char *, size_t, const char *, ...);
+-    char message[96];
+-    text_raw("WATCHDOG COMPAT (counts decimal; no hardware)\n");
+-    snprintf(message, sizeof(message), "service=%u open=%u check=%u close=%u reject=%u",
+-             native_watchdog_compat_started, native_watchdog_compat_opens,
+-             native_watchdog_compat_checks, native_watchdog_compat_closes,
+-             native_watchdog_compat_rejections);
+-    text_raw(message); putc_raw('\n');
+-    snprintf(message, sizeof(message), "bootstage writes=%u last=0x%x (RAM only)",
+-             native_watchdog_compat_boot_stage_writes, native_watchdog_compat_boot_stage);
+-    text_raw(message); putc_raw('\n');
+-    if (watchdog_exit_pid) {
+-        snprintf(message, sizeof(message), "watchdogd exit pid=%d status=0x%x",
+-                 watchdog_exit_pid, (unsigned)watchdog_exit_status);
+-        text_raw(message); putc_raw('\n');
+-    }
++    format_raw("WD svc=%u open=%u check=%u close=%u reject=%u\n",
++               native_watchdog_compat_started, native_watchdog_compat_opens,
++               native_watchdog_compat_checks, native_watchdog_compat_closes,
++               native_watchdog_compat_rejections);
++    format_raw("PMU stage=0x%x writes=%u (RAM, no hardware)\n",
++               native_watchdog_compat_boot_stage, native_watchdog_compat_boot_stage_writes);
++    if (watchdog_exit_pid && (!process_exit.valid || process_exit.pid != watchdog_exit_pid))
++        format_raw("watchdogd[%d] status=0x%x\n", watchdog_exit_pid, (unsigned)watchdog_exit_status);
+ }
+ 
+ static void user_trap_state_raw(void)
+ {
+     if (!user_trap.valid) return;
+-    extern int snprintf(char *, size_t, const char *, ...);
+-    char heading[80];
+-    snprintf(heading, sizeof(heading), "%s USER BREAKPOINT %s[%d]",
+-             user_trap.target ? "TARGET" : "FIRST", user_trap.name, user_trap.pid);
+-    text_raw(heading); putc_raw('\n');
+-    text_raw("ESR="); hex_raw(user_trap.esr);
+-    text_raw(" insn="); hex_raw(user_trap.instruction);
+-    text_raw(" copy="); hex_raw((unsigned)user_trap.instruction_error); putc_raw('\n');
+-    text_raw("PC="); hex_raw(user_trap.pc); text_raw(" LR="); hex_raw(user_trap.lr); putc_raw('\n');
+-    text_raw("SP="); hex_raw(user_trap.sp); text_raw(" FP="); hex_raw(user_trap.fp); putc_raw('\n');
+-    text_raw("x0="); hex_raw(user_trap.registers[0]); text_raw(" x1="); hex_raw(user_trap.registers[1]); putc_raw('\n');
+-    text_raw("x8="); hex_raw(user_trap.registers[2]); text_raw(" x16="); hex_raw(user_trap.registers[3]); putc_raw('\n');
+-    text_raw("FP chain (raw LR) count="); hex_raw(user_trap.frame_count);
+-    text_raw(" copy="); hex_raw((unsigned)user_trap.frame_error); putc_raw('\n');
++    format_raw("FIRST BRK %s[%d] ESR=%x insn=%x\n",
++               user_trap.name, user_trap.pid, user_trap.esr, user_trap.instruction);
++    format_raw("PC=%llx LR=%llx\n", (unsigned long long)user_trap.pc, (unsigned long long)user_trap.lr);
++    if (user_trap.instruction_error)
++        format_raw("instruction copy error=%d\n", user_trap.instruction_error);
++    text_raw("FP chain:\n");
+     for (unsigned index = 0; index < user_trap.frame_count; index++) {
+-        hex_raw(user_trap.frames[index]);
++        format_raw("%llx", (unsigned long long)user_trap.frames[index]);
+         putc_raw(index % 2 || index + 1 == user_trap.frame_count ? '\n' : ' ');
+     }
+     for (unsigned index = 0; index < 2; index++) {
+-        text_raw(index ? "x8 text (best effort) copy=" : "x0 text (best effort) copy=");
+-        hex_raw((unsigned)user_trap.text_error[index]); putc_raw('\n');
+-        if (user_trap.text[index][0]) { text_raw(user_trap.text[index]); putc_raw('\n'); }
+-    }
++        if (user_trap.text[index][0]) {
++            text_raw(index ? "x8: " : "x0: "); limited_text_raw(user_trap.text[index], 2);
++        }
++    }
++    if (user_trap.frame_error) format_raw("frame copy error=%d\n", user_trap.frame_error);
+ }
+ 
+ static void process_exit_state_raw(void)
+ {
+-    if (critical_exit_pid) {
+-        text_raw("CRITICAL HOOK "); text_raw(critical_exit); putc_raw('\n');
+-    }
+     if (process_exit.valid) {
+-        text_raw("EXIT HOOK "); text_raw(process_exit.name); text_raw(" pid="); hex_raw((unsigned)process_exit.pid);
+-        text_raw(" status="); hex_raw((unsigned)process_exit.status); putc_raw('\n');
+-        text_raw("namespace="); hex_raw(process_exit.name_space);
+-        text_raw(" code="); hex_raw(process_exit.code); putc_raw('\n');
+-    }
+-    if (user_exception.valid) {
+-        text_raw("UX EXCEPTION "); text_raw(user_exception.name); text_raw(" pid="); hex_raw((unsigned)user_exception.pid); putc_raw('\n');
+-        text_raw("exception="); hex_raw((unsigned)user_exception.exception);
+-        text_raw(" signal="); hex_raw((unsigned)user_exception.signal);
+-        text_raw(" code="); hex_raw(user_exception.code);
+-        text_raw(" subcode="); hex_raw(user_exception.subcode); putc_raw('\n');
+-    }
+-}
+-
+-static void cache_state_raw(void)
+-{
+-    if (&native_init_cache_syscalls == NULL) return;
+-    text_raw("INIT CACHE (hex) syscalls="); hex_raw(native_init_cache_syscalls); putc_raw('\n');
+-    text_raw("mount="); hex_raw(&native_owner_cache_status ? (uint32_t)native_owner_cache_status : UINT32_MAX);
+-    text_raw(" union="); hex_raw(&native_owner_cache_native_union ? native_owner_cache_native_union : 0);
+-    text_raw(" dyld="); hex_raw(&native_owner_cache_dyld_flags ? native_owner_cache_dyld_flags : 0); putc_raw('\n');
+-    text_raw("16K blocks="); hex_raw(&cs_native4k_full_blocks ? cs_native4k_full_blocks : 0);
+-    text_raw(" ready="); hex_raw(&cs_native4k_ready_blobs ? cs_native4k_ready_blobs : 0); putc_raw('\n');
+-    if (native_init_cache_discovery && native_init_cache_discovery[0]) {
+-        text_raw("DISCOVERY "); text_raw(native_init_cache_discovery); putc_raw('\n');
+-    }
+-    if (native_init_cache_failure && native_init_cache_failure[0]) {
+-        text_raw("FIRST CACHE ERROR "); text_raw(native_init_cache_failure); putc_raw('\n');
+-    }
+-    if (keybag_write_status[0] || reboot_context[0]) return;
+-    text_raw("CACHE CALLS (syscall decimal; C=1 errno; oldest first)\n");
+-    unsigned count = cache_call_count < 6 ? cache_call_count : 6;
+-    for (unsigned index = cache_call_count - count; index < cache_call_count; index++) {
+-        text_raw(cache_calls[index % 8]); putc_raw('\n');
+-    }
++        format_raw("EXIT %s[%d] status=%x ns=%u code=%llx\n", process_exit.name,
++                   process_exit.pid, (unsigned)process_exit.status, process_exit.name_space,
++                   (unsigned long long)process_exit.code);
++    } else if (critical_exit_pid) {
++        limited_text_raw(critical_exit, 2);
++    }
++    if (user_exception.valid)
++        format_raw("UX %s[%d] exc=%d sig=%d code=%llx pc=%llx\n", user_exception.name,
++                   user_exception.pid, user_exception.exception, user_exception.signal,
++                   (unsigned long long)user_exception.code, (unsigned long long)user_exception.subcode);
+ }
+ 
+ static void panic_halt(void)
+@@ -539,10 +515,11 @@
+ 
+ static void panic_footer(const char *status)
+ {
++    if (!panic_content_rows) panic_content_rows = row;
+     unsigned clipped = panic_clipped;
+     panic_limit = height / LINE;
+     row = panic_limit - 2; column = 0; clear_line(row * LINE); clear_line((row + 1) * LINE);
+-    text_raw(clipped ? "SCREEN TEXT CLIPPED\n" : "\n");
++    text_raw(clipped ? "DETAILS SHORTENED\n" : "\n");
+     text_raw(status); barrier();
+ }
+ 
+@@ -554,16 +531,8 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN62");
++    panic_open("OnePlus 15T / XNU PANIC / RUN63");
+     value_raw("caller", caller);
+-    text_raw("last stage: "); text_raw(stage_count ? stages[(stage_count - 1) % HISTORY] : "none"); putc_raw('\n');
+-    text_raw("root: "); text_raw(root_sequence ? root_stage : "not entered"); putc_raw('\n');
+-    if (root_sequence) {
+-        uint64_t hz = frequency();
+-        value_raw("root stage age (seconds)", hz ? (counter() - root_tick) / hz : 0);
+-    }
+-    native_ufs_state_raw();
+-    memory_state_raw();
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+     if (format && args) {
+@@ -578,27 +547,22 @@
+     }
+     for (unsigned r = message_row; r < row && r < panic_limit; r++) clear_line(r * LINE);
+     row = message_row; column = 0; text_raw("MESSAGE\n");
+-    text_raw(boot_progress_panic_text); putc_raw('\n');
+-    watchdog_compat_state_raw();
++    unsigned message_lines = row < panic_limit ? (panic_limit - row) / 4 : 1;
++    limited_text_raw(boot_progress_panic_text, message_lines > 12 ? 12 : message_lines);
+     process_exit_state_raw();
+     user_trap_state_raw();
++    watchdog_compat_state_raw();
+     keybag_state_raw();
+     ram_data_state_raw();
+-    cache_state_raw();
+-    if (reason) value_raw("panic reason", reason);
+-    if (options) value_raw("panic options", options);
++    memory_state_raw();
++    native_ufs_state_raw();
++    format_raw("reason=%u options=%llx\n", reason, (unsigned long long)options);
+     if (fault_valid) {
+-        text_raw("RECORDED KERNEL EXCEPTION\n");
+-        value_raw("ESR_EL1", fault_esr); value_raw("ELR_EL1", fault_pc);
+-        value_raw("FAR_EL1", fault_far); value_raw("SPSR_EL1", fault_psr);
+-    }
+-    text_raw("RECENT STAGES (oldest first)\n");
+-    unsigned count = stage_count < HISTORY ? stage_count : HISTORY;
+-    if (cache_call_count && count > 4) count = 4;
+-    if ((keybag_write_status[0] || reboot_context[0]) && count > 2) count = 2;
+-    for (unsigned i = stage_count - count; i < stage_count; i++) {
+-        text_raw(stages[i % HISTORY]); putc_raw('\n');
+-    }
++        format_raw("KERNEL ESR=%llx PC=%llx\n", (unsigned long long)fault_esr, (unsigned long long)fault_pc);
++        format_raw("FAR=%llx PSR=%llx\n", (unsigned long long)fault_far, (unsigned long long)fault_psr);
++    }
++    text_raw("last: "); limited_text_raw(stage_count ? stages[(stage_count - 1) % HISTORY] : "none", 2);
++    text_raw("root: "); limited_text_raw(root_sequence ? root_stage : "not entered", 2);
+     panic_footer("HALTED: no software reboot"); panic_halt();
+ }
+ 
+@@ -610,7 +574,7 @@
+     early_boot_virt_base = args->virtBase;
+     handoff_memory_size = args->memSize;
+     early_boot_stage = 1;
+-    panic_state = 0; stage_count = 0; root_sequence = 0; fault_valid = 0;
++    panic_state = 0; stage_count = 0; root_sequence = 0; fault_valid = 0; panic_content_rows = 0;
+     console_pending = 0;
+     user_trap.valid = 0; user_trap.capturing = 0; user_trap.target = 0;
+     process_exit.valid = 0; user_exception.valid = 0;
+@@ -630,7 +594,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN62"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN63"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -696,7 +660,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN62");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN63");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+--- a/drivers/WatchdogCompat/NativeWatchdogCompat.cpp
++++ b/drivers/WatchdogCompat/NativeWatchdogCompat.cpp
+@@ -116,7 +116,7 @@
+             !setProperty("HardwareWatchdogAvailable", false) ||
+             !setProperty("HardwarePMUAvailable", false) ||
+             !setProperty("UserspaceMonitoringEnabled", false) ||
+-            !setProperty("IOPMUPrimary", true) ||
++            !setProperty("IOPMUPrimary", 1ULL, 32) ||
+             !setProperty("IOWatchdogClassAlias", true)) {
+             IOService::stop(provider);
+             return false;

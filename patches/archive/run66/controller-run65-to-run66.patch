@@ -1,0 +1,36 @@
+--- a/scripts/build-xnu-4k-baseline.sh
++++ b/scripts/build-xnu-4k-baseline.sh
+@@ -37,7 +37,8 @@
+ # Remove them first so earlier independent patches retain their idempotent checks.
+ # The same holds for the boot-time GPU addon mount and the staged system apps copy (zzy), which edit the owner Data mount function
+ # inside the systemos patch. Reverse newest first; the loop below re-applies them in name order.
+-for LATE_PATCH in "$ROOT/patches/xnu/native-watchdog-compat.patch" \
++for LATE_PATCH in "$ROOT/patches/xnu/native-legacy-userclient-trace.patch" \
++    "$ROOT/patches/xnu/native-watchdog-compat.patch" \
+     "$ROOT/patches/xnu/zzzzz-root-panic-progress.patch" "$ROOT/patches/xnu/zzzz-early-boot-progress.patch" \
+     "$ROOT/patches/xnu/zzzz0-sheng-boot-policy-scope.patch" \
+     "$ROOT/patches/xnu/zzzh-owner-data-timezone.patch" \
+@@ -397,11 +398,20 @@
+   echo 'XNU_NATIVE_LEGACY_DISPLAY must be 0 or 1' >&2
+   exit 1
+ fi
+-EXTRA_MAKE_ARGS+=("IOUserClient.cpo_CFLAGS_ADD=-DXNU_NATIVE_WATCHDOG_COMPAT=$NATIVE_WATCHDOG_COMPAT -DXNU_NATIVE_MOBILE_DISPLAY=$NATIVE_MOBILE_DISPLAY -DXNU_NATIVE_LEGACY_DISPLAY=$NATIVE_LEGACY_DISPLAY")
++NATIVE_LEGACY_TRACE=${XNU_NATIVE_LEGACY_TRACE:-0}
++if [ "$NATIVE_LEGACY_TRACE" != 0 ] && [ "$NATIVE_LEGACY_TRACE" != 1 ]; then
++  echo 'XNU_NATIVE_LEGACY_TRACE must be 0 or 1' >&2
++  exit 1
++fi
++if [ "$NATIVE_LEGACY_TRACE" = 1 ] && [ "$NATIVE_LEGACY_DISPLAY" != 1 ]; then
++  echo 'Native Legacy trace requires the owned Legacy display adapter' >&2
++  exit 1
++fi
++EXTRA_MAKE_ARGS+=("IOUserClient.cpo_CFLAGS_ADD=-DXNU_NATIVE_WATCHDOG_COMPAT=$NATIVE_WATCHDOG_COMPAT -DXNU_NATIVE_MOBILE_DISPLAY=$NATIVE_MOBILE_DISPLAY -DXNU_NATIVE_LEGACY_DISPLAY=$NATIVE_LEGACY_DISPLAY -DXNU_NATIVE_LEGACY_TRACE=$NATIVE_LEGACY_TRACE")
+ MOBILE_DISPLAY_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.native-mobile-display-mode
+-if [ "$(cat "$MOBILE_DISPLAY_STAMP" 2>/dev/null || echo 0)" != "$NATIVE_MOBILE_DISPLAY:$NATIVE_LEGACY_DISPLAY" ]; then
++if [ "$(cat "$MOBILE_DISPLAY_STAMP" 2>/dev/null || echo 0)" != "$NATIVE_MOBILE_DISPLAY:$NATIVE_LEGACY_DISPLAY:$NATIVE_LEGACY_TRACE" ]; then
+   rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOUserClient.cpo"
+-  printf '%s\n' "$NATIVE_MOBILE_DISPLAY:$NATIVE_LEGACY_DISPLAY" > "$MOBILE_DISPLAY_STAMP"
++  printf '%s\n' "$NATIVE_MOBILE_DISPLAY:$NATIVE_LEGACY_DISPLAY:$NATIVE_LEGACY_TRACE" > "$MOBILE_DISPLAY_STAMP"
+ fi
+ OWNER_ROOT_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.owner-root-probe-mode
+ if [ "$(cat "$OWNER_ROOT_STAMP" 2>/dev/null || echo 0:0:0:0:0:0)" != "$OWNER_ROOT_PROBE:$OWNER_ROOT_AUDIT:$OWNER_ROOT_TRUST:$ADRENO_FIRMWARE_PROBE:$ADRENO_PM4_PROBE:$SMMU4K_PROBE:$CONSTANT_UPLOADS_PROBE:$NATIVE_LEGACY_DISPLAY:$NATIVE_OFFLINE_GPU" ]; then

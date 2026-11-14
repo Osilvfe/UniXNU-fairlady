@@ -1,0 +1,25 @@
+--- a/scripts/build-xnu-4k-baseline.sh
++++ b/scripts/build-xnu-4k-baseline.sh
+@@ -38,6 +38,7 @@
+ # The same holds for the boot-time GPU addon mount and the staged system apps copy (zzy), which edit the owner Data mount function
+ # inside the systemos patch. Reverse newest first; the loop below re-applies them in name order.
+ for LATE_PATCH in "$ROOT/patches/xnu/zzzzz-root-panic-progress.patch" "$ROOT/patches/xnu/zzzz-early-boot-progress.patch" \
++    "$ROOT/patches/xnu/zzzf-keybag-reboot-observer.patch" \
+     "$ROOT/patches/xnu/zzze-cache-discovery-state.patch" "$ROOT/patches/xnu/zzzd-init-cache-trace.patch" \
+     "$ROOT/patches/xnu/zzzc-owner-volume-identities.patch" \
+     "$ROOT/patches/xnu/zzzb-owner-init-exec-policy.patch" \
+@@ -865,10 +866,12 @@
+   exit 1
+ fi
+ EXTRA_MAKE_ARGS+=("systemcalls.o_CFLAGS_ADD=-DXNU_INIT_CACHE_TRACE=$INIT_CACHE_TRACE")
++EXTRA_MAKE_ARGS+=("kern_xxx.o_CFLAGS_ADD=-DXNU_INIT_CACHE_TRACE=$INIT_CACHE_TRACE")
+ INIT_CACHE_TRACE_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.init-cache-trace-mode
+-if [ "$(cat "$INIT_CACHE_TRACE_STAMP" 2>/dev/null || echo 0:0)" != "$INIT_CACHE_TRACE:$BOOT_PROGRESS" ]; then
++if [ "$(cat "$INIT_CACHE_TRACE_STAMP" 2>/dev/null || echo 0:0)" != "$INIT_CACHE_TRACE:$BOOT_PROGRESS:2" ]; then
+   rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/systemcalls.o"
+-  printf '%s\n' "$INIT_CACHE_TRACE:$BOOT_PROGRESS" > "$INIT_CACHE_TRACE_STAMP"
++  rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/kern_xxx.o"
++  printf '%s\n' "$INIT_CACHE_TRACE:$BOOT_PROGRESS:2" > "$INIT_CACHE_TRACE_STAMP"
+ fi
+ VNODE_REF_TRACE=${XNU_VNODE_REF_TRACE:-0}
+ if [ "$VNODE_REF_TRACE" != 0 ] && [ "$VNODE_REF_TRACE" != 1 ]; then

@@ -1,0 +1,11 @@
+{
+  "patches/run199/reference/upstream/native-adreno/NativeAdrenoRing.cpp": "436a5f46dc3c6d20dd3d94058c16f83e19bc5c81cbf5c131b90678ebc54a728e",
+  "patches/run199/reference/upstream/native-adreno/NativeAdrenoSubmit.cpp": "ea93ab72b7f2adba03e71cac7aaf38bff77e0fc575fe827d0fa7a13fb3439e03",
+  "out/build-support/run199/mesa/src/freedreno/vulkan/tu_cmd_buffer.cc": "021e60deae2a670d1978f66553d20daf0238cca638d37860a7b58b97571221ee",
+  "out/build-support/run199/mesa/src/freedreno/registers/adreno/adreno_pm4.xml": "f8137e5d31a3cfce27cba0a8bc269e460067dca9ccb95e620404b7fc752913fb",
+  "out/reference/nativeadreno-myron-a8xx/NativeAdrenoRing.cpp": "6d9647ffec71ff3766521b83f39005ea0fc711f835f032ec115a5dd5f36c3cfe",
+  "out/reference/nativeadreno-myron-a8xx/NativeAdrenoChip.h": "9081ed16fff35191bd88887c7e381a627218f9aade4aaa13009308b55c88bc95",
+  "out/reference/unixnu-oneplus13t-shad0w/Adreno830/NativeAdrenoRing.cpp": "b24eb9c33ba0be18591a9ac578f4d3256620e610d4e4a9a0d81fd2be876f7bb7",
+  "out/reference/unixnu-oneplus13t-shad0w/Adreno830/A830Regs.h": "b940c61689f90b65a81e71b2cb9d3290240f37ddc64149e416778120cc20f2d4",
+  "out/build-support/run199/mesa/src/freedreno/registers/adreno/a6xx.xml": "142f225bc4ae56a910c910f1d233cc7890587c74fbdec8c390466ffbdf5e0faa"
+}

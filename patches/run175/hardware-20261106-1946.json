@@ -1,0 +1,28 @@
+{
+  "run": 175,
+  "image": "2026-11-06-19-46-37-529.jpg",
+  "image_sha256": "c2ddb2ff2e3b443182691726a67d62dc75fb7c3f1fb6d5ae172a415c3410d4cd",
+  "boot_sha256": "1f777d7d07bde2b7d5e38d1cd95259569bc6e3da2a743b1ecee7d468f579d625",
+  "alive_visible_hex": "8",
+  "alive_visible_seconds": 8,
+  "last_status": "GPU2D s=36/0 n=4/4 t=2 h=0/0 f=47320004 px=ff20c0e0 ok=1 p=0",
+  "outcome": "four-actual-a2d-offscreen-fills-and-cache-clean-device-fences-passed",
+  "source_sequence_gates": [
+    "Original CP, signed ZAP and device-written startup sentinel passed",
+    "Eight distinct serial writes and full ledger passed",
+    "Each A2D round uses exact 30/17-word RAW packets, each acknowledged and idle",
+    "Each round verifies all 1024 pixels against a different expected color",
+    "CACHE_CLEAN writes a distinct owned completion slot for each round",
+    "Original serial ledger, prior completion slots and full target/fence guard regions remain intact",
+    "GPU health passed before publishing phase36"
+  ],
+  "offscreen_2d_rendering_proven": true,
+  "a2d_rounds": 4,
+  "verified_pixel_results": 4096,
+  "dynamic_bo_or_vm_qualified": false,
+  "userland_gpu_acceleration_qualified": false,
+  "gpu_scanout_or_presentation_qualified": false,
+  "gpu_3d_rendering_qualified": false,
+  "later_alive_observation_available": false,
+  "long_term_stability_qualified": false
+}

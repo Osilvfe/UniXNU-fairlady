@@ -1,0 +1,94 @@
+#include "GmuBoot.h"
+#include <IOKit/IODeviceMemory.h>
+#include <IOKit/IOLib.h>
+
+namespace {
+struct Window {
+    IOMemoryMap *mapping = nullptr;
+    uintptr_t base = 0;
+    ~Window() { if (mapping) mapping->release(); }
+    bool map(uint64_t physical, size_t bytes)
+    {
+        IODeviceMemory *memory = IODeviceMemory::withRange(physical, bytes);
+        if (!memory) return false;
+        mapping = memory->map(kIOMapAnywhere | kIOMapInhibitCache);
+        memory->release();
+        base = mapping ? uintptr_t(mapping->getVirtualAddress()) : 0;
+        return base != 0;
+    }
+    uint32_t read(unsigned offset)
+    {
+        uint32_t value = *reinterpret_cast<volatile uint32_t *>(base + offset);
+        __asm__ volatile("dmb sy" ::: "memory");
+        return value;
+    }
+    void write(unsigned offset, uint32_t value)
+    {
+        *reinterpret_cast<volatile uint32_t *>(base + offset) = value;
+        __asm__ volatile("dsb sy" ::: "memory");
+    }
+};
+
+struct Port {
+    Window gmu, gpu, gic, smmu;
+    unsigned context = 0;
+    volatile uint32_t *hfi = nullptr;
+    uint32_t read(unsigned word)
+    {
+        if (word >= 0xdc00 && word < (0x37000 + 0x68000) / 4) return gmu.read(word * 4 - 0x37000);
+        if (word < 0x4000) return gpu.read(word * 4);
+        return 0xffffffffU;
+    }
+    void write(unsigned word, uint32_t value)
+    {
+        if (word >= 0xdc00 && word < (0x37000 + 0x68000) / 4) gmu.write(word * 4 - 0x37000, value);
+        else if (word < 0x4000) gpu.write(word * 4, value);
+    }
+    uint32_t hfiRead(unsigned index) { uint32_t value = hfi[index]; fence(); return value; }
+    void hfiWrite(unsigned index, uint32_t value) { hfi[index] = value; fence(); }
+    void fence() { __asm__ volatile("dsb sy" ::: "memory"); }
+    uint64_t ticks() { uint64_t value; __asm__ volatile("isb\n\tmrs %0, cntpct_el0" : "=r"(value)); return value; }
+    uint64_t frequency() { uint64_t value; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(value)); return value; }
+    void delay() { IOSleep(1); }
+    void capture(FairladyGmuBootReport &state)
+    {
+        state.bootMark = read(0x1c400 + 0xff7);
+        state.aoStatus = read(gmuBootAoStatus);
+        state.smmuFsr = smmu.read(context + 0x58);
+        state.globalFsr = smmu.read(0x48);
+        const uint32_t high = smmu.read(context + 0x64);
+        const uint32_t low = smmu.read(context + 0x60);
+        state.smmuFar = (uint64_t(high) << 32) | low;
+        state.smmuSyndrome = smmu.read(context + 0x68);
+        state.captured = 1;
+    }
+    bool pollingSafe()
+    {
+        const uint32_t type = gic.read(4), first = gic.read(0x10c), second = gic.read(0x128);
+        return type != 0xffffffffU && ((type & 31U) + 1) * 32 > 337 &&
+            first != 0xffffffffU && second != 0xffffffffU && !(first & (1U << 16)) && !(second & 0x31000U);
+    }
+};
+}
+
+IOReturn FairladyGmuBoot(const FairladyGmuMemoryReport &memory,
+    const FairladyGmuClockReport &clock, uint32_t hfiVersion, FairladyGmuBootReport *report)
+{
+    if (!report) return kIOReturnBadArgument;
+    *report = {};
+    Port port;
+    if (!FairladyGmuGetHfi(memory, &port.hfi)) { report->result = 71; return kIOReturnNotReady; }
+    if (!port.gmu.map(0x03d37000, 0x68000) || !port.gpu.map(0x03d00000, 0x10000) ||
+        !port.gic.map(0x17000000, 0x10000) || !port.smmu.map(0x03da0000, 0x40000))
+        { report->result = 70; return kIOReturnVMError; }
+    if ((memory.translation.context & 4095U) || memory.translation.context < 0x20000 ||
+        memory.translation.context > 0x40000 - 4096) { report->result = 71; return kIOReturnNotReady; }
+    port.context = unsigned(memory.translation.context);
+    const FairladyGmuBootInput input = {memory.hfi.hfiAddress, memory.hfi.logAddress, memory.hfi.vrbAddress, hfiVersion,
+        clock.phase == 8 && !clock.result && clock.lock == 1 && clock.reset == 1,
+        !memory.status && memory.translation.attached && memory.hfiConfigured &&
+        memory.translation.tested == memory.translation.total && memory.translation.total == 167 &&
+        memory.translation.executeTotal != 0 && memory.translation.executeTested == memory.translation.executeTotal,
+        memory.hostUncached == 1};
+    return gmuBootSequence(port, input, report) ? kIOReturnError : kIOReturnSuccess;
+}

@@ -1,0 +1,127 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include "MetalProbeMessage.h"
+#include "MetalLibraryCheck.h"
+#include "TurnipIdentity.generated.h"
+#include <IOKit/IOKitLib.h>
+#include <CoreFoundation/CoreFoundation.h>
+typedef struct __IOSurface *IOSurfaceRef;
+extern const CFStringRef kIOSurfaceWidth, kIOSurfaceHeight, kIOSurfaceBytesPerRow;
+extern const CFStringRef kIOSurfaceBytesPerElement, kIOSurfacePixelFormat, kIOSurfaceAllocSize;
+extern IOSurfaceRef IOSurfaceCreate(CFDictionaryRef);
+extern void *IOSurfaceGetBaseAddress(IOSurfaceRef);
+extern size_t IOSurfaceGetWidth(IOSurfaceRef), IOSurfaceGetHeight(IOSurfaceRef);
+extern size_t IOSurfaceGetBytesPerRow(IOSurfaceRef), IOSurfaceGetAllocSize(IOSurfaceRef);
+extern uint32_t IOSurfaceGetPixelFormat(IOSurfaceRef);
+extern uint32_t IOSurfaceLock(IOSurfaceRef, uint32_t, uint32_t *);
+extern uint32_t IOSurfaceUnlock(IOSurfaceRef, uint32_t, uint32_t *);
+enum { kIOSurfaceLockReadOnly = 1 };
+typedef struct NativeAdrenoAbiSubmitBuffer NativeAdrenoAbiSubmitBuffer;
+#include "NativeAdrenoABI.h"
+#include "reference/upstream/adreno-metal/bridge/NativeMetalBridge.h"
+
+extern uint32_t nmb_fairlady_surface(const char *, void *, size_t, uint32_t, uint32_t, uint32_t, void (*)(unsigned));
+
+static uint32_t surface_probe(void (*mark)(unsigned))
+{
+    CFMutableDictionaryRef properties = CFDictionaryCreateMutable(NULL, 0,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    if (!properties) return 0x6510;
+    const CFStringRef keys[] = {kIOSurfaceWidth, kIOSurfaceHeight, kIOSurfaceBytesPerRow,
+        kIOSurfaceBytesPerElement, kIOSurfacePixelFormat, kIOSurfaceAllocSize};
+    const int64_t values[] = {64, 64, 256, 4, 0x42475241, 16384};
+    for (unsigned index = 0; index < sizeof(values) / sizeof(values[0]); index++) {
+        CFNumberRef number = CFNumberCreate(NULL, kCFNumberSInt64Type, values + index);
+        if (!number) { CFRelease(properties); return 0x6510; }
+        CFDictionarySetValue(properties, keys[index], number); CFRelease(number);
+    }
+    IOSurfaceRef surface = IOSurfaceCreate(properties);
+    CFRelease(properties);
+    if (!surface) return 0x6510;
+    uint32_t status = 0x6510;
+    if (IOSurfaceGetWidth(surface) == 64 && IOSurfaceGetHeight(surface) == 64 &&
+        IOSurfaceGetBytesPerRow(surface) == 256 && IOSurfaceGetAllocSize(surface) >= 16384 &&
+        IOSurfaceGetPixelFormat(surface) == 0x42475241 && !IOSurfaceLock(surface, 0, NULL)) {
+        volatile uint32_t *pixels = IOSurfaceGetBaseAddress(surface);
+        if (pixels) {
+            for (unsigned index = 0; index < 4096; index++) pixels[index] = 0x5a5a5a5a;
+            if (!IOSurfaceUnlock(surface, 0, NULL)) {
+                status = nmb_fairlady_surface("/private/var/ngpu/libvulkan_freedreno.dylib",
+                    (void *)pixels, IOSurfaceGetAllocSize(surface), 64, 64, 256, mark);
+                if (!status) {
+                    status = IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL);
+                    if (!status) {
+                        pixels = IOSurfaceGetBaseAddress(surface);
+                        if (!pixels) status = 0x651d;
+                        else for (unsigned index = 0; index < 4096; index++) {
+                            const uint32_t expected = index % 64 < 32 && index / 64 < 32 ? 0xffff3300 : 0xff0000ff;
+                            if (pixels[index] != expected) { status = 0x651d; break; }
+                        }
+                        const uint32_t unlock = IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
+                        if (!status && unlock) status = unlock;
+                    }
+                }
+            }
+        } else IOSurfaceUnlock(surface, 0, NULL);
+    }
+    CFRelease(surface);
+    return status;
+}
+
+uint32_t fairlady_metal_probe(void (*mark)(unsigned))
+{
+    setenv("TU_DARWIN_SERVICE", "NativeAdrenoGpuPublished", 1);
+    setenv("TU_DARWIN_OPEN_TYPE", "0", 1);
+    setenv("TU_DEBUG", "sysmem,noubwc", 1);
+    struct NmbSelftest result = {0};
+    char message[96] = {0};
+    const int invalid = fairlady_metal_library_check("/private/var/ngpu/libvulkan_freedreno.dylib",
+        fairladyTurnipBytes, fairladyTurnipSha256, message);
+    void *library = invalid ? NULL : dlopen("/private/var/ngpu/libvulkan_freedreno.dylib", RTLD_NOW | RTLD_LOCAL);
+    uint32_t status = invalid ? 0x6501 : 0;
+    if (invalid) {
+        status = 0x6501;
+    } else if (!library) {
+        status = 0x6501;
+        fairlady_metal_message(message, dlerror());
+    } else if (!dlsym(library, "vkGetInstanceProcAddr")) {
+        status = 0x6501;
+        fairlady_metal_message(message, dlerror());
+    } else {
+        status = nmb_selftest("/private/var/ngpu/libvulkan_freedreno.dylib",
+            "/private/var/ngpu/metal-cache", NULL, 0, mark, &result);
+        fairlady_metal_message(message, result.message);
+    }
+    if (!status && (result.compute_bad || result.render_bad || result.import_bad)) status = 0x65fd;
+    if (!status) status = surface_probe(mark);
+    if (status) {
+        if (!message[0]) fairlady_metal_message(message, "IOSurface or pixel validation failed");
+        const int descriptor = open("/private/var/ngpu/metal-error.txt", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+        if (descriptor >= 0) {
+            const ssize_t written = write(descriptor, message, sizeof(message));
+            if (written != (ssize_t)sizeof(message)) fprintf(stderr, "Metal error text write failed\n");
+            close(descriptor);
+        }
+    }
+    fprintf(stderr, "Metal/Turnip stage=%x bad=%u/%u/%u message=%.*s\n", status,
+        result.compute_bad, result.render_bad, result.import_bad, (int)sizeof(message), message);
+    io_service_t service = IOServiceGetMatchingService(0, IOServiceMatching("NativeAdrenoGpuPublished"));
+    io_connect_t connection = 0;
+    if (service) {
+        if (!IOServiceOpen(service, mach_task_self(), 0, &connection)) {
+            struct NativeAdrenoAbiNote note = {0};
+            note.kind = status ? status : 0x650f;
+            note.count = 3;
+            note.words[0] = result.compute_bad + result.render_bad + result.import_bad;
+            note.words[1] = result.stage; note.words[2] = status;
+            IOConnectCallStructMethod(connection, NativeAdrenoMethodNote, &note, sizeof(note), NULL, NULL);
+            IOServiceClose(connection);
+        }
+        IOObjectRelease(service);
+    }
+    return status;
+}
+

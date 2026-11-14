@@ -1,0 +1,21 @@
+{
+  "round": "run118",
+  "image": "artifacts/current/run118/UniXNU-fairlady-run118-gmu-tcm-boot.img",
+  "image_sha256": "c80922208aa8271edb01ac93c31c7fac6a00e0f0d167930e52834b1bd4e639d0",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-02-22-06-01-022.jpg",
+    "sha256": "b5d131aa6ac2dbeabf9b8c07366447839ae582f153bfe8ebf45426a1f748e293"
+  },
+  "observed": {
+    "alive_hex": "11",
+    "data": "4/0 init=208 W=OFF",
+    "gpu": "GPU A840 gmu-tcm fw=4/4",
+    "power": "g=1 m=1 x=1 h=1 n=1 gm=88000003 a=8000000 cx=fa22f800 hw=82000202",
+    "gmu_load": "it=127 dt=16 sk=1 m=3 v=50030030 p=50000124 h=20070001",
+    "display": "copy=0/ffffffff retire=0 sample=?:0 n=0",
+    "touch": "T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0"
+  },
+  "milestone": "143 TCM words written; ITCM first word and DTCM core version read back correctly; one DDR block still skipped",
+  "limits": "17-second sample; no first-frame, touch-contact, GMU execution or GPU acceleration claim",
+  "hardware_tested": true
+}

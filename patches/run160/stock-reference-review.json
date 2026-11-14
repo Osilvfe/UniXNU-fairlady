@@ -1,0 +1,116 @@
+{
+  "date": "2026-11-05",
+  "scope": "Run160 post-test review and user-authorized read-only stock Android collection; no Run161 image",
+  "hardware_evidence": "patches/run160/hardware-20261105-2029.json",
+  "stock": {
+    "folder": "out/current/run160/analysis/stock-gpu-20261105T131457421911Z",
+    "manifest_sha256": "da515d58774904de0ae4f5045225b57ea2ccf54e8523a2b7cd39268df9ab816a",
+    "unavailable": [
+      "kgsl-debugfs-directory",
+      "clk-summary",
+      "regulator-summary",
+      "kgsl-pwrlevels",
+      "kgsl-active_pwrlevel",
+      "kgsl-hwsched"
+    ],
+    "uid": "0",
+    "gpu_model": "Adreno840v2",
+    "clock_hz": 191000000,
+    "frequencies": [
+      1200000000,
+      1100000000,
+      1050000000,
+      1000000000,
+      902000000,
+      826000000,
+      726000000,
+      646000000,
+      578000000,
+      500000000,
+      461000000,
+      422000000,
+      382000000,
+      342000000,
+      282000000,
+      222000000,
+      191000000,
+      160000000
+    ],
+    "settings": {
+      "hwcg": 1,
+      "ifpc": 1,
+      "acd": 1,
+      "lpac": 1,
+      "preemption": 1,
+      "gpu_llc_slice_enable": 1,
+      "gpuhtw_llc_slice_enable": 1,
+      "gmu_ab": 1,
+      "force_clk_on": 0,
+      "force_bus_on": 0,
+      "force_rail_on": 0,
+      "reset_count": 1464
+    },
+    "gpu_faults": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "routes": {
+      "gfx3d_user": [
+        902,
+        0,
+        0
+      ],
+      "gfx3d_lpac": [
+        902,
+        1,
+        0
+      ],
+      "gfx3d_secure": [
+        902,
+        2,
+        0
+      ]
+    },
+    "collector_sha256": "22c9aae1bafb6a3645fa3b11d1acda52ae18a3c5692d3b4751dee952a135a37a"
+  },
+  "source_revisions": {
+    "graphics": "d447f713d6403f707a2910383495f4ada98cfa4d",
+    "kernel": "fc30e54174d254ff7f33622a9278e4435f6718d2"
+  },
+  "upstream_heads_freshly_checked_via_proxy7890": {
+    "myron_a8xx": "5bbeb3b8d049a637a595090319835a49e58a8b56",
+    "pagani_adreno740_main": "a9a2cbb43b89d672e2921e19721a6438b738b17f",
+    "no_new_matching_a840v2_boot_fix_found": true
+  },
+  "conclusions": {
+    "fixed_222mhz_is_in_actual_stock_frequency_table": true,
+    "observed_191mhz_does_not_prove_222mhz_invalid": true,
+    "board_sid0_user_sid1_lpac_sid2_secure_confirmed": true,
+    "no_blind_sid1_or_secure_stream_takeover": true,
+    "stock_feature_values_are_not_proof_all_are_mandatory_for_boot": true,
+    "stock_gmu_ab_runtime_one_despite_local_disabled_policy_requires_review": true,
+    "a830_ap_mode_is_not_a_validated_a840v2_startup_contract": true,
+    "vendor_gen8_2_1_source_selects_hwsched_gpudev": true,
+    "protected_csw_needs_real_secure_memory_ownership_not_fake_ram": true,
+    "crash_root_cause_proven": false
+  },
+  "collection_constraints": {
+    "user_confirmed_existing_root_and_su_authorization": true,
+    "read_only_commands_only": true,
+    "raw_register_access": false,
+    "debugfs_mounted_by_agent": false,
+    "device_sysfs_writes": false,
+    "snapshot_or_panic_triggered": false,
+    "adb_root_or_bootloader_operations": false,
+    "raw_stock_capture_not_added_to_published_source_archive": true,
+    "unavailable_debugfs_and_missing_attributes_not_claimed_captured": true
+  },
+  "boot_and_source_archive_unchanged": true,
+  "new_boot_generated": false
+}

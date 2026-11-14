@@ -1,0 +1,38 @@
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -745,7 +745,7 @@
+         panic_capture = 0;
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN167 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN168 / 21H461");
+     value_raw("caller", caller);
+     format_raw("fb=%llx/%llx %ux%u s%u\n", (unsigned long long)framebuffer,
+                (unsigned long long)framebuffer_pa, width, height, stride);
+@@ -862,7 +862,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN167 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN168 / 21H461"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -928,7 +928,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN167 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN168 / 21H461");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -1077,7 +1077,7 @@
+         else {
+             char gpu[40] = {0};
+             if (fairlady_gpu_status_line) fairlady_gpu_status_line(gpu, sizeof(gpu));
+-            snprintf(buffer, capacity, "RUN167 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF%s%s",
++            snprintf(buffer, capacity, "RUN168 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF%s%s",
+                      (unsigned long long)(handoff_memory_size >> 20),
+                      (unsigned long long)((&mem_size ? mem_size : 0) >> 20),
+                      native_owner_data_stage, native_owner_data_status, native_owner_initial_var_entries,

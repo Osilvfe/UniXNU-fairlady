@@ -1,0 +1,219 @@
+#pragma once
+#include <stdint.h>
+
+struct FairladyGmuBootInput {
+    uint32_t hfiAddress, logAddress, vrbAddress, hfiVersion;
+    bool clockReady, memoryReady, uncached;
+};
+
+struct FairladyGmuBootReport {
+    uint32_t phase, fwResult, hfiStatus, ack, replyData, replyStatus, reset;
+    uint32_t address, value, released, debugMessages;
+    int result;
+};
+
+enum : uint32_t {
+    gmuBootReset = 0x1f800,
+    gmuBootFwResult = 0x1f81c,
+    gmuBootHfiStatus = 0x1f980,
+    gmuBootHfiInit = 0x1f986,
+    gmuBootToHostClear = 0x1f991,
+    gmuBootToHostInfo = 0x1f992,
+    gmuBootToHostMask = 0x1f993,
+    gmuBootDoorbell = 0x1f994,
+    gmuBootAoClear = 0x23b04,
+    gmuBootAoStatus = 0x23b05,
+    gmuBootAoMask = 0x23b06,
+};
+
+template <class Port>
+static bool gmuBootRead(Port &port, uint32_t word, uint32_t *value, FairladyGmuBootReport &state)
+{
+    state.address = 0x3d00000U + word * 4;
+    state.value = *value = port.read(word);
+    return *value != 0xffffffffU;
+}
+
+template <class Port>
+static bool gmuBootWrite(Port &port, uint32_t word, uint32_t value, uint32_t mask,
+                          FairladyGmuBootReport &state)
+{
+    port.write(word, value);
+    uint32_t actual;
+    const bool readable = gmuBootRead(port, word, &actual, state);
+    return (readable || (value == 0xffffffffU && mask == 0xffffffffU)) && (actual & mask) == (value & mask);
+}
+
+template <class Port>
+static int gmuBootFail(Port &port, FairladyGmuBootReport &state, int code)
+{
+    if (state.released) {
+        port.write(gmuBootReset, 1);
+        port.fence();
+        state.reset = port.read(gmuBootReset);
+    }
+    return state.result = code;
+}
+
+template <class Port>
+static bool gmuBootFault(Port &port, FairladyGmuBootReport &state)
+{
+    uint32_t interrupt;
+    if (!gmuBootRead(port, gmuBootFwResult, &state.fwResult, state) ||
+        !gmuBootRead(port, gmuBootAoStatus, &interrupt, state)) return true;
+    return (state.fwResult & 0xe00U) || (interrupt & 0x29U);
+}
+
+template <class Port>
+static int gmuBootWait(Port &port, uint32_t word, uint32_t mask, uint32_t value,
+                        uint32_t *sample, unsigned milliseconds, FairladyGmuBootReport &state)
+{
+    const uint64_t start = port.ticks(), budget = port.frequency() * milliseconds / 1000;
+    for (unsigned attempt = 0; attempt < 100000; attempt++) {
+        if (gmuBootFault(port, state)) return 77;
+        if (!gmuBootRead(port, word, sample, state)) return 73;
+        if ((*sample & mask) == value) return 0;
+        if (port.ticks() - start >= budget) break;
+        port.delay();
+    }
+    return word == gmuBootFwResult ? 75 : 76;
+}
+
+template <class Port>
+static bool gmuBootQueuesValid(Port &port, const FairladyGmuBootInput &input)
+{
+    if (port.hfiRead(0) || port.hfiRead(1) != 210 || port.hfiRead(2) != 6 ||
+        port.hfiRead(3) != 12 || port.hfiRead(4) != 3 || port.hfiRead(5) != 3) return false;
+    for (unsigned queue = 0; queue < 3; queue++) {
+        const unsigned header = 6 + queue * 12;
+        if (port.hfiRead(header) != 1 || port.hfiRead(header + 1) != input.hfiAddress + 848 + queue * 4096 ||
+            port.hfiRead(header + 2) != (queue | ((queue == 2 ? 40U : 10U) << 8)) ||
+            port.hfiRead(header + 3) != 1024 || port.hfiRead(header + 10) || port.hfiRead(header + 11))
+            return false;
+    }
+    return true;
+}
+
+template <class Port>
+static int gmuBootReadMessage(Port &port, unsigned queue, uint32_t *packet, unsigned *count)
+{
+    const unsigned header = 6 + queue * 12, base = 212 + queue * 1024;
+    const uint32_t read = port.hfiRead(header + 10), write = port.hfiRead(header + 11);
+    if (read >= 1024 || write >= 1024 || (read & 3U) || (write & 3U)) return -81;
+    if (read == write) return 0;
+    port.fence();
+    const uint32_t first = port.hfiRead(base + read);
+    const unsigned size = (first >> 8) & 255U, aligned = (size + 3) & ~3U;
+    const unsigned available = (write + 1024 - read) % 1024;
+    if (!size || size > 64 || aligned > available) return -81;
+    for (unsigned index = 0; index < size; index++) packet[index] = port.hfiRead(base + (read + index) % 1024);
+    port.fence();
+    port.hfiWrite(header + 10, (read + aligned) % 1024);
+    port.fence();
+    *count = size;
+    return 1;
+}
+
+template <class Port>
+static int gmuBootRoundtrip(Port &port, const FairladyGmuBootInput &input, FairladyGmuBootReport &state)
+{
+    const uint32_t sent = (1U << 20) | (3U << 8) | 12U;
+    const unsigned read = port.hfiRead(16), write = port.hfiRead(17);
+    if (read >= 1024 || write >= 1024 || (write & 3U) ||
+        (read + 1024 - write - 1) % 1024 < 4) return 79;
+    const uint32_t command[] = {sent, 109, 0, 0xfafafafa};
+    for (unsigned index = 0; index < 4; index++) port.hfiWrite(212 + (write + index) % 1024, command[index]);
+    port.fence();
+    port.hfiWrite(17, (write + 4) % 1024);
+    port.fence();
+    port.write(gmuBootDoorbell, 1);
+    const uint64_t start = port.ticks(), budget = port.frequency();
+    for (unsigned attempt = 0; attempt < 100000; attempt++) {
+        if (gmuBootFault(port, state)) return 77;
+        for (unsigned queue = 1; queue <= 2; queue++) {
+            uint32_t packet[64] = {};
+            unsigned count = 0;
+            const int received = gmuBootReadMessage(port, queue, packet, &count);
+            if (received < 0) return -received;
+            if (received) {
+                state.address = input.hfiAddress + 848 + queue * 4096;
+                state.value = packet[0];
+                if ((packet[0] & 255U) == 100) {
+                    state.replyStatus = count > 1 ? packet[1] : 0xffffffffU;
+                    return 84;
+                }
+                if (((packet[0] >> 16) & 15U) == 1 && queue == 1) {
+                    const bool modern = ((input.hfiVersion >> 16) & 0xfffU) > 4;
+                    if (count < (modern ? 4U : 3U)) return 81;
+                    if ((packet[1] & ~(1U << 19)) != sent) { state.value = packet[1]; return 82; }
+                    state.ack = 1;
+                    state.replyData = packet[2];
+                    state.replyStatus = modern ? packet[3] : packet[2];
+                    port.write(gmuBootToHostClear, 1);
+                    port.fence();
+                    return state.replyStatus ? 83 : 0;
+                }
+                if (++state.debugMessages > 64) return 81;
+            }
+        }
+        if (port.ticks() - start >= budget) break;
+        port.delay();
+    }
+    return 80;
+}
+
+template <class Port>
+static int gmuBootSequence(Port &port, const FairladyGmuBootInput &input, FairladyGmuBootReport *report)
+{
+    *report = {};
+    auto &state = *report;
+    state.phase = 1;
+    if (!input.clockReady || !input.memoryReady || !input.uncached || !input.hfiVersion ||
+        (input.hfiAddress & 4095U) || (input.logAddress & 4095U) || (input.vrbAddress & 4095U) ||
+        input.logAddress < 0x60000000U || uint64_t(input.logAddress) + 65536 > input.hfiAddress ||
+        uint64_t(input.hfiAddress) + 16384 > input.vrbAddress || input.vrbAddress > 0x7ffff000U ||
+        port.frequency() < 1000 || port.frequency() > 2000000000ULL) return state.result = 71;
+    if (!gmuBootRead(port, gmuBootReset, &state.reset, state)) return state.result = 73;
+    if (state.reset != 1) return state.result = 71;
+    if (!port.pollingSafe()) return state.result = 72;
+    if (!gmuBootQueuesValid(port, input)) return state.result = 78;
+    if (!gmuBootRead(port, gmuBootHfiStatus, &state.hfiStatus, state)) return state.result = 73;
+    if (state.hfiStatus & 1U) return state.result = 71;
+    state.phase = 2;
+    if (!gmuBootWrite(port, gmuBootToHostMask, 0xffffffffU, 0xffffffffU, state) ||
+        !gmuBootWrite(port, gmuBootAoMask, 0xffffffffU, 0xffffffffU, state)) return state.result = 74;
+    port.write(gmuBootToHostClear, 0xffffffffU);
+    port.write(gmuBootAoClear, 0xffffffffU);
+    state.phase = 3;
+    const uint32_t registers[] = {0x1f7e9, 0x1f7ed, 0x1f7ec, gmuBootFwResult, 0x1f801,
+        0x1f985, 0x1f984, 0x23b11, 0x1f82d, 0x3c03, 0x3c04, 0x3c05, 0x3c06,
+        0x3c00, 0x1f50b, 0x3c45, 0x1f9cb, 0x1f9c9, 0x1f9ca, 0x1f9c8,
+        0x1f40f, 0x1f400, 0x1f401};
+    const uint32_t values[] = {15, 1, 1, 0, 2, input.hfiAddress, 1, 0x80c808c0, 0x4052,
+        0x71e20, 0x71e20, 0x71e20, 0x71e20, 0x20023000, 0x33, 8, input.vrbAddress,
+        0, 0x08020100, input.logAddress | 15U, 1, 1, 1};
+    for (unsigned index = 0; index < sizeof(registers) / sizeof(registers[0]); index++) {
+        const uint32_t mask = registers[index] == gmuBootFwResult ? 0xfffU : 0U;
+        if (!gmuBootWrite(port, registers[index], values[index], mask, state)) return state.result = 74;
+    }
+    state.phase = 4;
+    state.released = 1;
+    port.write(gmuBootReset, 0);
+    port.fence();
+    state.reset = port.read(gmuBootReset);
+    if (state.reset != 0) return gmuBootFail(port, state, 85);
+    int result = gmuBootWait(port, gmuBootFwResult, 0x1ff, 0x100, &state.fwResult, 100, state);
+    if (result) return gmuBootFail(port, state, result);
+    state.phase = 5;
+    port.write(gmuBootHfiInit, 1);
+    port.fence();
+    result = gmuBootWait(port, gmuBootHfiStatus, 1, 1, &state.hfiStatus, 100, state);
+    if (result) return gmuBootFail(port, state, result);
+    state.phase = 6;
+    result = gmuBootRoundtrip(port, input, state);
+    if (result) return gmuBootFail(port, state, result);
+    state.reset = port.read(gmuBootReset);
+    if (state.reset) return gmuBootFail(port, state, 85);
+    state.phase = 7;
+    return 0;
+}

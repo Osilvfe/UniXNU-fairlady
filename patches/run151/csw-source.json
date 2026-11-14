@@ -1,0 +1,37 @@
+{
+  "repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+  "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "files": {
+    "reference/adreno_hfi.h": "e733c9bc147495d66aa0a855e363f80299f52840f817698956c87ebcc30e2a06",
+    "reference/adreno_hwsched.c": "c10e19d2c8ff7455aa0f7d03790cb5475ecc31f5b89e59085a5f9a731928e1d5",
+    "reference/adreno-gpulist.h": "f6a85f6ee3dbe5be7ed67f99a5add1526566148ac1f3656bbdb8e1a56aaeae74"
+  },
+  "reference_compiled": false,
+  "request": {
+    "kind": 4,
+    "name": "HFI_MEMKIND_CSW_PRIV_NON_SECURE",
+    "flags": "0x33f",
+    "bytes": 1306624,
+    "kib": 1276,
+    "alignment_observed": false,
+    "handle_observed": false
+  },
+  "vendor_path": "get_mem_alloc_entry -> CSW_PRIV_NON_SECURE -> no ADRENO_DEFER_GMEM_ALLOC on Gen8.2.1 -> generic global allocation -> import GMU mapping; setup_gfx_flags_priv derives privileged/writeable/nonsecure attrs",
+  "fix": "Allow only kind4 in addition to retained allowlist. Allocate real owned zeroed RAM with existing requested privileges, RW/NX GPU pages, immutable pre-mapped GMU pool and full GPU page-table rebuild while inactive.",
+  "retained_limits": {
+    "pool_bytes": 2097152,
+    "capacity": 32,
+    "gmu_pages": 4263,
+    "gmu_table_mutation": false,
+    "secure_kind5": false,
+    "secure_flag12": false,
+    "nonpriv_csw_kind6": false,
+    "lpac_kind21": false,
+    "mmio": false,
+    "preemption_feature_enabled": false,
+    "renderer": false
+  },
+  "test_evidence": "exact photographed triple plus synthetic six prior 16KiB allocations and AQE16KiB sandbox; all319 PTE pages, all256 HFI queue positions, negative secure/oversize/repeat/exhaustion cases",
+  "prior_cp_900e_root_cause_proven": false,
+  "hardware_tested": false
+}

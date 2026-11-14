@@ -1,0 +1,37 @@
+{
+  "round": "run128",
+  "image": "artifacts/current/run128/UniXNU-fairlady-run128-arc-rails-boot.img",
+  "image_sha256": "12228ed52a4e2564e716e452c7b804f15ec0b15a925ae587aa307b5d804376b5",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-03-17-17-07-079.jpg",
+    "sha256": "abeb5e163693e298af831980b60b039aec9c2964ad7391bc4def7e6b93cff081"
+  },
+  "observed": {
+    "alive_hex": "8",
+    "touch": "TOUCH T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0",
+    "gpu": "GPU A840 gmu-railfail fw=4/4",
+    "memory": "GMUM E=3 n=9 pg=162 cb=20 hw=162/162 sid=5 on=1",
+    "rails": "GMUV s=4/37 cx=30000/8 mx=30010/8 v=180/180 a=3 tcs=0 rst=1"
+  },
+  "findings": {
+    "arc_command_db_lookup_passed": true,
+    "cx_address_hex": "30000",
+    "mx_address_hex": "30010",
+    "cx_and_mx_hardware_index": 8,
+    "common_level_hex": "180",
+    "both_command_statuses_issued_and_complete": true,
+    "combined_ready_and_fresh_completion_condition_proven": false,
+    "combined_condition_timed_out": true,
+    "all_162_page_translations_and_retained_sid5_passed": true,
+    "touch_initialization_and_binding_passed": true,
+    "actual_touch_contacts_proven": false,
+    "cm3_reset": 1,
+    "clock_rate_programmed": false,
+    "gmu_firmware_executed": false,
+    "hfi_started": false,
+    "gpu_acceleration_enabled": false
+  },
+  "source_analysis": "Run128 masks the selected TCS completion gate yet requires its IRQ status, unlike vendor rpmh_rsc_send_data(wait_for_compl). Its host model incorrectly exposed an unconditional raw completion. The photo lacks separate TCS ready/IRQ fields, so it alone cannot uniquely identify which final term failed. It does not prove an ARC transport failure or successful combined completion.",
+  "next": "Require the parent GIC SPI37 disabled using read-only GICD, temporarily enable the selected controller completion gate, retain both ACK/ready/fresh event checks, clear while gate enabled, and restore the original mask on success. Mask/quarantine on failure. Add h=ready/IRQ diagnostics without another HUD row.",
+  "hardware_tested": true
+}

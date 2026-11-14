@@ -1,0 +1,35 @@
+#ifndef FAIRLADY_GMU_MEMORY_H
+#define FAIRLADY_GMU_MEMORY_H
+
+#include <IOKit/IOReturn.h>
+#include "GmuMemoryPlan.h"
+#include "GmuMemoryTestSeq.h"
+#include "GmuHfiPrepare.h"
+#include "GmuServices.h"
+#include "GpuExecSeq.h"
+
+struct FairladyGmuMemoryReport {
+    FairladyGmuMemoryPlan plan;
+    FairladyGmuTranslationReport translation;
+    FairladyGmuHfiLayout hfi;
+    FairladyGmuServiceMemory services;
+    uint32_t hfiConfigured;
+    uint32_t hostUncached;
+    uint32_t phase, detail, clock, reset;
+    uint64_t arenaPhysical, tablePhysical;
+    size_t tablePages;
+    IOReturn status;
+};
+
+IOReturn FairladyGmuMemoryTest(FairladyGmuMemoryReport *report);
+bool FairladyGmuGetHfi(const FairladyGmuMemoryReport &report, volatile uint32_t **words);
+bool FairladyGmuGetVrb(const FairladyGmuMemoryReport &report, volatile uint32_t **words);
+
+int FairladyGmuAllocate(FairladyGmuMemRequest *request, FairladyGmuServiceReport *report, bool bootGpu = false);
+bool FairladyGmuServicesReady(const FairladyGmuMemoryReport &report);
+
+bool FairladyGpuPrepareMemory(FairladyGpuBootMemory *memory);
+bool FairladyGpuActivateMemory(FairladyGpuBootMemory *memory);
+bool FairladyGpuMemoryFault(FairladyGpuBootMemory &memory, FairladyGpuExecReport *report);
+
+#endif

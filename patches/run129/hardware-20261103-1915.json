@@ -1,0 +1,38 @@
+{
+  "round": "run129",
+  "image": "artifacts/current/run129/UniXNU-fairlady-run129-arc-completion-boot.img",
+  "image_sha256": "2f770359b3d81b77941643c33801f4a28fccbc878e255c7a63cf94a96c3fc928",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-03-19-15-47-179.jpg",
+    "sha256": "e04e68d7ed3a9320429e6ca5bdda4824312467481e86cdac47bc3f8b73d5e382"
+  },
+  "observed": {
+    "alive_hex": "e",
+    "touch": "TOUCH T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0",
+    "gpu": "GPU A840 gmu-rails-ok fw=4/4",
+    "memory": "GMUM E=3 n=9 pg=162 cb=20 hw=162/162 sid=5 on=1",
+    "rails": "GMUV s=5/0 cx=30000/8 mx=30010/8 v=180/180 a=3 h=1/1 tcs=0 rst=1"
+  },
+  "findings": {
+    "arc_command_db_lookup_passed": true,
+    "cx_address_hex": "30000",
+    "mx_address_hex": "30010",
+    "cx_and_mx_hardware_index": 8,
+    "common_level_hex": "180",
+    "common_level_is_measured_millivolts": false,
+    "both_command_statuses_issued_and_complete": true,
+    "combined_ready_and_fresh_completion_condition_proven": true,
+    "controller_completion_gate_and_cleanup_passed": true,
+    "gic_spi37_disabled_read_only_guard_passed": true,
+    "all_162_page_translations_and_retained_sid5_passed": true,
+    "touch_initialization_and_binding_passed": true,
+    "actual_touch_contacts_proven": false,
+    "cm3_reset": 1,
+    "clock_rate_programmed": false,
+    "gmu_firmware_executed": false,
+    "hfi_started": false,
+    "gpu_acceleration_enabled": false
+  },
+  "next": "Directly configure source-matched GMU475MHz/HUB150MHz with local PLL calibration/lock, shared GPLL0 read-only validation and scoped divided-export vote. Keep CM3 reset1; no standalone diagnostic release.",
+  "hardware_tested": true
+}

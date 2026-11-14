@@ -1,0 +1,25 @@
+{
+  "date": "2026-11-05",
+  "reference_repository": "https://github.com/IssacL04/Adreno740",
+  "successful_gpu_revision": "c61a603f7ced699439d20611d29c335757aa7f12",
+  "successful_device_revision": "d414fffd5b04eccae3610cbd7bedc760e45fcc45",
+  "reference_files": {
+    "reference/pagani-A830HwInit.cpp": "6418ec87142e25c8766f48295a48739d0d6ce997c92e02380bf6582816bf0969",
+    "reference/pagani-Gpu.cpp": "975e2a53a1fe1574a0111bb344b7dd2ca590efe0f2574b259b8caff2a45dc93f"
+  },
+  "borrowed_contract": [
+    "defer GMEM protect until signed ZAP and completed unsecure fence",
+    "do not enable RBBM IRQ delivery before CP initialization and IRQ setup"
+  ],
+  "local_cold_start_adjustment": "Publish validated CP_INIT and its timestamp first; in first doorbell mark pending, enable SQE and write WPTR consecutively; no GX read or HUD painting between the stores, no GX inspection before the real timestamp",
+  "not_claimed_as_verbatim_reference_sequence": true,
+  "post_fence_sqe_readback_retained": true,
+  "gmem_value_remains_sm8850": "0x12000000",
+  "gpu_irq_delivery_enabled": false,
+  "gpu_fault_status_still_polled": true,
+  "secure_tsb_window_unchanged": true,
+  "signed_pas13_unchanged": true,
+  "gpu_start_register_profile_rows": 206,
+  "hardware_tested": false,
+  "crash_root_cause_proven": false
+}

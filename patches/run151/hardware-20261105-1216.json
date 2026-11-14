@@ -1,0 +1,27 @@
+{
+  "date": "2026-11-05",
+  "run": 151,
+  "image_sha256": "bec3f70024ab79b87581f4e6d6a67cc218ab8efa965cecc1695bd6395ab9c046",
+  "photo": "/home/osilvfe/Downloads/IMG_20261105_121625.jpg",
+  "photo_sha256": "a8388afe8cd68a0e2898065933c4e0c4a0fab906af4ba9dd871039d27947c618",
+  "user_report": "900e前最后一屏",
+  "visible": {
+    "build": "RUN151 / 21H461",
+    "alive_hex": "4",
+    "ram_mib": [4096, 4096],
+    "gpu": "A840 power fw=4/4",
+    "checkpoint": "GPUX live s=25 W=3d02054 v=1"
+  },
+  "inferred_from_run151_control_flow": [
+    "CB0 activation, two halt clears, protection and ring prechecks returned success"
+  ],
+  "not_proven": [
+    "CP_SQE_CNTL store is the fault PC",
+    "SQE readback or immediate GX health reads completed",
+    "first WPTR submitted",
+    "CP, signed ZAP or sentinel completed"
+  ],
+  "phone_operated": false,
+  "new_dump_collected": false,
+  "crash_root_cause_proven": false
+}

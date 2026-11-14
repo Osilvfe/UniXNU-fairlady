@@ -1,0 +1,45 @@
+{
+  "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+  "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+  "compiled": false,
+  "files": {
+    "reference/gpucc-canoe.c": "7b1ddc448a77cbce578dea45d1abba6c865b1c9cd304d6574fe0a8a0d410defb",
+    "reference/gcc-canoe.c": "f46f6f218c49ccef7d902de30d5cf41d725248b71dc5301a36ff281400a96d30",
+    "reference/clk-alpha-pll.c": "5b23a6944566dbb4b98a6c7a99abbe17cf10055452d489382a17f13c138cea2c",
+    "reference/clk-alpha-pll.h": "1901e51ef071a441c1df803efc918a1b3541985aa6eb2ada8d356a53fbcb7490",
+    "reference/clk-rcg2.c": "2a012745ca5e8f0cace41545012efc1c126ee9cbc2280c25383dcbf470850f93",
+    "reference/clk-regmap.c": "041bf34310bf8e1ee1a397ee996bc1bc12a2808a6162db233369d42f33b45169"
+  },
+  "paths": {
+    "gpucc-canoe.c": "drivers/clk/qcom/gpucc-canoe.c",
+    "gcc-canoe.c": "drivers/clk/qcom/gcc-canoe.c",
+    "clk-alpha-pll.c": "drivers/clk/qcom/clk-alpha-pll.c",
+    "clk-alpha-pll.h": "drivers/clk/qcom/clk-alpha-pll.h",
+    "clk-rcg2.c": "drivers/clk/qcom/clk-rcg2.c",
+    "clk-regmap.c": "drivers/clk/qcom/clk-regmap.c"
+  },
+  "runtime": {
+    "gpucc": "0x03d90000/0x9800",
+    "gcc": "0x00100000/0x1f4200",
+    "xo_hz": 19200000,
+    "pll_type": "TAYCAN_EKO_T aliases TAYCAN_ELU register layout and Lucid EVO configure/ops",
+    "gpu_pll0_hz_nominal": 950000000,
+    "cold_l_value": "0x44440031; both calibration fields follow configure() TRION_PLL_CAL_VAL0x44, not unused config.cal_l0x48",
+    "alpha": "0x7aaa; live expected rate accepts sub-1kHz rounding difference",
+    "gmu_hz_nominal": 475000000,
+    "hub_hz_nominal": 150000000,
+    "gmu_rcg": "0x9318/0x931c; parent2, HID1, HW_CLK_CTRL; masked config0x100201",
+    "hub_rcg": "0x93f0/0x93f4; parent6, HID3, HW_CLK_CTRL; masked config0x100603",
+    "rcg_mask": "0x10371f",
+    "shared_gpll0": "Derive600MHz and validate even divider2/output. USER_CTL bit25 selects vendor Lucid EVO vote path: OR GCC52020 bit0, verify readback and wait MODE LOCK_DET without requiring software OPMODE RUN. Manual mode still requires OPMODE RUN and MODE RESET_N/OUTCTRL/lock. Never reset/retune or clear shared PLL/AP votes; preserve other bits. Only then OR GPU divided-export bit16 at52000, delay10us/readback. Recheck parent lock/config/vote at end.",
+    "local_pll_policy": "Refuse FSM/vote-owned/partial or live wrong-rate PLL without writes. Only configure stopped local PLL with no selected consumers. Cold analog values and existing supported registers match vendor configure(). Off initialized PLL retunes while RESET_N clear, avoiding live latch; analog/calibration data retained and bounded. Calibration prepare enable/lock/standby/reset precedes final enable when PCAL_NOT_DONE. Reuse expected live PLL without register changes.",
+    "rcg_policy": "Parent ready before forced ROOT_EN, ROOT_OFF-clear and UPDATE-clear bounded waits; preserve unrelated CFG/CMD bits and pre-existing ROOT_EN. On failure keep possibly-in-use PLL/export/rails and forced root, no speculative rollback.",
+    "waits": "At most1000 iterations with1us delays per wait, plus MMIO overhead, not a strict1ms wall-clock deadline.",
+    "preconditions": "Run129 successful shared ARC0x180 CX/MX votes, full completion/cleanup and CM3 reset1",
+    "cm3_released": false,
+    "hfi_started": false,
+    "frequency_measured": false,
+    "failure_policy": "No shared PLL configuration writes or software RUN forcing; only vendor-qualified AP vote and GPU export enable. Keep asserted vote/export/rails on timeout or downstream refusal. Unknown USER25-off OPMODE0 still refuses, not assumed FSM. Full parent MODE/OPMODE/USER/vote recorded in existing HUD row."
+  },
+  "hardware_tested": false
+}

@@ -1,0 +1,15 @@
+{
+  "run": 163,
+  "image": "2026-11-05-23-47-26-621.jpg",
+  "image_sha256": "ea15914c3653d07c9f59dea2480ad9cdb3070f78f450cdd057dffdc605ca02a5",
+  "boot_sha256": "0edfc8768f47ed5fcb5c133e62a21f1852a97c06b3f70ce6654f328c02c6aceb",
+  "hud": "HFI READY s=12/0 ack=7 aq=1 sec=1 mem=10 rq=10 rst=0",
+  "alive_visible_hex": "26",
+  "alive_seconds": 38,
+  "hfi": {"phase": 12, "result": 0, "ack": 7, "aqe": 1, "secure_bindings": 1, "allocations": 10, "requests": 10, "reset": 0},
+  "gmu": {"tested": 4263, "pages": 4263, "bank": 20, "sid": 5, "active": 1},
+  "later_alive_confirmed": false,
+  "qualification": "Photograph confirms real protected CSW reply and complete seven-ACK HWSCHED/AQE START, with reset0 at alive0x26. It is one time sample, not a measured alive trend, secure DMA, CP execution or rendering proof.",
+  "cp_executed": false,
+  "gpu_rendering_qualified": false
+}

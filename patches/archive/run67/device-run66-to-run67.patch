@@ -1,0 +1,965 @@
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -1,6 +1,6 @@
+ # fairlady 文档索引与当前交接
+ 
+-更新到 2026-10-27 Run 66。继续工作先读本页，再读相应单轮记录。
++更新到 2026-10-27 Run 67。继续工作先读本页，再读相应单轮记录。
+ 本页是现状汇总；各轮发布时的报告保持原样，后续实机结果另行注明。
+ 
+ ## 当前状态
+@@ -13,7 +13,8 @@
+ - Run 63 已试启动，用户文字反馈超过 100 秒仍在 exec，认为同步绘屏拖慢进度；没有新的 panic/PC 证据，不能据此判定服务已正常退出。整数 PMU 属性与 22 行 panic 方案见 [Run 63](run63-pmu-compact.md)。
+ - Run 64 已试启动，用户文字反馈到 `11a` 仍只有存活计数、无新信息；若为顶部计数则约 282 秒。尚无新 panic/PC 或服务健康证据。静默 exec 行为见 [Run 64](run64-quiet-exec.md)。
+ - Run 65 已试启动：用户文字反馈 `DISPLAY stage=10 clients=1 ... status=ffffffff` 持续不变。backend 已启动并进入一次客户端请求；尚未确认打开返回或首帧。`ffffffff` 是 transfer 初始值，不是已证实的复制错误。见 [Run 65](run65-gop-display.md)。
+-- **Run 66 已构建、待实测**：增加仅针对自有显示客户端的源码 open/dispatch/通知观察；三行低频摘要区分 factory/common open 返回、在途 selector、validate 和复制。初始值显示 NA，修复窄屏 heartbeat 擦除下一行的问题。未改原始客户端 vtable/返回值、未启用 GPU、未宣称首帧修复。见 [Run 66](run66-display-trace.md)。
++- Run 66 已实测：`17-29-55-066.jpg` 确认 `open=1/1 rc=0`、`IOMFB_FDR_[89] t=0 F=1/0`、`M=0/0 ... V=0/0 v=0`。打开者为 FDR 辅助程序前缀，不能当成合成器；copy 字段有反光。没有打开内部卡死的证据，但旧调用观测仍有盲区。见 [Run 66](run66-display-trace.md)。
++- **Run 67 已构建、待实测**：新增三个方法过滤结果观察点与 registry ID 过滤；独立五秒 worker 采样 BB/SB/LD/FD 的第一个 BSD thread 状态、保存的 PC/LR、镜像地址。不会在绘屏/heartbeat 中遍历进程或读取用户页。18 条主机检查通过；未宣称首帧修复，GPU 仍关闭。见 [Run 67](run67-ui-state.md)。
+ - 沿用用户同意的无 SEP、RAM-only、重启丢失路线；不提供密码/加密，不改签名或根盘校验，不启用物理 Data 持久化或 keystore 状态替身。
+ - 预链接五项资格仍为 false；硬件已观察到的进展不等于全面资格通过。不能宣称修好 launchd、进入桌面或具备日常使用条件。
+ 
+@@ -30,13 +31,13 @@
+ 镜像在父目录 `/home/osilvfe/Documents/dev/UEFI/`：
+ 
+ ```text
+-UniXNU-fairlady-run66-display-trace-boot.img
+-75,853,824 bytes
+-SHA256 c67103406da1bc2aae56dc67dad6e3d3ee8624fc3eb4b817f2475260c19d50ba
++UniXNU-fairlady-run67-ui-state-boot.img
++75,857,920 bytes
++SHA256 6ed467bb49fbdbde92e869191dc499129c7ffbaeb9cc0963c7721ef7257e4889
+ ```
+ 
+ 仅允许用户手动 `fastboot boot` 临时测试；不 flash、不写设备分区、保留旧镜像。
+-Run 66 保留 Run 65 的全部参数；独立回读确认仅 FAT 中的 kernel 改变，配置、ADT、原始 trust 和 RAM Data 种子逐字节不变。
++Run 67 保留 Run 66 的全部参数；独立回读确认仅 FAT 中的 kernel 改变，配置、ADT、原始 trust 和 RAM Data 种子逐字节不变。
+ 正常日志不额外刷屏；panic 优先保留首错、PC/FP 与当前状态，keybag 只在有重启请求时显示，异常长文本有行数预算。
+ 
+ | 固定输入 | SHA256 / 约束 |
+@@ -79,6 +80,7 @@
+ | PMU 类型 / 单屏 panic | [Run 63](run63-pmu-compact.md)：OSNumber(1) 替换错误布尔值，补类型负控，当前现场重放 22 行；已试启动，后续停止点尚无新证据 |
+ | exec 绘屏开销 | [Run 64](run64-quiet-exec.md)：进程阶段只记录 RAM；实机只有计数，无新服务状态证据 |
+ | GOP / CPU 显示 | [Run 65](run65-gop-display.md)：实机 stage=10、client 请求=1；首帧未证实。Run 66 增加默认关闭、设备显式启用的源码调用观察，GPU 仍关闭 |
++| 显示客户端 / UI 等待 | [Run 67](run67-ui-state.md)：Run 66 已证实 FDR 辅助程序打开成功，未观察到合成器提交；补过滤结果、ID 识别及隔离进程快照，不绕过等待或权限 |
+ | sheng 启动服务策略 | Run 58 增加独立门控，fairlady 关闭；不因 Data 启用而导入其禁用 watchdogd/服务策略 |
+ 
+ ## 构建现场与保留项
+@@ -113,7 +115,8 @@
+ | `out/run63-{build,prelink,image,analysis}/`、`patches/run63/` | 已试启动的整数 PMU/精简显示版；含类型负控、实际 framebuffer 解码与预览、独立镜像回读、源码增量和源码归档 |
+ | `out/run64-{build,prelink,image,analysis}/`、`patches/run64/` | 已试启动的 exec 静默版；保留原始构建记录、静默/冻结测试、实际对象反汇编、独立回读及源码归档 |
+ | `out/run65-{build,prelink,image,analysis}/`、`out/run65-display-reference/`、`patches/run65/` | GOP CPU 显示版及其构建 ABI 输入；实机已到 stage=10；保留原产物和归档 |
+-| `out/run66-{build,prelink,image,analysis}/`、`patches/run66/` | 当前待测客户端源码定位版；17 条主机回归、实际编译 guards、原始组件哈希和正确 UEFI 拼接回读 |
++| `out/run66-{build,prelink,image,analysis}/`、`patches/run66/` | 客户端源码定位版；实机已确认打开成功；保留 17 条主机回归、原产物和源码归档 |
++| `out/run67-{build,prelink,image,analysis}/`、`patches/run67/` | 当前待测 UI 状态版；18 条主机检查、引用/锁/阻塞负控、实际 guards、原始组件哈希与 UEFI 拼接回读 |
+ 
+ `out/` 被 Git 忽略，且当前 `docs/`、部分补丁/脚本仍未被 Git 跟踪。
+ **文件已落盘不等于已提交或已备份。** 本次不擅自提交、建分支或上传文件。
+@@ -124,7 +127,7 @@
+ 
+ ## 阅读顺序与记录
+ 
+-1. [Run 66：客户端打开与提交定位](run66-display-trace.md) → [Run 65：GOP CPU 显示](run65-gop-display.md) → [Run 64：exec 阶段仅记录 RAM](run64-quiet-exec.md) → [Run 63：整数 PMU 匹配与单屏 panic](run63-pmu-compact.md) → [Run 62：最新实机结果与旧测试勘误](run62-watchdog-compat.md) → [Run 61：实机 PC/栈与根因](run61-ux-exception-trace.md) → [Run 60：watchdogd 断点定位](run60-watchdog-trace.md) → [Run 59：时区目录修复](run59-timezone-parent.md) → [Run 58：可写 RAM Data](run58-ephemeral-data.md)。
++1. [Run 67：UI 进程与方法过滤](run67-ui-state.md) → [Run 66：客户端打开与提交定位](run66-display-trace.md) → [Run 65：GOP CPU 显示](run65-gop-display.md) → [Run 64：exec 阶段仅记录 RAM](run64-quiet-exec.md) → [Run 63：整数 PMU 匹配与单屏 panic](run63-pmu-compact.md) → [Run 62：最新实机结果与旧测试勘误](run62-watchdog-compat.md) → [Run 61：实机 PC/栈与根因](run61-ux-exception-trace.md) → [Run 60：watchdogd 断点定位](run60-watchdog-trace.md) → [Run 59：时区目录修复](run59-timezone-parent.md) → [Run 58：可写 RAM Data](run58-ephemeral-data.md)。
+ 2. [Run 54：ABI 修复、最近实机结果与构建入口](run54-ios16-mach-ports.md)；[Run 53：真实内存与日志清理](run53-owned512-clean-log.md)。
+ 3. [Run 51：原始信任输入纠正](run51-original-system-trust.md) → [Run 52：主动 probe panic](run52-no-media-panic.md)。
+ 4. [Run 49：源码 observer](run49-init-cache-trace.md) → [Run 50：只读联合根](run50-source-union-root.md)。
+--- a/docs/run66-display-trace.md
++++ b/docs/run66-display-trace.md
+@@ -12,6 +12,15 @@
+ 没有换成自制客户端。后端只有在真实 swap 入队并通过 validate 后才尝试复制。
+ 
+ 本轮是源码定位版，不宣称修好首帧或进入 UI，也没有启用 GPU。
++
++## 后续实机结果
++
++照片 `2026-10-27-17-29-55-066.jpg` 确认 RUN66：`open=1/1 rc=0`、
++`UC IOMFB_FDR_[89] t=0 F=1/0`、`M=0/0 s=0 p=0 rc=NA V=0/0 v=0`。
++alive 为 `6d`，pages 为 `53b3`；copy 字段部分被反光遮挡，不补写未看清的数字。
++显示打开已返回成功，但打开者是 FDR 辅助程序的前缀，尚无合成器/首帧证据。
++M=0 只表示本轮观察点没记录到调用；过滤前失败、其他调用路径或 provider 过滤盲区仍须
++排查，不能据此断言用户态完全没有发请求。后续见 [Run 67](run67-ui-state.md)。
+ 
+ ## 源码变化
+ 
+--- /dev/null
++++ b/docs/run67-ui-state.md
+@@ -0,0 +1,108 @@
++# Run 67：FDR 客户端之后，核对 UI 进程
++
++## 最新照片
++
++`/home/osilvfe/Downloads/2026-10-27-17-29-55-066.jpg` 确认 RUN66，可读字段为：
++
++```text
++alive=6d pages=53b3
++DISPLAY s=10 open=1/1 rc=0 copy=…
++UC IOMFB_FDR_[89] t=0 F=1/0
++M=0/0 s=0 p=0 rc=NA V=0/0 v=0
++```
++
++copy 后半段被反光遮挡，不将其抄成已确认的零或失败。
++backend、原始 factory 与 common open 都已返回成功，但打开者显示的前缀对应独立的
++`/usr/bin/IOMFB_FDR_Loader`。原始程序导入 FDR 与 IOMobileFramebuffer 库，涉及校准数据；
++不能把它当成 backboardd 已打开显示或系统合成器已工作。
++当前没有 validate、vsync 通知或首帧证据；M=0 仅说明旧观察点没有命中。
++
++从真实 20H392 根盘只读提取 backboardd、FDR Loader 和原始 backboardd plist：
++plist 为 `RunAtLoad=true`、`KeepAlive=true`、`UserName=mobile`，没有改写该任务。
++这证明原始配置要求启动，不证明 launchd 已加载或进程已活着。
++实际 backboardd SHA 为 `7aa6f8bf5ea2c3634fb8c8916a4e9c3c84508de78eccf57ca65c1ae4f676267c`，
++不能套用 controller 中针对另一固定 SHA 的 haptic 等待脚本或断言本机卡在 haptic。
++照片和原始输入哈希见 `out/run67-analysis/run66-hardware-observation.json`；
++原始 Apple 文件只留在本地分析目录，不放入源码归档。
++
++## 本轮源码定位
++
++1. **补齐观测范围**：新增 `native-legacy-z-rpc-trace.patch`，仍由默认关闭的
++   `XNU_NATIVE_LEGACY_TRACE` 门控。在三个 common method 分发点，记录 filter 返回后、
++   callExternalMethod 前的原结果。因此可以看见过滤拒绝，而不把它伪造成成功。
++   仍不覆盖 MIG 检查、参数验证早退、IOConnect trap 或所有 IOKit RPC。
++2. **校准客户端过滤**：除真实 provider 外，按最近八个原始 factory 成功客户端的唯一
++   registry ID 识别。没有原始 vptr 替换、client retain 或对象地址复用误判；该 ID 表有界，
++   不保证保留超过八次重开后的全部历史客户端。
++3. **隔离 UI 进程采样**：新增 `drivers/Display/UiProcessProbe.c`，参考 sheng
++   `08cde20edc3254ed6f7df8d0f5384fb887786e8f` 的独立 worker、非阻塞发布设计。
++   不直接复制其 raw proc_task 遍历方式：按当前 XNU 的私有 API，在 proc_lock 下取得一个
++   BSD thread 并加引用，释放 proc_lock 后再用 scheduler/task try-lock 采样。
++   只有等待且非 runnable 的线程才复制保存的 EL0 PC/LR/x16；不挂起、不改寄存器。
++4. **明确读取边界**：采集时保留 VM map 引用；proc_iterate 返回、所有临时 proc 引用释放
++   后，才对每个选中进程最多读取 16+8 字节的 dyld 信息，取得表中首项的加载地址。
++   首项通常为主程序，但本轮没有额外读取 Mach-O header 验证 MH_EXECUTE。
++   地址、数组 count 和 API 返回值均检查；失败显示零/不可用，不伪造地址。
++   同名多实例每次只选第一个，避免覆盖已持有的 map 引用。
++5. **不让诊断阻塞显示**：只在独立 kernel thread 每五秒捕获四个目标。proc 遍历、proc_lock
++   或用户页读取仍可能等待，但不会在 heartbeat、绘屏锁、IRQ 关闭区或 panic 路径执行。
++   绘屏只取已完整发布的非阻塞快照；没有每 exec 绘屏或逐事件打印。
++
++没有绕过原权限/签名/根盘校验，没有禁用原始 watchdogd/launchd，没有伪造 swap、completion
++或无条件 vsync。RAM-only Data、原始 Apple 图形组件、GOP CPU 后端不变，GPU 仍未启用。
++这仍是定位版，不是已修复首帧的版本。
++
++## 屏幕阅读
++
++原 DISPLAY、UC、M/N 三行定义不变。ROOT 保留；其下增加固定 UI 状态区：
++
++- `UI pass/seen`：完整快照次数 / 本次找到的目标数；pass=0 时尚无完成的快照，不能判断
++  进程缺席。`w=0` 为空闲，1 为遍历，2 为进程锁/取线程引用，3 为线程采样，4 为镜像信息读取，
++  5 为 worker 创建失败。冒号后的 BB/SB/LD/FD 是当前或最后操作的目标。
++- `RPC=次数/状态`：上述三个 filter 决策观察点的次数 / 最近结果。NA 是尚未记录；
++  非零错误不会被屏蔽。RPC=0 依然不能证明完全没有请求。
++- `BB`、`SB`、`LD`、`FD`：分别是 backboardd、SpringBoard、launchd、IOMFB_FDR_Loader。
++  每个目标两行，`p` 为 PID，`s=状态位/是否取得 scheduler 样本`，pc/lr 为保存的用户地址。
++  这是当前第一个 BSD thread，不保证始终是 UI/render thread，也不是完整线程栈。
++- `b` 为 dyld 首项加载地址，使用前应与原始程序映射核对；`+` 为 shared-cache slide，
++  `t` 为保存的 x16，`C` 为 kernel continuation。
++  只有结合状态才可解释；PC=0 也可能因为线程 runnable、锁忙或采样不可用，不代表没执行。
++  b=0 可能是 dyld 元数据不可读；不能拿零做地址归一化。
++- `absent in completed pass` 只表示该次没有找到名字，不表示从未启动，短命/重启过程
++  可能被五秒采样错过。pass 长期不变、w 非零时先考虑采样 worker 阻塞，不把旧快照当新结果。
++
++正常 UI 区只在内容改变时重绘；小于 25 行的 framebuffer 不显示扩展区。
++panic 只加入 UI header、BB/SB 四行，当前现场重放共 30 行；两种屏幕宽度均不截断。
++
++## 构建、主机检查与产物
++
++独立 `out/run67-build` 从固定 XNU feed 开始，没有复用旧 kernel object。
++仍使用用户目录 Linux 工具链、Run 65 的显示 ABI reference、已有 owner 签名材料及 26 个
++原始预链接组件；原始组件可执行段哈希全部不变，五项资格仍为 false。
++准确构建输入和命令见 `out/run67-analysis`；controller 与 XNU 源码增量和当前源码归档
++在 `patches/run67`，不包含 owner keys、Apple 程序或磁盘镜像。
++
++18 条主机检查通过，包括实际 dispatch/filter 片段的启用/关闭负控、ID 过滤、错误/输出
++不变、原始 renderer、复制失败归还、panic 冻结、有界 swap、UI 引用/锁顺序、只读失败、
++重复名字不泄漏引用，以及遍历被故意阻塞时快照仍不等待。测试的内核 API 为 stand-in，
++不冒充实机执行；另已完成真实 ARM64/iOS17 `-Werror` 编译与完整内核链接。
++最终封装回读、FAT/APFS 只读检查、固定 RELEASE loader 的实际 ADT parser 和原生 4K
++签名/PAN 特征检查通过。相对 Run 66 只有 FAT kernel 改变；全部 boot args、配置、正确
++Run 36 Shim/UEFI/DTB/signature、ADT、原始 trust 与 RAM Data 种子均不变。
++
++```text
++UniXNU-fairlady-run67-ui-state-boot.img
++75,857,920 bytes
++SHA256 6ed467bb49fbdbde92e869191dc499129c7ffbaeb9cc0963c7721ef7257e4889
++source kernel eff509681603fad24b785db9d8a5519390ae9fd661b49b17b2f37119acb284b3
++prelinked     84cc1cd0806c2ec17d4ec40a3cf77e9f8766ebd7865d4890c90c4bfabdb4d006
++```
++
++临时启动，不 flash：
++
++```sh
++fastboot boot UniXNU-fairlady-run67-ui-state-boot.img
++```
++
++确认 RUN67，等待 UI pass 至少两次，拍到 DISPLAY/UC/M、UI、BB/SB 两组状态；最好同时
++包含 LD/FD。下一步按实际进程存在性、PC/基址和过滤结果定位，而不是继续猜复制错误。
+--- a/drivers/BootProgress/BootProgress.c
++++ b/drivers/BootProgress/BootProgress.c
+@@ -59,6 +59,8 @@
+ extern volatile uint32_t native_legacy_transfer_calls __attribute__((weak));
+ extern volatile int native_legacy_transfer_status __attribute__((weak));
+ extern void native_legacy_progress_line(unsigned, char *, size_t) __attribute__((weak));
++extern void native_ui_snapshot(void) __attribute__((weak));
++extern void native_ui_progress_line(unsigned, char *, size_t) __attribute__((weak));
+ extern unsigned long cs_native4k_full_blocks __attribute__((weak));
+ extern unsigned long cs_native4k_ready_blobs __attribute__((weak));
+ extern uint64_t native_init_cache_syscalls __attribute__((weak));
+@@ -79,17 +81,20 @@
+ static const uint64_t font[] = GLYPH_FONT;
+ static uintptr_t framebuffer, framebuffer_pa;
+ static unsigned width, height, stride, column, row = 6;
++static unsigned log_top = 6;
+ static uint64_t poll_count;
+ static uint64_t handoff_memory_size;
+ static thread_call_t poll_call;
+ static int busy; // shortcut: single-core observer, add SMP synchronization before enabling more CPUs.
+ enum { SCALE = 3, CELL = 6 * SCALE, LINE = 14 * SCALE, LOG_TOP = 6 };
++enum { UI_ROWS = 9 };
+ enum { HISTORY = 8, STAGE_BYTES = 80 };
+ static char stages[HISTORY][STAGE_BYTES], root_stage[STAGE_BYTES], root_detail[192];
+ static unsigned stage_count, panic_state, panic_limit, panic_clipped, panic_content_rows;
+ static unsigned console_pending;
+ static unsigned scanout_owned;
+ static char display_lines[3][96];
++static char ui_lines[UI_ROWS][96];
+ #ifdef BOOT_PROGRESS_TEST
+ static unsigned test_barriers;
+ #endif
+@@ -231,7 +236,7 @@
+         column = 0;
+         row++;
+         if (panic_state && row >= panic_limit) { panic_clipped = 1; return; }
+-        if ((row + 1) * LINE > height) row = LOG_TOP;
++        if ((row + 1) * LINE > height) row = log_top;
+         clear_line(row * LINE);
+         if (c == '\n') return;
+     }
+@@ -309,7 +314,7 @@
+     if (panic_state) return;
+     if (!geometry(base, w, h, pitch, depth)) return;
+     framebuffer = base; width = w; height = h; stride = pitch / 4;
+-    if ((row + 1) * LINE > height) row = LOG_TOP;
++    if ((row + 1) * LINE > height) row = log_top;
+     if ((column + 1) * CELL > width) column = 0;
+ }
+ 
+@@ -542,7 +547,7 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN66");
++    panic_open("OnePlus 15T / XNU PANIC / RUN67");
+     value_raw("caller", caller);
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+@@ -573,6 +578,13 @@
+         format_raw("DISPLAY stage=%u client=%u copy=%u status=%x\n", native_legacy_stage,
+                    native_legacy_client_calls, native_legacy_transfer_calls, (unsigned)native_legacy_transfer_status);
+     keybag_state_raw();
++    if (native_ui_progress_line) {
++        for (unsigned line = 0; line < 5; line++) {
++            char ui[96];
++            native_ui_progress_line(line, ui, sizeof(ui));
++            limited_text_raw(ui, 1);
++        }
++    }
+     ram_data_state_raw();
+     memory_state_raw();
+     native_ufs_state_raw();
+@@ -605,8 +617,10 @@
+     keybag_lines[0][0] = 0; keybag_write_status[0] = 0;
+     reboot_context[0] = 0; reboot_message[0] = 0;
+     boot_progress_panic_text[0] = 0;
+-    framebuffer = 0; column = 0; row = LOG_TOP; busy = 0;
++    log_top = native_ui_progress_line && args->Video.v_height >= 25 * LINE ? LOG_TOP + UI_ROWS : LOG_TOP;
++    framebuffer = 0; column = 0; row = log_top; busy = 0;
+     for (unsigned line = 0; line < 3; line++) display_lines[line][0] = 0;
++    for (unsigned line = 0; line < UI_ROWS; line++) ui_lines[line][0] = 0;
+     framebuffer_pa = 0;
+     if (!geometry(args->Video.v_baseAddr, args->Video.v_width, args->Video.v_height,
+                   args->Video.v_rowBytes, args->Video.v_depth)) return;
+@@ -615,7 +629,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN66"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN67"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -681,7 +695,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN66");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN67");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -712,6 +726,7 @@
+ {
+     (void)unused0; (void)unused1;
+     if (panic_state) return;
++    if (native_ui_snapshot) native_ui_snapshot();
+     uint64_t flags = irq_save();
+     if (framebuffer && !busy && !scanout_owned) {
+         busy = 1;
+@@ -736,6 +751,17 @@
+             format_raw("DISPLAY stage=%u clients=%u copies=%u status=%x", native_legacy_stage,
+                        native_legacy_client_calls, native_legacy_transfer_calls, (unsigned)native_legacy_transfer_status);
+         } else { clear_line(2 * LINE); text_raw("owned bytes="); hex_raw(handoff_memory_size); }
++        if (log_top > LOG_TOP && native_ui_progress_line) {
++            for (unsigned line = 0; line < UI_ROWS; line++) {
++                char ui[96];
++                native_ui_progress_line(line, ui, sizeof(ui));
++                if (strcmp(ui, ui_lines[line])) {
++                    row = LOG_TOP + line; column = 0; clear_line(row * LINE);
++                    for (unsigned index = 0; ui[index] && column < width / CELL; index++) putc_raw(ui[index]);
++                    copy_line(ui_lines[line], sizeof(ui_lines[line]), ui);
++                }
++            }
++        }
+         row = saved_row; column = saved_column; barrier(); busy = 0;
+     }
+     irq_restore(flags);
+@@ -770,6 +796,7 @@
+     if (!panic_state) {
+         scanout_owned = 0;
+         for (unsigned line = 0; line < 3; line++) display_lines[line][0] = 0;
++        for (unsigned line = 0; line < UI_ROWS; line++) ui_lines[line][0] = 0;
+     }
+     irq_restore(flags);
+ }
+--- a/drivers/BootProgress/Test/panic-layout.c
++++ b/drivers/BootProgress/Test/panic-layout.c
+@@ -58,6 +58,24 @@
+     snprintf(buffer, capacity, "%s", lines[line]);
+ }
+ 
++void native_ui_snapshot(void) {}
++
++void native_ui_progress_line(unsigned line, char *buffer, size_t capacity)
++{
++    const char *lines[] = {
++        "UI pass=12 seen=4 w=0:FD RPC=0/NA",
++        "BB p=77 s=1/1 pc=1d5800123 lr=100123456",
++        "b=100100000 +=362000 t=-31 C=fffffff00b123456",
++        "SB absent in completed pass", "b=0 +=0 t=0 C=0",
++        "LD p=1 s=1/1 pc=1d5800567 lr=100432100",
++        "b=100400000 +=362000 t=-31 C=fffffff00b123456",
++        "FD p=89 s=1/1 pc=1d5800789 lr=100564321",
++        "b=100500000 +=362000 t=-31 C=fffffff00b123456"
++    };
++    assert(line < 9);
++    snprintf(buffer, capacity, "%s", lines[line]);
++}
++
+ int main(int argc, char **argv)
+ {
+     const unsigned widths[] = {1216, 960};
+@@ -96,13 +114,16 @@
+         vm_page_free_count = 2845; vm_page_wire_count = 74911;
+         memorystatus_available_pages = 36301; memorystatus_available_pages_critical = 13106;
+         poll(NULL, NULL);
+-        panic_content_rows = LOG_TOP;
++        panic_content_rows = log_top;
+         char header[4096];
+         read_screen(header, sizeof(header));
+         assert(strstr(header, "DISPLAY s=10 open=1/1 rc=0 copy=7/0"));
+         assert(strstr(header, "UC backboardd[77] t=0 F=1/0"));
+         assert(strstr(header, "M=8/9 s=6 p=2 rc=NA V=0/0 v=0"));
+         assert(strstr(header, "ROOT setconf returned"));
++        assert(strstr(header, "BB p=77 s=1/1 pc=1d5800123 lr=100123456"));
++        assert(strstr(header, "SB absent in completed pass"));
++        assert(strstr(header, "FD p=89 s=1/1 pc=1d5800789 lr=100564321"));
+         poll(NULL, NULL);
+         read_screen(header, sizeof(header));
+         assert(strstr(header, "DISPLAY s=10 open=1/1 rc=0 copy=7/0"));
+@@ -117,7 +138,7 @@
+         assert(!panic_clipped && panic_content_rows > 0 && panic_content_rows <= 30);
+         char screen[16384];
+         read_screen(screen, sizeof(screen));
+-        assert(strstr(screen, "XNU PANIC / RUN66"));
++        assert(strstr(screen, "XNU PANIC / RUN67"));
+         assert(strstr(screen, "PC=10036d82c LR=10036d82c"));
+         assert(strstr(screen, "FIRST BRK watchdogd[50]"));
+         assert(strstr(screen, "EXIT watchdogd[108]"));
+@@ -126,6 +147,8 @@
+         assert(strstr(screen, "DISPLAY s=10 open=1/1 rc=0 copy=7/0"));
+         assert(strstr(screen, "UC backboardd[77] t=0 F=1/0"));
+         assert(strstr(screen, "M=8/9 s=6 p=2 rc=NA V=0/0 v=0"));
++        assert(strstr(screen, "UI pass=12 seen=4 w=0:FD RPC=0/NA"));
++        assert(strstr(screen, "BB p=77 s=1/1 pc=1d5800123 lr=100123456"));
+         assert(strstr(screen, "last: watchdogd[50]: exec load_machfile enter"));
+         const char *removed[] = {"CRITICAL HOOK", "EXIT HOOK", "INIT CACHE", "DISCOVERY", "KEYBAGD",
+             "EPHEMERAL", "RECENT STAGES", "SP=", "x16=", "x0 text (best effort)", "old cache"};
+--- a/drivers/Display/FairladyDisplay.cpp
++++ b/drivers/Display/FairladyDisplay.cpp
+@@ -18,6 +18,7 @@
+ int boot_progress_prepare_scanout(void);
+ void boot_progress_cancel_scanout(void);
+ void boot_progress_stage(const char *);
++void native_ui_probe_start(void);
+ volatile uint32_t native_legacy_stage;
+ volatile int native_legacy_meta_status = -1;
+ volatile int native_legacy_surface_status = -1;
+@@ -27,6 +28,9 @@
+ volatile int native_legacy_client_status = -1;
+ volatile uint32_t native_legacy_open_returns;
+ volatile int native_legacy_open_status = -1;
++volatile uint32_t native_legacy_rpc_calls;
++volatile int native_legacy_rpc_status = -1;
++volatile uint32_t native_legacy_rpc_selector;
+ volatile uint32_t native_legacy_swap_validation_calls;
+ volatile uint32_t native_legacy_swap_validation_reason;
+ volatile uint32_t native_legacy_transfer_calls;
+@@ -46,17 +50,35 @@
+ static int clientPid;
+ static uint32_t clientType;
+ static char clientName[16];
++static uint64_t clientIds[8];
++
++static bool isDisplayClient(IOUserClient *client)
++{
++    if (!client) return false;
++    IOService *provider = client->getProvider();
++    if (provider && provider->metaCast("NativeLegacyDisplay")) return true;
++    uint64_t identifier = client->getRegistryEntryID();
++    if (identifier) for (uint64_t known : clientIds) if (known == identifier) return true;
++    return false;
++}
+ 
+ extern "C" uint32_t native_legacy_userclient_enter(IOUserClient *client, uint32_t kind, uint32_t selector)
+ {
+-    IOService *provider = client ? client->getProvider() : nullptr;
+-    if (!provider || !provider->metaCast("NativeLegacyDisplay")) return 0;
++    if (!isDisplayClient(client)) return 0;
+     return display_trace_begin(&clientTrace, kind, selector, proc_selfpid());
+ }
+ 
+ extern "C" void native_legacy_userclient_step(uint32_t token, uint32_t phase, IOReturn status)
+ {
+     display_trace_step(&clientTrace, token, phase, status);
++}
++
++extern "C" void native_legacy_rpc_observed(IOUserClient *client, uint32_t selector, IOReturn status)
++{
++    if (!isDisplayClient(client)) return;
++    native_legacy_rpc_selector = selector;
++    native_legacy_rpc_status = status;
++    native_legacy_rpc_calls = native_legacy_rpc_calls + 1;
+ }
+ 
+ extern "C" void native_legacy_open_observed(IOService *service, IOReturn status)
+@@ -185,6 +207,9 @@
+     if (started) {
+         activeDisplay = display;
+         native_legacy_stage = 10;
++#if defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++        native_ui_probe_start();
++#endif
+         boot_progress_stage("DISPLAY: GOP MobileFramebuffer published");
+     } else {
+         native_legacy_stage = 6;
+@@ -253,8 +278,10 @@
+     proc_selfname(clientName, sizeof(clientName));
+     native_legacy_client_calls = native_legacy_client_calls + 1;
+ }
+-extern "C" void native_legacy_client_observed(IOReturn status, IOUserClient *)
+-{
++extern "C" void native_legacy_client_observed(IOReturn status, IOUserClient *client)
++{
++    if (status == kIOReturnSuccess && client)
++        clientIds[native_legacy_client_returns % 8] = client->getRegistryEntryID();
+     native_legacy_client_status = status;
+     native_legacy_client_returns = native_legacy_client_returns + 1;
+ }
+--- a/drivers/Display/README.md
++++ b/drivers/Display/README.md
+@@ -60,3 +60,23 @@
+ The progress page shows three bounded lines at most once per second, skips
+ unchanged lines, and prints the initial sentinel as `NA`. See
+ `docs/run66-display-trace.md` for field definitions and test boundaries.
++
++Run 66 hardware confirms a successful open by `IOMFB_FDR_…`, not a compositor
++open. Run 67 additionally observes each of the three common method dispatch
++filter decisions without changing them. This does not cover MIG rejection,
++earlier argument validation, traps or every possible IOKit operation. A zero
++counter is not proof that userspace sent no requests. Filtering also recognizes
++the unique registry IDs of the last eight successfully constructed owned
++clients, without retaining clients or depending on recyclable object addresses.
++
++`UiProcessProbe.c` adapts the isolated worker/nonblocking publication design of
++sheng's `BootProcessProbe.c` at `08cde20edc3254ed6f7df8d0f5384fb887786e8f`.
++It instead obtains one referenced BSD thread under `proc_lock`, rather than
++walking a raw `proc_task` thread list across exec transitions. It records saved
++registers only for a waiting, non-runnable thread, never suspends a process, and
++uses a try-lock for scheduler/task state. Map references survive collection;
++at most two small dyld metadata reads per selected process occur only after
++`proc_iterate` releases its process references. Capture may wait, but only its
++separate five-second worker does so; the renderer copies complete snapshots
++without waiting. These are observations, not replacements for missing devices.
++See `docs/run67-ui-state.md` for the sampled roles, interpretation and limits.
+--- /dev/null
++++ b/drivers/Display/UiProcessProbe.c
+@@ -0,0 +1,197 @@
++#include <kern/task.h>
++#include <kern/thread.h>
++#include <kern/simple_lock.h>
++#include <kern/sched_prim.h>
++#include <kern/clock.h>
++#include <kern/misc_protos.h>
++#include <machine/machine_routines.h>
++#include <arm/thread.h>
++#include <vm/vm_map.h>
++#include <string.h>
++
++struct proc;
++typedef struct proc *proc_t;
++extern char *proc_best_name(proc_t);
++extern int proc_pid(proc_t);
++extern void proc_lock(proc_t);
++extern void proc_unlock(proc_t);
++extern thread_t proc_thread(proc_t);
++extern void proc_iterate(unsigned, int (*)(proc_t, void *), void *, int (*)(proc_t, void *), void *);
++
++enum { UI_PROCESSES = 4 };
++struct UiProcessState {
++    int pid;
++    unsigned sampled, state, slide, image_error;
++    uint64_t pc, lr, trap, continuation, image;
++};
++
++static const char *uiNames[UI_PROCESSES] = {"backboardd", "SpringBoard", "launchd", "IOMFB_FDR_Loader"};
++static const char *uiLabels[UI_PROCESSES] = {"BB", "SB", "LD", "FD"};
++static struct UiProcessState uiDraft[UI_PROCESSES], uiPublished[UI_PROCESSES], uiSnapshot[UI_PROCESSES];
++static vm_map_t uiMaps[UI_PROCESSES];
++static uint64_t uiImages[UI_PROCESSES];
++static unsigned uiStarted, uiPublishLock;
++static unsigned uiPublishedPasses, uiPublishedSeen;
++volatile unsigned native_ui_passes, native_ui_seen, native_ui_worker, native_ui_target;
++extern volatile uint32_t native_legacy_rpc_calls;
++extern volatile int native_legacy_rpc_status;
++
++static unsigned uiIndex(proc_t process)
++{
++    const char *name = proc_best_name(process);
++    for (unsigned index = 0; index < UI_PROCESSES; index++)
++        if (!strcmp(name, uiNames[index])) return index;
++    return UI_PROCESSES;
++}
++
++static int uiSelected(proc_t process, void *unused)
++{
++    (void)unused;
++    return uiIndex(process) < UI_PROCESSES;
++}
++
++static int uiUserAddress(uint64_t address, size_t size)
++{
++    return address >= 0x100000000ULL && address < 0x8000000000ULL && size <= 0x8000000000ULL - address;
++}
++
++static int uiCaptureProcess(proc_t process, void *unused)
++{
++    (void)unused;
++    unsigned index = uiIndex(process);
++    if (index == UI_PROCESSES || uiDraft[index].pid) return 0;
++    native_ui_target = index;
++    struct UiProcessState *record = &uiDraft[index];
++    record->pid = proc_pid(process);
++    native_ui_worker = 2;
++    proc_lock(process);
++    thread_t thread = proc_thread(process);
++    if (thread) thread_reference(thread);
++    proc_unlock(process);
++    if (!thread) return 0;
++    native_ui_worker = 3;
++    bool interrupts = ml_set_interrupts_enabled(false);
++    if (simple_lock_try(&thread->sched_lock, &thread_lck_grp)) {
++        record->sampled = 1;
++        record->state = thread->state;
++        record->continuation = (uint64_t)thread->continuation;
++        arm_saved_state_t *registers = thread->machine.upcb;
++        if ((record->state & TH_WAIT) && !(record->state & TH_RUN) && registers && is_saved_state64(registers)) {
++            record->pc = get_saved_state_pc(registers);
++            record->lr = get_saved_state_lr(registers);
++            record->trap = get_saved_state_reg(registers, 16);
++        }
++        thread_unlock(thread);
++    }
++    ml_set_interrupts_enabled(interrupts);
++    task_t task = get_threadtask(thread);
++    vm_map_t map = VM_MAP_NULL;
++    uint64_t images = 0;
++    if (task && task_lock_try(task)) {
++        record->slide = task->task_shared_region_slide;
++        images = task_get_all_image_info_addr(task);
++        map = task->map;
++        if (map) vm_map_reference(map);
++        task_unlock(task);
++    }
++    thread_deallocate(thread);
++    uiMaps[index] = map;
++    uiImages[index] = images;
++    return 0;
++}
++
++static void uiReadImage(unsigned index)
++{
++    struct UiProcessState *record = &uiDraft[index];
++    vm_map_t map = uiMaps[index];
++    uint64_t images = uiImages[index];
++    native_ui_worker = 4;
++    native_ui_target = index;
++    record->image_error = 1;
++    if (map) {
++        struct { uint32_t version, count; uint64_t array; } info = {0};
++        uint64_t image = 0;
++        if (uiUserAddress(images, sizeof(info)) &&
++            vm_map_read_user(map, images, &info, sizeof(info)) == KERN_SUCCESS &&
++            info.count && info.count < 4096 && uiUserAddress(info.array, sizeof(image)) &&
++            vm_map_read_user(map, info.array, &image, sizeof(image)) == KERN_SUCCESS &&
++            uiUserAddress(image, 32)) {
++            record->image = image;
++            record->image_error = 0;
++        }
++        vm_map_deallocate(map);
++        uiMaps[index] = VM_MAP_NULL;
++    }
++}
++
++static void uiCapture(void)
++{
++    native_ui_worker = 1;
++    memset(uiDraft, 0, sizeof(uiDraft));
++    proc_iterate(5, uiCaptureProcess, NULL, uiSelected, NULL);
++    for (unsigned index = 0; index < UI_PROCESSES; index++) uiReadImage(index);
++    unsigned seen = 0;
++    for (unsigned index = 0; index < UI_PROCESSES; index++) seen += uiDraft[index].pid != 0;
++    if (!__atomic_exchange_n(&uiPublishLock, 1, __ATOMIC_ACQUIRE)) {
++        memcpy(uiPublished, uiDraft, sizeof(uiPublished));
++        uiPublishedPasses++;
++        uiPublishedSeen = seen;
++        __atomic_store_n(&uiPublishLock, 0, __ATOMIC_RELEASE);
++    }
++    native_ui_worker = 0;
++}
++
++void native_ui_snapshot(void)
++{
++    if (__atomic_exchange_n(&uiPublishLock, 1, __ATOMIC_ACQUIRE)) return;
++    memcpy(uiSnapshot, uiPublished, sizeof(uiSnapshot));
++    native_ui_passes = uiPublishedPasses;
++    native_ui_seen = uiPublishedSeen;
++    __atomic_store_n(&uiPublishLock, 0, __ATOMIC_RELEASE);
++}
++
++void native_ui_progress_line(unsigned line, char *buffer, size_t capacity)
++{
++    if (!line) {
++        char status[12];
++        if (native_legacy_rpc_status == -1) strlcpy(status, "NA", sizeof(status));
++        else snprintf(status, sizeof(status), "%x", (unsigned)native_legacy_rpc_status);
++        snprintf(buffer, capacity, "UI pass=%u seen=%u w=%u:%s RPC=%u/%s",
++                 native_ui_passes, native_ui_seen, native_ui_worker,
++                 uiLabels[native_ui_target % UI_PROCESSES], native_legacy_rpc_calls, status);
++        return;
++    }
++    unsigned index = (line - 1) / 2;
++    if (index >= UI_PROCESSES) { if (capacity) buffer[0] = 0; return; }
++    const struct UiProcessState *record = &uiSnapshot[index];
++    if (line & 1) {
++        if (!record->pid) snprintf(buffer, capacity, "%s absent in completed pass", uiLabels[index]);
++        else snprintf(buffer, capacity, "%s p=%d s=%x/%u pc=%llx lr=%llx", uiLabels[index],
++                      record->pid, record->state, record->sampled,
++                      (unsigned long long)record->pc, (unsigned long long)record->lr);
++    } else {
++        snprintf(buffer, capacity, "b=%llx +=%x t=%lld C=%llx",
++                 (unsigned long long)record->image, record->slide,
++                 (long long)record->trap, (unsigned long long)record->continuation);
++    }
++}
++
++static void uiWorker(void *unused, wait_result_t result)
++{
++    (void)unused; (void)result;
++    thread_set_thread_name(current_thread(), "fairlady_ui_probe");
++    for (;;) {
++        uiCapture();
++        assert_wait_timeout((event_t)&native_ui_worker, THREAD_UNINT, 5000, NSEC_PER_MSEC);
++        thread_block(THREAD_CONTINUE_NULL);
++    }
++}
++
++void native_ui_probe_start(void)
++{
++    if (uiStarted) return;
++    uiStarted = 1;
++    thread_t worker = THREAD_NULL;
++    if (kernel_thread_start(uiWorker, NULL, &worker) == KERN_SUCCESS) thread_deallocate(worker);
++    else native_ui_worker = 5;
++}
+--- a/scripts/build-fairlady-display.py
++++ b/scripts/build-fairlady-display.py
+@@ -215,13 +215,39 @@
+     command += ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-unnecessary-virtual-specifier',
+                 '-Wno-c99-designator', '-Wno-reorder-init-list', '-Wno-deprecated-enum-enum-conversion',
+                 '-I', str(ROOT / '.cache/xnu-work/osfmk')]
++    trace = os.environ.get('XNU_NATIVE_LEGACY_TRACE', '0')
++    require(trace in ('0', '1'), 'Invalid Legacy trace build mode')
++    command += ['-DXNU_NATIVE_LEGACY_TRACE=' + trace]
+     (OUTPUT / 'fairlady-compile-command.json').write_text(json.dumps(command, indent=2) + '\n')
+     run(command, cwd=record['directory'])
++    process_record = json.loads((ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/osfmk/DEVELOPMENT/startup.o.json')
++                                .read_text().strip().rstrip(','))
++    process_command = []
++    arguments = process_record['arguments']
++    index = 0
++    while index < len(arguments):
++        argument = arguments[index]
++        if argument == process_record['file']:
++            process_command.append(str(ROOT / 'drivers/Display/UiProcessProbe.c'))
++        elif argument in ('-o', '-MF', '-MT', '-MJ'):
++            if argument == '-o': process_command.extend(['-o', str(OUTPUT / 'UiProcessProbe.o')])
++            index += 1
++        elif argument == '-Xclang' and arguments[index + 1].startswith('-W'):
++            index += 1
++        elif not argument.startswith('-W'):
++            process_command.append(argument)
++        index += 1
++    process_command += ['-Wall', '-Wextra', '-Werror', '-mgeneral-regs-only',
++                        '-I', str(ROOT / '.cache/xnu-work/osfmk')]
++    (OUTPUT / 'ui-compile-command.json').write_text(json.dumps(process_command, indent=2) + '\n')
++    run(process_command, cwd=process_record['directory'])
+     archive = OUTPUT / 'libNativeLegacyDisplay.late.a'
+     archive.unlink(missing_ok=True)
+-    run(['xcrun', 'ar', 'rcs', archive, late, OUTPUT / 'original-bindings.o', OUTPUT / 'FairladyDisplay.o'])
++    archive_objects = [late, OUTPUT / 'original-bindings.o', OUTPUT / 'FairladyDisplay.o']
++    if trace == '1': archive_objects.append(OUTPUT / 'UiProcessProbe.o')
++    run(['xcrun', 'ar', 'rcs', archive, *archive_objects])
+     sources = [ROOT / name for name in ('drivers/Display/LegacyABI.template.h', 'drivers/Display/DisplayTrace.h',
+-               'drivers/Display/FairladyDisplay.cpp', 'drivers/GopFramebuffer/NativeLegacyDisplay.cpp',
++               'drivers/Display/FairladyDisplay.cpp', 'drivers/Display/UiProcessProbe.c', 'drivers/GopFramebuffer/NativeLegacyDisplay.cpp',
+                'drivers/GopFramebuffer/NativeLegacyRequest.h', 'scripts/build-fairlady-display.py')]
+     report = {
+         'archive_sha256': digest(archive), 'source_sha256': {str(path.relative_to(ROOT)): digest(path) for path in sources},
+@@ -232,6 +258,7 @@
+         'generated_abi_sha256': digest(OUTPUT / 'OriginalLegacyFramebufferABI.h'),
+         'runtime_metadata_checked_before_allocation': True, 'original_instructions_modified': False,
+         'gpu_acceleration_enabled': False, 'hardware_tested': False,
++        'client_trace_enabled': trace == '1', 'ui_worker_enabled': trace == '1',
+     }
+     (OUTPUT / 'build-report.json').write_text(json.dumps(report, indent=2) + '\n')
+     print('PASS: exact original display ABI, upstream GOP backend and fairlady CPU scanout archive')
+--- a/scripts/test-fairlady-display-trace.py
++++ b/scripts/test-fairlady-display-trace.py
+@@ -2,6 +2,7 @@
+ """Exercise the actual XNU dispatch wrapper and owned display filter on the host."""
+ import argparse
+ from pathlib import Path
++import re
+ import subprocess
+ import tempfile
+ 
+@@ -28,15 +29,23 @@
+     wrapper = function(source, 'IOUserClient::callExternalMethod', 'IOReturn\n')
+     enter = function(adapter, 'native_legacy_userclient_enter', 'extern "C" uint32_t ')
+     step = function(adapter, 'native_legacy_userclient_step', 'extern "C" void ')
++    classifier = function(adapter, 'isDisplayClient', 'static bool ')
++    rpc = function(adapter, 'native_legacy_rpc_observed', 'extern "C" void ')
++    decisions = re.findall(r'#if \(DEVELOPMENT \|\| DEBUG\)[^\n]+\n\tnative_legacy_rpc_observed[^\n]+\n#endif\n\n\tif \(kIOReturnSuccess == ret\) \{\n\t\tret = client->callExternalMethod\([^\n]+\);\n\t\}', source)
++    if len(decisions) != 3:
++        raise AssertionError('Expected all three original method/filter decision observations')
+     fixture = r'''
+ #include <cassert>
+ #include <cstring>
+ #include "DisplayTrace.h"
+ using IOReturn = int;
+-enum { kIPCLockNone, kIPCLockRead, kIPCLockWrite };
++enum { kIPCLockNone, kIPCLockRead, kIPCLockWrite, kIOReturnSuccess = 0 };
+ struct IOExternalMethodArguments { unsigned marker; };
+ struct IOExternalMethodArgumentsOpaque {};
+ static DisplayTrace clientTrace;
++static uint64_t clientIds[8];
++static volatile uint32_t native_legacy_rpc_calls, native_legacy_rpc_selector;
++static volatile int native_legacy_rpc_status = -1;
+ static bool matched;
+ static int proc_selfpid() { return 77; }
+ static void expectPhase(unsigned phase) {
+@@ -55,7 +64,9 @@
+     bool defaultLocking = true, defaultLockingSingleThreadExternalMethod = false, uc2022 = false;
+     IOService *provider = nullptr;
+     unsigned enters = 0, exits = 0, calls = 0;
++    uint64_t identifier = 0;
+     IOService *getProvider() { return provider; }
++    uint64_t getRegistryEntryID() { return identifier; }
+     void ipcEnter(int lock) { assert(lock == (defaultLocking ? kIPCLockRead : kIPCLockNone)); enters++; expectPhase(1); }
+     void ipcExit(int lock) { assert(lock == (defaultLocking ? kIPCLockRead : kIPCLockNone)); exits++; expectPhase(3); }
+     IOReturn externalMethod(uint32_t selector, IOExternalMethodArguments *args) {
+@@ -71,7 +82,9 @@
+     }
+ };
+ '''
+-    fixture += '\n'.join((enter, step, wrapper))
++    fixture += '\n'.join((classifier, enter, step, rpc, wrapper))
++    fixture += '\nIOReturn filterThenDispatch(IOUserClient *client, uint32_t selector, IOExternalMethodArguments &args, IOReturn ret) {\n'
++    fixture += decisions[0] + '\nreturn ret;\n}\n'
+     fixture += r'''
+ int main() {
+     IOService display, unrelated;
+@@ -95,6 +108,23 @@
+     client.provider = nullptr;
+     assert(!native_legacy_userclient_enter(&client, 0, 6));
+     assert(!native_legacy_userclient_enter(nullptr, 0, 6));
++    clientIds[0] = 123;
++    client.identifier = 123;
++    uint32_t identityToken = native_legacy_userclient_enter(&client, 0, 6);
++    assert(identityToken);
++    native_legacy_userclient_step(identityToken, 4, 0);
++    client.identifier = 124;
++    assert(!native_legacy_userclient_enter(&client, 0, 6));
++    client.provider = &display;
++    matched = true;
++    IOExternalMethodArguments args = {42};
++    unsigned previousCalls = client.calls;
++    assert(filterThenDispatch(&client, 6, args, (int)0xe00002c1U) == (int)0xe00002c1U);
++    assert(client.calls == previousCalls && args.marker == 42);
++    if (XNU_NATIVE_LEGACY_TRACE) assert(native_legacy_rpc_calls == 1 && native_legacy_rpc_status == (int)0xe00002c1U && native_legacy_rpc_selector == 6);
++    assert(filterThenDispatch(&client, 6, args, 0) == (int)0xe00002d5U);
++    assert(client.calls == previousCalls + 1 && args.marker == 43);
++    assert(native_legacy_rpc_calls == (XNU_NATIVE_LEGACY_TRACE ? 2 : 0));
+ }
+ '''
+     with tempfile.TemporaryDirectory(prefix='fairlady-display-trace-') as directory:
+--- /dev/null
++++ b/scripts/test-fairlady-ui-probe.py
+@@ -0,0 +1,129 @@
++#!/usr/bin/env python3
++"""Exercise the actual UI probe with reference/lock and blocked-worker controls."""
++from pathlib import Path
++import subprocess
++import tempfile
++
++
++ROOT = Path(__file__).resolve().parents[1]
++PREFIX = r'''
++#include <assert.h>
++#include <stdint.h>
++#include <stdbool.h>
++#include <stdio.h>
++#include <string.h>
++#include <pthread.h>
++typedef int wait_result_t;
++typedef void *event_t;
++enum { THREAD_UNINT=0, NSEC_PER_MSEC=1000000, THREAD_CONTINUE_NULL=0, TH_WAIT=1, TH_RUN=4, KERN_SUCCESS=0 };
++#define THREAD_NULL NULL
++#define VM_MAP_NULL NULL
++struct saved {uint64_t pc,lr,trap;};
++typedef struct saved arm_saved_state_t;
++struct map {unsigned references;bool fail;};
++typedef struct map *vm_map_t;
++struct task {unsigned task_shared_region_slide;bool busy;vm_map_t map;uint64_t images;};
++typedef struct task *task_t;
++struct thread {bool sched_lock;unsigned state,references;void (*continuation)(void);struct {arm_saved_state_t *upcb;} machine;task_t task;};
++typedef struct thread *thread_t;
++struct proc {const char *name;int pid;bool locked;thread_t thread;};
++static struct proc processes[4];
++static unsigned processCount,readCalls,spawnCalls;
++static bool interrupts=true;
++static bool inCallback;
++static int thread_lck_grp;
++volatile uint32_t native_legacy_rpc_calls;
++volatile int native_legacy_rpc_status=-1;
++static pthread_mutex_t gate=PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t changed=PTHREAD_COND_INITIALIZER;
++static bool hold,entered;
++char *proc_best_name(struct proc *process){return (char *)process->name;}
++int proc_pid(struct proc *process){return process->pid;}
++void proc_lock(struct proc *process){assert(interrupts&&!process->locked);process->locked=true;}
++void proc_unlock(struct proc *process){assert(interrupts&&process->locked);process->locked=false;}
++thread_t proc_thread(struct proc *process){assert(process->locked);return process->thread;}
++static void thread_reference(thread_t thread){assert(interrupts);thread->references++;}
++static void thread_deallocate(thread_t thread){assert(interrupts&&thread->references);thread->references--;}
++static bool ml_set_interrupts_enabled(bool enabled){bool old=interrupts;interrupts=enabled;return old;}
++static bool simple_lock_try(bool *lock,int *group){assert(!interrupts&&group==&thread_lck_grp);if(*lock)return false;*lock=true;return true;}
++static void thread_unlock(thread_t thread){assert(!interrupts&&thread->sched_lock);thread->sched_lock=false;}
++static bool is_saved_state64(arm_saved_state_t *registers){(void)registers;return true;}
++static uint64_t get_saved_state_pc(arm_saved_state_t *registers){return registers->pc;}
++static uint64_t get_saved_state_lr(arm_saved_state_t *registers){return registers->lr;}
++static uint64_t get_saved_state_reg(arm_saved_state_t *registers,unsigned index){assert(index==16);return registers->trap;}
++static task_t get_threadtask(thread_t thread){assert(interrupts&&thread->references);return thread->task;}
++static bool task_lock_try(task_t task){assert(interrupts);if(task->busy)return false;task->busy=true;return true;}
++static void task_unlock(task_t task){assert(interrupts&&task->busy);task->busy=false;}
++static uint64_t task_get_all_image_info_addr(task_t task){assert(task->busy);return task->images;}
++static void vm_map_reference(vm_map_t map){assert(interrupts);map->references++;}
++static void vm_map_deallocate(vm_map_t map){assert(interrupts&&map->references);map->references--;}
++static int vm_map_read_user(vm_map_t map,uint64_t address,void *buffer,size_t size){
++ assert(interrupts&&map->references&&!inCallback);readCalls++;if(map->fail)return 1;
++ if(address==0x100000100ULL){assert(size==16);uint64_t info[2]={((uint64_t)1<<32)|15,0x100000200ULL};memcpy(buffer,info,size);return 0;}
++ assert(address==0x100000200ULL&&size==8);uint64_t image=0x100100000ULL;memcpy(buffer,&image,8);return 0;
++}
++void proc_iterate(unsigned flags,int(*capture)(struct proc *,void *),void *arg,int(*filter)(struct proc *,void *),void *filterArg){
++ assert(flags==5&&interrupts);assert(!pthread_mutex_lock(&gate));
++ if(hold){entered=true;assert(!pthread_cond_broadcast(&changed));}
++ while(hold)assert(!pthread_cond_wait(&changed,&gate));assert(!pthread_mutex_unlock(&gate));
++ for(unsigned index=0;index<processCount;index++)if(filter(&processes[index],filterArg)){inCallback=true;assert(capture(&processes[index],arg)==0);inCallback=false;}
++}
++static size_t strlcpy(char *destination,const char *source,size_t capacity){size_t length=strlen(source);if(capacity)snprintf(destination,capacity,"%s",source);return length;}
++static struct thread kernelWorker;
++static thread_t current_thread(void){return &kernelWorker;}
++static void thread_set_thread_name(thread_t thread,const char *name){assert(thread==&kernelWorker&&!strcmp(name,"fairlady_ui_probe"));}
++static void assert_wait_timeout(event_t event,int state,int count,int unit){assert(event&&state==0&&count==5000&&unit==1000000);}
++static void thread_block(int continuation){assert(continuation==0);}
++static int kernel_thread_start(void(*worker)(void *,wait_result_t),void *arg,thread_t *thread){assert(worker&&!arg);spawnCalls++;kernelWorker.references=1;*thread=&kernelWorker;return 0;}
++'''
++TEST = r'''
++static void *captureWorker(void *unused){(void)unused;uiCapture();return NULL;}
++int main(void){
++ uiCapture();native_ui_snapshot();assert(native_ui_passes==1&&!native_ui_seen);
++ char line[96];native_ui_progress_line(1,line,sizeof(line));assert(strstr(line,"absent"));
++ struct saved registers={0x1d5800123ULL,0x100123456ULL,(uint64_t)-31};
++ struct saved before=registers;
++ struct map map={0};struct task task={.task_shared_region_slide=0x362000,.map=&map,.images=0x100000100ULL};
++ struct thread thread={.state=TH_WAIT,.machine={&registers},.task=&task};
++ processes[0]=(struct proc){"backboardd",77,false,&thread};processCount=1;
++ uiCapture();native_ui_snapshot();assert(native_ui_seen==1&&!thread.references&&!map.references&&!task.busy&&!thread.sched_lock&&interrupts);
++ assert(!memcmp(&before,&registers,sizeof(before))&&readCalls==2);
++ processes[1]=(struct proc){"backboardd",88,false,&thread};processCount=2;
++ uiCapture();native_ui_snapshot();assert(uiSnapshot[0].pid==77&&!map.references&&!thread.references&&readCalls==4);processCount=1;
++ native_ui_progress_line(1,line,sizeof(line));assert(strstr(line,"BB p=77 s=1/1 pc=1d5800123 lr=100123456"));
++ native_ui_progress_line(2,line,sizeof(line));assert(strstr(line,"b=100100000 +=362000 t=-31"));
++ thread.state=TH_RUN;uiCapture();native_ui_snapshot();assert(!uiSnapshot[0].pc&&uiSnapshot[0].sampled);
++ thread.state=TH_WAIT;thread.sched_lock=true;uiCapture();native_ui_snapshot();assert(!uiSnapshot[0].sampled&&thread.sched_lock&&interrupts);thread.sched_lock=false;
++ task.busy=true;uiCapture();native_ui_snapshot();assert(task.busy&&!uiSnapshot[0].image&&!thread.references);task.busy=false;
++ map.fail=true;uiCapture();native_ui_snapshot();assert(uiSnapshot[0].image_error&&!map.references&&!thread.references);map.fail=false;
++ unsigned reads=readCalls;task.images=0x100;uiCapture();native_ui_snapshot();assert(readCalls==reads&&!uiSnapshot[0].image);task.images=0x100000100ULL;
++ assert(!uiUserAddress(UINT64_MAX,32)&&!uiUserAddress(0x7fffffffffULL,32));
++ uiCapture();native_ui_snapshot();struct UiProcessState snapshot[UI_PROCESSES];memcpy(snapshot,uiSnapshot,sizeof(snapshot));
++ assert(!pthread_mutex_lock(&gate));hold=true;entered=false;assert(!pthread_mutex_unlock(&gate));
++ pthread_t worker;assert(!pthread_create(&worker,NULL,captureWorker,NULL));
++ assert(!pthread_mutex_lock(&gate));while(!entered)assert(!pthread_cond_wait(&changed,&gate));assert(!pthread_mutex_unlock(&gate));
++ for(unsigned index=0;index<1000;index++){native_ui_snapshot();native_ui_progress_line(1,line,sizeof(line));assert(!memcmp(snapshot,uiSnapshot,sizeof(snapshot)));}
++ assert(!pthread_mutex_lock(&gate));hold=false;assert(!pthread_cond_broadcast(&changed));assert(!pthread_mutex_unlock(&gate));assert(!pthread_join(worker,NULL));
++ uiPublishLock=1;native_ui_snapshot();assert(!memcmp(snapshot,uiSnapshot,sizeof(snapshot)));uiPublishLock=0;
++ native_ui_probe_start();native_ui_probe_start();assert(spawnCalls==1&&!kernelWorker.references);
++ processCount=0;uiCapture();native_ui_snapshot();assert(!native_ui_seen&&!uiSnapshot[0].pid);
++ puts("PASS: actual UI probe, first-thread reference/lock discipline, unchanged registers, runnable/busy/fault controls, bounded reads and blocked-worker isolation");
++}
++'''
++
++
++def main():
++    source = (ROOT / 'drivers/Display/UiProcessProbe.c').read_text()
++    body = source[source.index('struct proc;'):]
++    with tempfile.TemporaryDirectory(prefix='fairlady-ui-probe-') as directory:
++        directory = Path(directory)
++        fixture = directory / 'probe.c'
++        fixture.write_text(PREFIX + body + TEST)
++        binary = directory / 'probe'
++        subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-Wno-misleading-indentation',
++                        '-fsanitize=address,undefined', '-pthread', str(fixture), '-o', str(binary)], check=True)
++        subprocess.run([str(binary)], check=True, timeout=30)
++
++
++if __name__ == '__main__':
++    main()

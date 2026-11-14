@@ -1,0 +1,64 @@
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -111,6 +111,8 @@
+ extern void native_ui_progress_line(unsigned, char *, size_t) __attribute__((weak));
+ extern void native_lsd_storage_line(char *, size_t) __attribute__((weak));
+ extern void native_aks_progress_line(char *, size_t);
++extern void fairlady_input_start(void);
++extern void fairlady_input_progress_line(char *, size_t);
+ extern unsigned long cs_native4k_full_blocks __attribute__((weak));
+ extern unsigned long cs_native4k_ready_blobs __attribute__((weak));
+ extern uint64_t native_init_cache_syscalls __attribute__((weak));
+@@ -660,7 +662,7 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN106 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN107 / 21H461");
+     value_raw("caller", caller);
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+@@ -762,7 +764,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN106 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN107 / 21H461"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -828,7 +830,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN106 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN107 / 21H461");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -859,7 +861,7 @@
+ {
+     (void)unused0; (void)unused1;
+     if (panic_state) return;
+-    if (native_ui_snapshot) native_ui_snapshot();
++    fairlady_input_start();
+     uint64_t flags = irq_save();
+     if (framebuffer && !busy && !scanout_owned) {
+         busy = 1;
+@@ -971,7 +973,7 @@
+                      ui_exits[0].failures, ui_exits[1].count, ui_exits[1].failures,
+                      ui_exits[2].count, ui_exits[2].failures);
+         else
+-            snprintf(buffer, capacity, "RUN106 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF",
++            snprintf(buffer, capacity, "RUN107 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF",
+                      (unsigned long long)(handoff_memory_size >> 20),
+                      (unsigned long long)((&mem_size ? mem_size : 0) >> 20),
+                      native_owner_data_stage, native_owner_data_status, native_owner_initial_var_entries);
+@@ -1078,6 +1080,7 @@
+     for (unsigned line = 0; line < HUD_ROWS; line++) {
+         char message[96] = {0};
+         if (!line) native_legacy_scanout_line(message, sizeof(message));
++        else if (line == 1) fairlady_input_progress_line(message, sizeof(message));
+         else if (XNU_FAIRLADY_UI_ROLE_PROBE && line >= 2)
+             scanout_service_line(line - 2, message, sizeof(message));
+         else if (native_legacy_wire_progress_line)

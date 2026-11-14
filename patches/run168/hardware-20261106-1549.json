@@ -1,0 +1,16 @@
+{
+  "run": 168,
+  "image": "2026-11-06-15-49-04-633.jpg",
+  "image_sha256": "8666a8bc0e555f83e5947f11f026f30db38aff3c115ed421a89f7658895c1175",
+  "boot_sha256": "6984554323d24bd36bc204f4cce0540264967196d49a2f9d40b10d8b2bfd76f6",
+  "alive_visible_hex": "4",
+  "last_checkpoint": "GPUX live s=26 TX=83 v=1300b83 B=2",
+  "outcome": "900e",
+  "outcome_evidence": "User explicitly confirms this Run168 entered 900e.",
+  "raw_header": {"sequence": 19, "words": 11, "id": 131},
+  "qualification": "TX is a pre-transfer drawing point. Run168 intentionally defers publish/notify/ACK/BUSY painting. It is not a fault PC or evidence of regression.",
+  "gpu_fault_visible": false,
+  "smmu_clean_proven": false,
+  "cp_execution_proven": false,
+  "gpu_rendering_qualified": false
+}

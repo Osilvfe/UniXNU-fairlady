@@ -1,0 +1,11 @@
+--- a/IOUserClient.cpp
++++ b/IOUserClient.cpp
+@@ -6503,6 +6503,7 @@
+ 				}
+ 			}
+ 
++			fairlady_gpu_surface_observed(userClient, args->index, result);
+ 			iokit_remove_connect_reference(userClient);
+ 		} else {
+ 			OSSafeReleaseNULL(ref_current_task);
+

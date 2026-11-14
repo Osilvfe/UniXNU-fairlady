@@ -1,0 +1,22 @@
+{
+  "board.toml": "4a4b40e58acffa752580e00589ba1f23b628d895f26c24d53ec95515dc24d241",
+  "configs/fairlady_defconfig": "f060e1895ec02987ae9111a8a6bb86984e442aba942d62afa535559acf7c0538",
+  "drivers/BootProgress/BootProgress.c": "4f7ba7070c6c518f95a6dd572ca336989c622707775ced1866af8602de11aff5",
+  "drivers/BootProgress/Test/console.c": "8ddfa320af244d7d08ebf99c40ee25109da0c77fa0e486b44178ff923651054f",
+  "drivers/BootProgress/Test/user-trap.c": "673b0987562014de1035625631de24bc888f2a13f081e9f34cc323aceca10938",
+  "drivers/WatchdogCompat/NativeWatchdogCompat.cpp": "9ffab08f45d0617f7ea819fb87a9b11aae5aed2e6cedcc7a05641a5afddb6eb2",
+  "drivers/WatchdogCompat/README.md": "16712e832ce902e99d48035012d1b1c6b0eac70b05add175fd94ec91c47a30c9",
+  "drivers/WatchdogCompat/Test/IOKit/IOService.h": "f13e768475fe89552bbaee98c08cf4e78fa26d8ad5749d71cf10d3d8769f7247",
+  "drivers/WatchdogCompat/Test/IOKit/IOUserClient.h": "7b3a71590e91e6e41c7a3ffa22b4120bbbad3a4766b8a093bf3b69d93ffef403",
+  "drivers/WatchdogCompat/Test/abi.cpp": "9c946b9c29aa9cf619d3fd0e2f6e35052c7ff962ec67451073d23c98610fcb87",
+  "drivers/WatchdogCompat/Test/client.cpp": "724ccbd843e6a7ec7f71ad53de6d00209fa6a63a337318182e9ae98a9f3d28ca",
+  "drivers/WatchdogCompat/Test/kern/task.h": "8dc6ac20887cf467707a410509014f3cc448fe3469cf6ba515119fa3d751dd2f",
+  "drivers/WatchdogCompat/Test/libkern/c++/OSNumber.h": "ce8838cfd6e3a9d437d615c44e2107734e77f54098ff083cf169349aef45282a",
+  "drivers/WatchdogCompat/WatchdogCompatABI.h": "3a804d20329950a5f8ce72e0c5e7cab3194162f7e08bf9c58a5c4b90e067c778",
+  "out/linux-controller/scripts/build-xnu-4k-baseline.sh": "980c7ec13fb444917a3ceb4817454f9ca47d5791b1568004a8f2313cd37c042e",
+  "patches/run62/controller-full-current.patch": "3e938fe11da3b0bf863873e86421e9f61d02b2b8903cd90d8ffda3201ece1521",
+  "patches/run62/device-full-current.patch": "c204c735e71c5975fe26a05865d7b00d6d16a8f1b44ed0bc74a5ba0c837e22df",
+  "patches/run62/native-watchdog-compat.patch": "048388a11cff8e1aa432bd55f960e293244cc3e97dd910be0e26d8b3224271fa",
+  "scripts/build-fairlady-watchdog-compat.py": "c288bae28a0c201ade7dde3bc70f2feb84e09a19724fc96514d6738ac3e178ea",
+  "scripts/test-fairlady-watchdog-compat.py": "562d74cab015b784001701932b715747d152545422571ad10e7e9b297679e6bc"
+}

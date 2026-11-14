@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "stage": "source-only",
+  "license": "Original reference bytes and licenses retained; not compiled",
+  "files": [
+    {
+      "path": "patches/run161/reference/arm-smmu.c",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "drivers/iommu/arm/arm-smmu/arm-smmu.c",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/iommu/arm/arm-smmu/arm-smmu.c",
+      "sha256": "e73488bfdbf34213a4527952023c293f0541c68ac788397481e6d3ac5f93f3ae",
+      "compiled": false
+    },
+    {
+      "path": "patches/run161/reference/arm-smmu.h",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "drivers/iommu/arm/arm-smmu/arm-smmu.h",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/iommu/arm/arm-smmu/arm-smmu.h",
+      "sha256": "a92fb291df02c8e8b5024d657bfb74842ff633e1b79c8407a02db4f1c27981a9",
+      "compiled": false
+    },
+    {
+      "path": "patches/run161/reference/qcom-io-pgtable-alloc.c",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "drivers/iommu/qcom-io-pgtable-alloc.c",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/iommu/qcom-io-pgtable-alloc.c",
+      "sha256": "295fdc5aef54119c2a9ca178869cd1be7095769ac2b00d531ece4e1f9bf15d1f",
+      "compiled": false
+    },
+    {
+      "path": "patches/run161/reference/qcom-io-pgtable-arm.c",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "drivers/iommu/qcom-io-pgtable-arm.c",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/iommu/qcom-io-pgtable-arm.c",
+      "sha256": "73cab121d5142e64f94b2f23ac6d0ec0b5ca73fe3a3995abfe62ccec641d2a99",
+      "compiled": false
+    },
+    {
+      "path": "patches/run161/reference/qcom_tzmem.c",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "drivers/firmware/qcom/qcom_tzmem.c",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/firmware/qcom/qcom_tzmem.c",
+      "sha256": "05d5180cb9fe12ba11b1afd03dadfaae0ec16e801c1054cbeba5501cdcb20ebb",
+      "compiled": false
+    },
+    {
+      "path": "patches/run161/reference/qtee_shmbridge.c",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "drivers/firmware/qcom/qtee_shmbridge.c",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/firmware/qcom/qtee_shmbridge.c",
+      "sha256": "d2e44110e7feb70b3e052b0592ea37f4a209a4bfe653c61db0d3385b8eaf630a",
+      "compiled": false
+    },
+    {
+      "path": "patches/run161/reference/qcom-scm-public.h",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "include/linux/firmware/qcom/qcom_scm.h",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/include/linux/firmware/qcom/qcom_scm.h",
+      "sha256": "2d12008e58d3702020b6c2cc9b297eeb83cf7752bc3d670b1f1cd3d12d8a1d00",
+      "compiled": false
+    },
+    {
+      "path": "patches/run161/reference/secure_buffer.c",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "drivers/soc/qcom/secure_buffer.c",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/soc/qcom/secure_buffer.c",
+      "sha256": "3b5b4097a710de9c91b9e408b8496a72bddb105861e4af1f45223efa8df20ef7",
+      "compiled": false
+    },
+    {
+      "path": "patches/run161/reference/secure_buffer.h",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "include/soc/qcom/secure_buffer.h",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/include/soc/qcom/secure_buffer.h",
+      "sha256": "bad28e36313d4d9a2173f1b783bf716a0447e821364cfb5a6cf0d90049fba6b6",
+      "compiled": false
+    },
+    {
+      "path": "patches/run160/reference/qcom_scm.c",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "drivers/firmware/qcom/qcom_scm.c",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/firmware/qcom/qcom_scm.c",
+      "sha256": "91a45793c72dbc39c0c3eaf95ab375e6b30a49c4353d61675c80df19432c9ff8",
+      "compiled": false
+    },
+    {
+      "path": "patches/run160/reference/qcom_scm.h",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "drivers/firmware/qcom/qcom_scm.h",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/firmware/qcom/qcom_scm.h",
+      "sha256": "afa180602981c90b67cf09ed00582560273605c0641cdab7dee76dc818fac26d",
+      "compiled": false
+    },
+    {
+      "path": "patches/run160/reference/qcom_scm-smc.c",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "upstream_path": "drivers/firmware/qcom/qcom_scm-smc.c",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_oneplus_sm8850/fc30e54174d254ff7f33622a9278e4435f6718d2/drivers/firmware/qcom/qcom_scm-smc.c",
+      "sha256": "7c4effb5139e3e88f75570a114d2171c34bbf24f29f401531f99a56aeb68e64e",
+      "compiled": false
+    },
+    {
+      "path": "patches/run160/reference/kgsl_sharedmem.c",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+      "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+      "upstream_path": "vendor/qcom/opensource/graphics-kernel/kgsl_sharedmem.c",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850/d447f713d6403f707a2910383495f4ada98cfa4d/vendor/qcom/opensource/graphics-kernel/kgsl_sharedmem.c",
+      "sha256": "8dc2d6aeb921ddda42681fd1f3a84d1c8d1907b88cb23f7b1f7ef2b87d4076c9",
+      "compiled": false
+    },
+    {
+      "path": "patches/run160/reference/kgsl_iommu.c",
+      "repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+      "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+      "upstream_path": "vendor/qcom/opensource/graphics-kernel/kgsl_iommu.c",
+      "url": "https://raw.githubusercontent.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850/d447f713d6403f707a2910383495f4ada98cfa4d/vendor/qcom/opensource/graphics-kernel/kgsl_iommu.c",
+      "sha256": "4bdef5e1951eb5bc283eee463610001ef45b1be51f5b102e59b71b36d045ce61",
+      "compiled": false
+    }
+  ],
+  "old_reference_correction": {
+    "path": "patches/run160/reference/arm-smmu.c",
+    "sha256": "6345148d8448a1edcf49998cc353b8131741af20484b5aa38a13325d1dd03e68",
+    "matches_pinned_vendor_file": false,
+    "previous_releases_unchanged": true
+  }
+}

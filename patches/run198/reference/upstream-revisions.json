@@ -1,0 +1,20 @@
+{
+  "adreno-vm.cpp": {
+    "repo": "https://github.com/UniXNU/Adreno740",
+    "revision": "6fa7bae2a5b3b523e790eb3e0348af4d98969e4d",
+    "path": "reference/upstream-adreno-vm.cpp",
+    "sha256": "bd37a1bf356d59c7232583f1094f61b41ead988efdef6487e5d7975c7a4dfc0e"
+  },
+  "metal-surface.mm": {
+    "repo": "https://github.com/UniXNU/AdrenoMetal",
+    "revision": "6d7f73437087c57ee54a41adceb1735daaea405e",
+    "path": "reference/upstream-metal-surface.mm",
+    "sha256": "83b8a329c0fb5a4c0b15b972bef42c2f9759174e96281064153450801c063270"
+  },
+  "gop-display.cpp": {
+    "repo": "https://github.com/UniXNU/GopFramebuffer",
+    "revision": "e47c1b8de169cd2bd0b885c7d85e433010e3cdf2",
+    "path": "reference/upstream-gop-display.cpp",
+    "sha256": "b6bd4b08fc8ab23c2a497df08df57eff536826938a0b1f67a6e73db9fe9677db"
+  }
+}

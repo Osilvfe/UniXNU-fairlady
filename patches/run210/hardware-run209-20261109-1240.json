@@ -1,0 +1,26 @@
+{
+  "tested_round": "run209",
+  "source_photo": "/home/osilvfe/Downloads/2026-11-09-12-40-10-991.jpg",
+  "archived_photo": "out/current/run210/analysis/run209-20261109-124010.jpg",
+  "photo_sha256": "8622e9912193e1b6e54e879d8d78626e5ca3c6f25c2f2dbe12ab3da49773c24a",
+  "GPU": "gpu-runtime-fail fw=4/4",
+  "GPUE": "RUN s=4 tx=0 ack=0 idle=4 f=0/1 x=0",
+  "GPUR": "M=38 E=0 b=0 op=5/e00002ca q=0/0 r=0 cm=5/5/0 kg=3",
+  "interpretation": {
+    "raw_transfer_ack_succeeded": true,
+    "idle_wait_expired": true,
+    "private_fence_observed": 0,
+    "private_fence_expected": 1,
+    "cpu_maps": 5,
+    "async_smmu_fault_not_reported": true,
+    "core_faults_not_sampled_during_raw": true,
+    "shader_execution_or_completion_not_qualified": true
+  },
+  "source_findings": {
+    "both_selected_inside_ib_too_late_for_bv_fetch": true,
+    "native_owner_entry_lacks_context_reset_and_sram_init": true,
+    "reference_myron": "5bbeb3b8d049a637a595090319835a49e58a8b56",
+    "reference_shad0w": "8c1829588f75490093c74d42143305d292c26114",
+    "specific_hardware_stall_pc_not_known": true
+  }
+}

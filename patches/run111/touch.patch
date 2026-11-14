@@ -1,0 +1,30 @@
+diff --git a/FairladyTouch.cpp b/FairladyTouch.cpp
+index 9067536..b0e0ba0 100644
+--- a/FairladyTouch.cpp
++++ b/FairladyTouch.cpp
+@@ -95,6 +95,7 @@ class FairladyTouch final : public IOHIDDevice {
+             if (!entry) continue;
+             if (entry->metaCast("IOHIDEventDriver")) {
+                 found = OSDynamicCast(IOService, entry);
++                if (found && found->isInactive()) found = nullptr;
+                 if (found) found->retain();
+             } else found = findEvents(entry, depth - 1);
+             if (found) break;
+@@ -104,6 +105,7 @@ class FairladyTouch final : public IOHIDDevice {
+     }
+     IOReturn bindEvents()
+     {
++        if (events && events->isInactive()) OSSafeReleaseNULL(events);
+         if (!events) events = findEvents(this, 4);
+         uint32_t bound = 0;
+         if (events && !events->isInactive()) {
+@@ -320,7 +322,8 @@ class FairladyTouch final : public IOHIDDevice {
+                 for (unsigned index = 0; index < S3910_CONTACTS; index++) if (frame.contact[index].active) mask |= 1U << index;
+                 phase("report", mask);
+                 fairlady_touch_result = device->send(frame);
+-            } else if (result == -74 && device->controller.version == 1 && device->controller.code == 0xfe) {
++            } else if (result == -74 && device->controller.version == 1 && device->controller.code == 0xfe &&
++                       device->controller.stage && !strcmp(device->controller.stage, "corrupt")) {
+                 device->releaseContacts();
+                 phase("recover", device->controller.detail);
+                 fairlady_touch_result = result;

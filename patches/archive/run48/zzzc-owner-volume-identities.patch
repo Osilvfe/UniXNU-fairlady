@@ -1,0 +1,42 @@
+diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
+--- a/bsd/vm/vm_unix.c
++++ b/bsd/vm/vm_unix.c
+@@ -2230,6 +2230,12 @@
+ #endif
+ extern int native_verified_block_root_authorized(dev_t);
+ extern int native_verified_block_volume_device(const char *, dev_t *, char *, size_t);
++#ifndef XNU_OWNER_ROOT_VOLUME_UUID
++#define XNU_OWNER_ROOT_VOLUME_UUID "04769D26-2CA0-4825-B443-E2E5F88300F2"
++#endif
++#ifndef XNU_OWNER_CACHE_VOLUME_UUID
++#define XNU_OWNER_CACHE_VOLUME_UUID "8846FE78-2910-4297-AF97-D59BB6F8FC16"
++#endif
+ unsigned long native_owner_cache_carrier_accepts = 0;
+ unsigned long native_owner_cache_carrier_rejects = 0;
+ volatile dev_t native_owner_cache_carrier_root_device = NODEV;
+@@ -2239,11 +2245,11 @@ volatile dev_t native_owner_cache_carrier_file_device = NODEV;
+ static boolean_t
+ native_owner_shared_cache_carrier(vnode_t process_root, vnode_t file)
+ {
+-	const char *root_uuid = "04769D26-2CA0-4825-B443-E2E5F88300F2";
++	const char *root_uuid = XNU_OWNER_ROOT_VOLUME_UUID;
+ #if defined(XNU_OWNER_CACHE_CARRIER_WRONG_UUID) && XNU_OWNER_CACHE_CARRIER_WRONG_UUID
+ 	const char *cache_uuid = "9846FE78-2910-4297-AF97-D59BB6F8FC16";
+ #else
+-	const char *cache_uuid = "8846FE78-2910-4297-AF97-D59BB6F8FC16";
++	const char *cache_uuid = XNU_OWNER_CACHE_VOLUME_UUID;
+ #endif
+ 	const char *directory = "/private/preboot/System/Library/Caches/com.apple.dyld";
+ 	vnode_t expected_parent = NULLVP, device_vnode;
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -7175,7 +7175,7 @@ native_owner_cache_prepare(proc_t p, user_addr_t scratch, user_addr_t *envp)
+ 	if (!root_recheck) error = EAUTH;
+ #if defined(XNU_OWNER_BOOT_MANIFEST) && XNU_OWNER_BOOT_MANIFEST
+ 	if (!error && cache_authorized && root_recheck &&
+-	    !native_owner_publish_boot_manifest(root_device, "04769D26-2CA0-4825-B443-E2E5F88300F2",
++	    !native_owner_publish_boot_manifest(root_device, XNU_OWNER_ROOT_VOLUME_UUID,
+ 	        selected, volume)) error = EAUTH;
+ #endif
+ #if defined(XNU_OWNER_CACHE_STARTUP) && XNU_OWNER_CACHE_STARTUP

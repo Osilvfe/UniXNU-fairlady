@@ -1,0 +1,49 @@
+--- a/GpuStart.cpp
++++ b/GpuStart.cpp
+@@ -140,13 +140,23 @@
+         const IOReturn secured = FairladyGpuSecurePrepare(gmu_memory, &gpu_secure);
+         __atomic_store_n(&gpu_secure_state, 1U, __ATOMIC_RELEASE);
+         gpu_phase = secured == kIOReturnSuccess ? "secure-memory-ready" : "secure-memory-stop";
+-        return;
++        if (secured != kIOReturnSuccess) return;
+         gpu_phase = "gmu-coldboot";
+         fairlady_gpu_checkpoint(7, 0, 0, 0);
+         IOReturn booted = FairladyGmuBoot(gmu_memory, gmu_clock, gmu_load.steps.versionHfi, &gmu_boot);
+         __atomic_store_n(&gmu_boot_state, 1U, __ATOMIC_RELEASE);
+         gpu_phase = booted == kIOReturnSuccess ? "gmu-start-ready" : "gmu-bootfail";
+         if (booted != kIOReturnSuccess) return;
++        gpu_phase = "hfi-secure-ready";
++        for (;;) {
++            IOSleep(100);
++            FairladyGmuBootReport next = gmu_boot;
++            const IOReturn health = FairladyGmuPoll(&next);
++            __atomic_store_n(&gmu_boot_state, 0U, __ATOMIC_RELEASE);
++            gmu_boot = next;
++            __atomic_store_n(&gmu_boot_state, 1U, __ATOMIC_RELEASE);
++            if (health != kIOReturnSuccess) { gpu_phase = "hfi-secure-stop"; return; }
++        }
+         const IOReturn executed = FairladyGpuExecute(&gmu_boot, &gpu_exec);
+         __atomic_store_n(&gpu_exec_state, 1U, __ATOMIC_RELEASE);
+         gpu_phase = gpu_exec.sqeOnly && gpu_exec.result == gpuSqeObserveUnlatched ? "gpu-sqe-observe" :
+@@ -269,6 +279,21 @@
+     if (!buffer || !capacity) return;
+     buffer[0] = 0;
+     if (gpu_requested != 1) return;
++    if (__atomic_load_n(&gmu_boot_state, __ATOMIC_ACQUIRE) == 1) {
++        const auto &state = gmu_boot;
++        if (!state.result && state.phase == 12)
++            snprintf(buffer, capacity, "HFI READY s=12/0 ack=%u aq=%u sec=%u mem=%u rq=%u rst=%u",
++                state.ack, state.aqeEnabled, gpu_secure.csw.bound, state.services.allocations,
++                state.services.requests, state.reset);
++        else if (state.fault.header)
++            snprintf(buffer, capacity, "HFI FAULT s=%u/%d e=%x k=%x v=%x rst=%u",
++                state.phase, state.result, state.fault.error, state.fault.key, state.fault.value, state.reset);
++        else
++            snprintf(buffer, capacity, "HFI STOP s=%u/%d ack=%u k=%u fl=%x sz=%x sec=%u fs=%x rst=%u",
++                state.phase, state.result, state.ack, state.services.kind, state.services.flags,
++                state.services.size, gpu_secure.csw.bound, gpu_secure.domain.fsr, state.reset);
++        return;
++    }
+     if (__atomic_load_n(&gpu_secure_state, __ATOMIC_ACQUIRE) == 1) {
+         const auto &state = gpu_secure;
+         if (state.status == kIOReturnSuccess)

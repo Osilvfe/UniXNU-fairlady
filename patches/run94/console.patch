@@ -1,0 +1,38 @@
+diff --git a/BootProgress.c b/BootProgress.c
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -43,3 +43,6 @@
+ #ifndef XNU_FAIRLADY_LSD_ACTIVITY
+ #define XNU_FAIRLADY_LSD_ACTIVITY 0
+ #endif
++#ifndef XNU_FAIRLADY_LSD_LONGRUN
++#define XNU_FAIRLADY_LSD_LONGRUN 0
++#endif
+@@ -108,1 +111,2 @@
+ extern void native_ui_progress_line(unsigned, char *, size_t) __attribute__((weak));
++extern void native_lsd_storage_line(char *, size_t) __attribute__((weak));
+@@ -658,1 +662,1 @@
+-    panic_open("OnePlus 15T / XNU PANIC / RUN93 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN94 / 21H461");
+@@ -760,1 +764,1 @@
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN93 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN94 / 21H461"); row = saved; column = 0;
+@@ -826,1 +830,1 @@
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN93 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN94 / 21H461");
+@@ -997,1 +1001,15 @@
++#if XNU_FAIRLADY_LSD_LONGRUN
++    if (!ui_fault_ready()) {
++        if (line == 6) {
++            if (native_lsd_storage_line) native_lsd_storage_line(buffer, capacity);
++            else copy_line(buffer, capacity, "VAR probe unavailable");
++            return;
++        }
++        if (line == 7) { lsd_io_progress_line(buffer, capacity); return; }
++        if (line == 8) {
++            if (native_ui_progress_line) native_ui_progress_line(3, buffer, capacity);
++            return;
++        }
++    }
++#endif
+     if (line < 3) { lsd_trace_line(line, buffer, capacity); return; }

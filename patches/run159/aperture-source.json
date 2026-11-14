@@ -1,0 +1,42 @@
+{
+  "graphics_repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+  "graphics_revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "platform_repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+  "platform_revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+  "files": {
+    "reference/adreno.c": "995d1571dbc6746b676eb25f971701e1a6a10e2bd44be092dad7584ae6e75fcb",
+    "reference/kgsl_iommu.c": "4bdef5e1951eb5bc283eee463610001ef45b1be51f5b102e59b71b36d045ce61",
+    "reference/qcom_scm.c": "91a45793c72dbc39c0c3eaf95ab375e6b30a49c4353d61675c80df19432c9ff8",
+    "reference/qcom_scm.h": "afa180602981c90b67cf09ed00582560273605c0641cdab7dee76dc818fac26d",
+    "reference/qcom_scm-smc.c": "7c4effb5139e3e88f75570a114d2171c34bbf24f29f401531f99a56aeb68e64e"
+  },
+  "reference_compiled": false,
+  "myron_branch": "a8xx",
+  "myron_fetch_revision": "5bbeb3b8d049a637a595090319835a49e58a8b56",
+  "myron_cp_init_matches": true,
+  "smmu_aperture": {
+    "query": "0x42000601 arg0=0x02000c1b",
+    "function": "0x42000c1b",
+    "arginfo": 4,
+    "cp_aperture_register": 0,
+    "argument0": "0xffff0000 | owned_context_bank",
+    "remaining_arguments": [
+      "0xffffffff",
+      "0xffffffff",
+      "0xffffffff"
+    ],
+    "direct_register_arguments": 4,
+    "maximum_calls_per_transaction": 32,
+    "preserve_firmware_x6_resume": true,
+    "maximum_busy_retries": 1,
+    "busy_retry_delay_ms": 30,
+    "unavailable_or_error_fallback": false,
+    "smc_success_not_register_readback_proof": true,
+    "lpac_configuration_enabled": false
+  },
+  "run145_last_checkpoint": "GPUX live s=26 TX=83 v=d00b83",
+  "run145_crash_pc_obtained": false,
+  "run145_additional_dump_captured": false,
+  "further_900e_capture_declined_by_user": true,
+  "hardware_tested": false
+}

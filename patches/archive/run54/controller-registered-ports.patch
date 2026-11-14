@@ -1,0 +1,31 @@
+--- a/scripts/build-xnu-4k-baseline.sh
++++ b/scripts/build-xnu-4k-baseline.sh
+@@ -837,6 +837,28 @@
+     stamp.write_text(identity)
+ PY
+ EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_BOOT_PROGRESS=$BOOT_PROGRESS -DXNU_EARLY_BOOT_PROGRESS=$EARLY_BOOT_PROGRESS"
++IOS16_REGISTERED_PORTS=${XNU_IOS16_REGISTERED_PORTS:-0}
++if [ "$IOS16_REGISTERED_PORTS" != 0 ] && [ "$IOS16_REGISTERED_PORTS" != 1 ]; then
++  echo 'XNU_IOS16_REGISTERED_PORTS must be 0 or 1' >&2
++  exit 1
++fi
++EXTRA_MAKE_ARGS+=("XNU_TASK_MIGFLAGS=-DXNU_IOS16_REGISTERED_PORTS=$IOS16_REGISTERED_PORTS")
++EXTRA_MAKE_ARGS+=("ipc_tt.o_CFLAGS_ADD=-DXNU_IOS16_REGISTERED_PORTS=$IOS16_REGISTERED_PORTS")
++python3 - "$IOS16_REGISTERED_PORTS" <<'PY'
++from pathlib import Path
++import sys
++directory = Path('build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837')
++stamp = directory / '.ios16-registered-ports-mode'
++mode = sys.argv[1]
++if not stamp.exists() or stamp.read_text() != mode:
++    for relative in ('osfmk/DEVELOPMENT/ipc_tt.o', 'osfmk/DEVELOPMENT/task_server.o',
++                     'osfmk/DEVELOPMENT/mach/task_server.c', 'osfmk/DEVELOPMENT/mach/task_server.h',
++                     'osfmk/mach/task.h', 'mach.development.bcm2837.unstripped.noctf'):
++        (directory / relative).unlink(missing_ok=True)
++    (directory.parent / 'EXPORT_HDRS/osfmk/mach/task.h').unlink(missing_ok=True)
++    directory.mkdir(parents=True, exist_ok=True)
++    stamp.write_text(mode)
++PY
+ INIT_CACHE_TRACE=${XNU_INIT_CACHE_TRACE:-0}
+ if [ "$INIT_CACHE_TRACE" != 0 ] && [ "$INIT_CACHE_TRACE" != 1 ]; then
+   echo 'XNU_INIT_CACHE_TRACE must be 0 or 1' >&2

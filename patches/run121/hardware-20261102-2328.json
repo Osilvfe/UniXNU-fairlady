@@ -1,0 +1,31 @@
+{
+  "round": "run121",
+  "image": "artifacts/current/run121/UniXNU-fairlady-run121-gmu-context-boot.img",
+  "image_sha256": "94b88b6b002056d45047aaffecbc0e18bf2f0dae599ecf99c4f5c214ac9de792",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-02-23-28-13-011.jpg",
+    "sha256": "465eead268741218d23aa041b320e71f72cf9698e9285f31069e604b8440258c"
+  },
+  "observed": {
+    "alive_hex": "8",
+    "gpu": "GPU A840 gmu-memfail fw=4/4",
+    "memory": "GMUM FAIL s=4/14 r=e00002bc sc=240406 cb=14 e=1 st=0 p=0 off=1",
+    "tcm": "GMUL it=127 dt=16 sk=1 m=3 v=50030030 p=50000124 h=20070001"
+  },
+  "findings": {
+    "context_bank_hex": "14",
+    "context_bank_decimal": 20,
+    "disabled_bank_selection_passed": true,
+    "context_clear_program_readback_enable_passed": true,
+    "context_disable_and_tlb_sync_passed": true,
+    "legacy_ecats_precheck_return": 14,
+    "legacy_ecats_precheck_phase": 1,
+    "tbu_writes_attempted": false,
+    "sid5_route_changed": false,
+    "hardware_translations_attempted": 0,
+    "raw_legacy_control_and_trigger_not_captured": true
+  },
+  "interpretation": "Bank selection now passes. Error 14 comes from the legacy ARM TBU precheck, before TBU writes or SID5 routing. The fixed DTB contains qcom,qtb500; matching SM8850 vendor code selects a distinct QTB500 implementation at offsets 0x410..0x458. Legacy 0x0..0x30 reads are not valid QTB500 busy evidence. off=1 verifies the context disable/TLB cleanup only.",
+  "next": "Run122 replaces the legacy ARM TBU path with the vendor QTB500 64-bit fence/input/trigger/status/output sequence, retaining bank ownership, temporary SID5 routing and bounded cleanup.",
+  "hardware_tested": true
+}

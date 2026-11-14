@@ -1,0 +1,33 @@
+{
+  "round": "run147",
+  "photo": "/home/osilvfe/Downloads/2026-11-04-21-55-27-738.jpg",
+  "photo_sha256": "011315a3df454bfeed1daed859d3a2661b4758e15627673ffeeec05aaf0e0afe",
+  "user_report": "No 900e on this attempt; continue quickly",
+  "observed": {
+    "alive": "0x9",
+    "ram_megabytes": "4096/4096",
+    "data": "4/0",
+    "initial_var_items": 208,
+    "persistent_write": "OFF",
+    "gpu_status": "A840 gmu-bootfail fw=4/4",
+    "memory": "E3 n19 pg4263 cb20 hw4263/4263 sid5 on1",
+    "boot": "s11/90 ack6 mem6 k4 fl33f sz13f000 dc00b14 rst1",
+    "kind": 4,
+    "flags": "0x33f",
+    "size": "0x13f000",
+    "size_kib": 1276,
+    "request_header": "0x00c00b14",
+    "allocation_handle": null,
+    "alignment": null
+  },
+  "interpretation": "Six-prefix ACKs including AQE completed; START refused nonsecure CSW RAM kind4 in local allowlist. Firmware reset readback1; CP not entered.",
+  "evidence_limits": [
+    "This controlled START refusal does not prove the earlier post-RAW 900e is fixed.",
+    "Handle/alignment and contents of the six earlier allocations are not shown.",
+    "No new dump collected and no device operation by agent."
+  ],
+  "image_sha256": "2e72d2e622aa50d3a3536d77dd747819544ceb01ea9e61c943418c27e8b9ab5d",
+  "original_source_snapshot_sha256": "791783663d49771ac0535445587f9ed936a25bd619a7e15b5a3f7e2890062389",
+  "gpu_renderer_qualified": false,
+  "phone_booted_or_flashed_by_agent": false
+}

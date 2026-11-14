@@ -1,0 +1,674 @@
+diff --git a/drivers/BootProgress/BootProgress.c b/drivers/BootProgress/BootProgress.c
+index c4aba02..abb6642 100644
+--- a/drivers/BootProgress/BootProgress.c
++++ b/drivers/BootProgress/BootProgress.c
+@@ -11,6 +11,12 @@
+ #include <kern/boot_progress.h>
+ #include <kern/early_boot_progress.h>
+ #include <arm64/proc_reg.h>
++#include <mach/arm/thread_status.h>
++#include <sys/errno.h>
++#include <kern/misc_protos.h>
++#include <libsa/string.h>
++extern int proc_selfpid(void);
++extern void proc_selfname(char *, int);
+ _Static_assert(ARM_PGBYTES == 4096 && (T0SZ_BOOT == 25 || T0SZ_BOOT == 26) && CACHE_ATTRINDX_WRITECOMB == 1,
+                "Early framebuffer map requires the native 4 KiB bootstrap ABI");
+ #endif
+@@ -23,6 +29,37 @@ extern volatile uint32_t armdt_platform_configured, armcpu_registered, armcpu_gi
+ extern volatile uint64_t armcpu_timer_interrupts;
+ extern volatile uint32_t armcpu_gic_boot[8];
+ extern void early_boot_progress_vectors_done(void);
++extern volatile uint32_t native_ufs_probe_calls __attribute__((weak));
++extern volatile uint32_t native_ufs_matched __attribute__((weak));
++extern volatile uint32_t native_ufs_probe_requested __attribute__((weak));
++extern volatile uint32_t native_ufs_mapped __attribute__((weak));
++extern volatile uint32_t native_ufs_status __attribute__((weak));
++extern volatile uint32_t native_ufs_root_step __attribute__((weak));
++extern const char *volatile native_ufs_root_failure __attribute__((weak));
++extern volatile uint32_t native_ufs_blocks_published __attribute__((weak));
++extern volatile uint64_t native_ufs_block_reads __attribute__((weak));
++extern volatile uint64_t native_ufs_block_failures __attribute__((weak));
++extern volatile int native_owner_data_status __attribute__((weak));
++extern volatile int native_owner_data_stage __attribute__((weak));
++extern volatile int native_owner_data_readonly __attribute__((weak));
++extern unsigned native_owner_data_directories __attribute__((weak));
++extern volatile uint32_t native_ram_block_ready __attribute__((weak));
++extern volatile uint64_t native_ram_block_bytes __attribute__((weak));
++extern volatile uint64_t native_ram_block_writes __attribute__((weak));
++extern volatile uint64_t native_ram_block_failures __attribute__((weak));
++extern unsigned long cs_native4k_full_blocks __attribute__((weak));
++extern unsigned long cs_native4k_ready_blobs __attribute__((weak));
++extern uint64_t native_init_cache_syscalls __attribute__((weak));
++extern char native_init_cache_discovery[112] __attribute__((weak));
++extern char native_init_cache_failure[112] __attribute__((weak));
++extern volatile int native_owner_cache_status __attribute__((weak));
++extern volatile int native_owner_cache_native_union __attribute__((weak));
++extern volatile uint64_t native_owner_cache_dyld_flags __attribute__((weak));
++extern unsigned long mem_size __attribute__((weak));
++extern unsigned vm_page_free_count __attribute__((weak));
++extern unsigned vm_page_wire_count __attribute__((weak));
++extern unsigned memorystatus_available_pages __attribute__((weak));
++extern unsigned memorystatus_available_pages_critical __attribute__((weak));
+ 
+ // These values are also read by the stackless fatal exception entry.
+ uint64_t early_boot_args_pa, early_boot_phys_base, early_boot_virt_base;
+@@ -31,21 +68,44 @@ static const uint64_t font[] = GLYPH_FONT;
+ static uintptr_t framebuffer, framebuffer_pa;
+ static unsigned width, height, stride, column, row = 4;
+ static uint64_t poll_count;
++static uint64_t handoff_memory_size;
+ static thread_call_t poll_call;
+ static int busy; // shortcut: single-core observer, add SMP synchronization before enabling more CPUs.
+ enum { SCALE = 3, CELL = 6 * SCALE, LINE = 14 * SCALE, LOG_TOP = 4 };
+ enum { HISTORY = 8, STAGE_BYTES = 80 };
+ static char stages[HISTORY][STAGE_BYTES], root_stage[STAGE_BYTES], root_detail[192];
+ static unsigned stage_count, panic_state, panic_limit, panic_clipped;
++static unsigned console_pending;
++#ifdef BOOT_PROGRESS_TEST
++static unsigned test_barriers;
++#endif
++static char cache_calls[8][112];
++static unsigned cache_call_count;
++enum { KEYBAG_LINES = 4, KEYBAG_LINE_BYTES = 96 };
++static char keybag_lines[KEYBAG_LINES][KEYBAG_LINE_BYTES], keybag_write_status[112];
++static unsigned keybag_line_index, keybag_line_length, keybag_completed;
++static char reboot_context[112], reboot_message[96];
+ static uint64_t root_sequence, root_value, root_tick, fault_esr, fault_pc, fault_far, fault_psr;
+ static int fault_valid;
+ char boot_progress_panic_text[2048];
++static struct {
++    unsigned valid, capturing, frame_count;
++    int pid, instruction_error, frame_error, text_error[2];
++    uint32_t esr, instruction;
++    uint64_t pc, lr, sp, fp, registers[4], frames[6];
++    char text[2][128];
++} user_trap;
++static int watchdog_exit_pid;
++static unsigned watchdog_exit_namespace;
++static uint64_t watchdog_exit_code;
+ extern int vsnprintf(char *, size_t, const char *, va_list);
+ 
+ static void barrier(void)
+ {
+ #ifndef BOOT_PROGRESS_TEST
+     __asm__ volatile("dsb sy" ::: "memory");
++#else
++    test_barriers++;
+ #endif
+ }
+ 
+@@ -123,11 +183,11 @@ static void glyph(unsigned char c, unsigned x, unsigned y, uint32_t color)
+     uint64_t bits = font[c - 32];
+     for (unsigned gy = 0; gy < 12; gy++) {
+         unsigned scan = (unsigned)((gy < 6 ? bits >> 32 : bits & 0xffffffff) >> ((gy % 6) * 5));
+-        for (unsigned gx = 0; gx < 6; gx++) {
+-            uint32_t pixel = gx < 5 && ((scan >> gx) & 1) ? color : 0xff000000;
+-            for (unsigned dy = 0; dy < SCALE; dy++) {
+-                volatile uint32_t *line = (volatile uint32_t *)framebuffer + (y + gy * SCALE + dy) * stride + x + gx * SCALE;
+-                for (unsigned dx = 0; dx < SCALE; dx++) line[dx] = pixel;
++        for (unsigned dy = 0; dy < SCALE; dy++) {
++            volatile uint32_t *line = (volatile uint32_t *)framebuffer + (y + gy * SCALE + dy) * stride + x;
++            for (unsigned gx = 0; gx < 6; gx++) {
++                uint32_t pixel = gx < 5 && ((scan >> gx) & 1) ? color : 0xff000000;
++                for (unsigned dx = 0; dx < SCALE; dx++) line[gx * SCALE + dx] = pixel;
+             }
+         }
+     }
+@@ -168,6 +228,31 @@ static void value_raw(const char *name, uint64_t n)
+     text_raw(name); text_raw(" 0x"); hex_raw(n); putc_raw('\n');
+ }
+ 
++static void native_ufs_state_raw(void)
++{
++    text_raw("STORAGE (hex)\n");
++    if (&native_ufs_probe_calls == NULL) {
++        text_raw("driver symbols absent\n");
++        return;
++    }
++    text_raw("reads "); hex_raw(native_ufs_block_reads);
++    text_raw(" failures "); hex_raw(native_ufs_block_failures); putc_raw('\n');
++    if (native_ufs_root_failure) {
++        text_raw("failure: "); text_raw(native_ufs_root_failure); putc_raw('\n');
++    }
++}
++
++static void memory_state_raw(void)
++{
++    text_raw("MEMORY (hex bytes/pages)\n");
++    text_raw("handoff="); hex_raw(handoff_memory_size);
++    text_raw(" kernel="); hex_raw(&mem_size ? mem_size : 0); putc_raw('\n');
++    text_raw("free="); hex_raw(&vm_page_free_count ? vm_page_free_count : 0);
++    text_raw(" wired="); hex_raw(&vm_page_wire_count ? vm_page_wire_count : 0); putc_raw('\n');
++    text_raw("available="); hex_raw(&memorystatus_available_pages ? memorystatus_available_pages : 0);
++    text_raw(" critical="); hex_raw(&memorystatus_available_pages_critical ? memorystatus_available_pages_critical : 0); putc_raw('\n');
++}
++
+ void boot_progress_bind(uintptr_t base, unsigned w, unsigned h, unsigned pitch, unsigned depth)
+ {
+     if (panic_state) return;
+@@ -182,7 +267,12 @@ int boot_progress_active(void) { return framebuffer != 0; }
+ void boot_progress_putc(char c)
+ {
+     uint64_t flags = irq_save();
+-    if (!busy && !panic_state) { busy = 1; putc_raw(c); barrier(); busy = 0; }
++    if (!busy && !panic_state) {
++        busy = 1;
++        putc_raw(c);
++        if (c == '\n' || ++console_pending >= 64) { barrier(); console_pending = 0; }
++        busy = 0;
++    }
+     irq_restore(flags);
+ }
+ 
+@@ -228,6 +318,141 @@ void boot_progress_root(const char *stage, const char *detail, uint64_t value)
+     irq_restore(flags);
+ }
+ 
++void boot_progress_cache_call(const char *message)
++{
++    uint64_t flags = irq_save();
++    if (!panic_state) {
++        copy_line(cache_calls[cache_call_count % 8], sizeof(cache_calls[0]), message);
++        cache_call_count++;
++    }
++    irq_restore(flags);
++}
++
++void boot_progress_keybag_write(const char *bytes, size_t count, const char *status, int discontinuous)
++{
++    uint64_t flags = irq_save();
++    if (!panic_state) {
++        copy_line(keybag_write_status, sizeof(keybag_write_status), status);
++        if (discontinuous) {
++            keybag_line_length = 0;
++            keybag_lines[keybag_line_index][0] = 0;
++        }
++        for (size_t index = 0; index < count; index++) {
++            unsigned char value = (unsigned char)bytes[index];
++            if (value == '\r') continue;
++            if (value == '\n') {
++                if (!keybag_line_length) continue;
++                if (keybag_completed < KEYBAG_LINES - 1) keybag_completed++;
++                keybag_line_index = (keybag_line_index + 1) % KEYBAG_LINES;
++                keybag_line_length = 0;
++                keybag_lines[keybag_line_index][0] = 0;
++                continue;
++            }
++            if (value < 32 || value > 126) value = value == '\t' ? ' ' : '.';
++            char *line = keybag_lines[keybag_line_index];
++            if (keybag_line_length == KEYBAG_LINE_BYTES - 1) {
++                for (unsigned offset = 1; offset < keybag_line_length; offset++) line[offset - 1] = line[offset];
++                keybag_line_length--;
++            }
++            line[keybag_line_length++] = (char)value;
++            line[keybag_line_length] = 0;
++        }
++    }
++    irq_restore(flags);
++}
++
++void boot_progress_reboot(const char *name, int pid, unsigned options, const char *message)
++{
++    uint64_t flags = irq_save();
++    if (!panic_state) {
++        extern int snprintf(char *, size_t, const char *, ...);
++        snprintf(reboot_context, sizeof(reboot_context), "REBOOT REQUEST %s[%d] opt=0x%x", name, pid, options);
++        copy_line(reboot_message, sizeof(reboot_message), message ? message : "");
++    }
++    irq_restore(flags);
++}
++
++static void keybag_state_raw(void)
++{
++    if (reboot_context[0]) {
++        text_raw(reboot_context); putc_raw('\n');
++        if (reboot_message[0]) { text_raw("reboot message (prefix): "); text_raw(reboot_message); putc_raw('\n'); }
++    }
++    if (!keybag_write_status[0]) return;
++    text_raw("KEYBAGD WRITES (last 3 lines; long writes/lines: tail)\n");
++    text_raw(keybag_write_status); putc_raw('\n');
++    unsigned count = keybag_completed + (keybag_line_length != 0);
++    unsigned start = (keybag_line_index + KEYBAG_LINES - keybag_completed) % KEYBAG_LINES;
++    if (count > 3) { start = (start + count - 3) % KEYBAG_LINES; count = 3; }
++    for (unsigned index = 0; index < count; index++) {
++        text_raw(keybag_lines[(start + index) % KEYBAG_LINES]); putc_raw('\n');
++    }
++}
++
++static void ram_data_state_raw(void)
++{
++    if (!&native_owner_data_status || native_owner_data_status == -1) return;
++    text_raw("RAM DATA (volatile, unencrypted; values hex)\n");
++    text_raw("stage="); hex_raw(&native_owner_data_stage ? (uint32_t)native_owner_data_stage : 0);
++    text_raw(" status="); hex_raw((uint32_t)native_owner_data_status);
++    text_raw(" RO="); hex_raw(&native_owner_data_readonly ? (uint32_t)native_owner_data_readonly : UINT32_MAX); putc_raw('\n');
++    text_raw("ready="); hex_raw(&native_ram_block_ready ? native_ram_block_ready : 0);
++    text_raw(" bytes="); hex_raw(&native_ram_block_bytes ? native_ram_block_bytes : 0); putc_raw('\n');
++    text_raw("writes="); hex_raw(&native_ram_block_writes ? native_ram_block_writes : 0);
++    text_raw(" failures="); hex_raw(&native_ram_block_failures ? native_ram_block_failures : 0);
++    text_raw(" dirs="); hex_raw(&native_owner_data_directories ? native_owner_data_directories : 0); putc_raw('\n');
++}
++
++static void user_trap_state_raw(void)
++{
++    if (!user_trap.valid) return;
++    extern int snprintf(char *, size_t, const char *, ...);
++    char heading[80];
++    snprintf(heading, sizeof(heading), "FIRST USER BREAKPOINT watchdogd[%d]", user_trap.pid);
++    text_raw(heading); putc_raw('\n');
++    text_raw("ESR="); hex_raw(user_trap.esr);
++    text_raw(" insn="); hex_raw(user_trap.instruction);
++    text_raw(" copy="); hex_raw((unsigned)user_trap.instruction_error); putc_raw('\n');
++    text_raw("PC="); hex_raw(user_trap.pc); text_raw(" LR="); hex_raw(user_trap.lr); putc_raw('\n');
++    text_raw("SP="); hex_raw(user_trap.sp); text_raw(" FP="); hex_raw(user_trap.fp); putc_raw('\n');
++    text_raw("x0="); hex_raw(user_trap.registers[0]); text_raw(" x1="); hex_raw(user_trap.registers[1]); putc_raw('\n');
++    text_raw("x8="); hex_raw(user_trap.registers[2]); text_raw(" x16="); hex_raw(user_trap.registers[3]); putc_raw('\n');
++    text_raw("FP chain (raw LR) count="); hex_raw(user_trap.frame_count);
++    text_raw(" copy="); hex_raw((unsigned)user_trap.frame_error); putc_raw('\n');
++    for (unsigned index = 0; index < user_trap.frame_count; index++) {
++        hex_raw(user_trap.frames[index]);
++        putc_raw(index % 2 || index + 1 == user_trap.frame_count ? '\n' : ' ');
++    }
++    for (unsigned index = 0; index < 2; index++) {
++        text_raw(index ? "x8 text (best effort) copy=" : "x0 text (best effort) copy=");
++        hex_raw((unsigned)user_trap.text_error[index]); putc_raw('\n');
++        if (user_trap.text[index][0]) { text_raw(user_trap.text[index]); putc_raw('\n'); }
++    }
++}
++
++static void cache_state_raw(void)
++{
++    if (&native_init_cache_syscalls == NULL) return;
++    text_raw("INIT CACHE (hex) syscalls="); hex_raw(native_init_cache_syscalls); putc_raw('\n');
++    text_raw("mount="); hex_raw(&native_owner_cache_status ? (uint32_t)native_owner_cache_status : UINT32_MAX);
++    text_raw(" union="); hex_raw(&native_owner_cache_native_union ? native_owner_cache_native_union : 0);
++    text_raw(" dyld="); hex_raw(&native_owner_cache_dyld_flags ? native_owner_cache_dyld_flags : 0); putc_raw('\n');
++    text_raw("16K blocks="); hex_raw(&cs_native4k_full_blocks ? cs_native4k_full_blocks : 0);
++    text_raw(" ready="); hex_raw(&cs_native4k_ready_blobs ? cs_native4k_ready_blobs : 0); putc_raw('\n');
++    if (native_init_cache_discovery && native_init_cache_discovery[0]) {
++        text_raw("DISCOVERY "); text_raw(native_init_cache_discovery); putc_raw('\n');
++    }
++    if (native_init_cache_failure && native_init_cache_failure[0]) {
++        text_raw("FIRST CACHE ERROR "); text_raw(native_init_cache_failure); putc_raw('\n');
++    }
++    if (keybag_write_status[0] || reboot_context[0]) return;
++    text_raw("CACHE CALLS (syscall decimal; C=1 errno; oldest first)\n");
++    unsigned count = cache_call_count < 6 ? cache_call_count : 6;
++    for (unsigned index = cache_call_count - count; index < cache_call_count; index++) {
++        text_raw(cache_calls[index % 8]); putc_raw('\n');
++    }
++}
++
+ static void panic_halt(void)
+ {
+     barrier();
+@@ -262,29 +487,20 @@ void boot_progress_panic(const char *format, va_list *args, unsigned long caller
+                          unsigned reason, uint64_t options)
+ {
+     if (!framebuffer) return;
+-    uint64_t flags = irq_save();
++    irq_save();
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    uint64_t sp = 0, fp = 0, mpidr = 0, sctlr = 0, tcr = 0, ttbr1 = 0;
+-#ifndef BOOT_PROGRESS_TEST
+-    __asm__ volatile("mov %0, sp" : "=r"(sp));
+-    __asm__ volatile("mov %0, x29" : "=r"(fp));
+-    __asm__ volatile("mrs %0, mpidr_el1" : "=r"(mpidr));
+-    __asm__ volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
+-    __asm__ volatile("mrs %0, tcr_el1" : "=r"(tcr));
+-    __asm__ volatile("mrs %0, ttbr1_el1" : "=r"(ttbr1));
+-#endif
+     panic_open("OnePlus 15T / XNU PANIC");
+-    text_raw("panic entry reached; values below are hexadecimal\n");
+-    value_raw("caller", caller); value_raw("MPIDR", mpidr);
++    value_raw("caller", caller);
+     text_raw("last stage: "); text_raw(stage_count ? stages[(stage_count - 1) % HISTORY] : "none"); putc_raw('\n');
+     text_raw("root: "); text_raw(root_sequence ? root_stage : "not entered"); putc_raw('\n');
+     if (root_sequence) {
+-        value_raw("root seq", root_sequence); value_raw("root value", root_value);
+         uint64_t hz = frequency();
+         value_raw("root stage age (seconds)", hz ? (counter() - root_tick) / hz : 0);
+     }
++    native_ufs_state_raw();
++    memory_state_raw();
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+     if (format && args) {
+@@ -300,19 +516,25 @@ void boot_progress_panic(const char *format, va_list *args, unsigned long caller
+     for (unsigned r = message_row; r < row && r < panic_limit; r++) clear_line(r * LINE);
+     row = message_row; column = 0; text_raw("MESSAGE\n");
+     text_raw(boot_progress_panic_text); putc_raw('\n');
+-    text_raw("PANIC HANDLER STATE\n");
+-    text_raw("SP "); hex_raw(sp); text_raw(" FP "); hex_raw(fp); putc_raw('\n');
+-    text_raw("DAIF "); hex_raw(flags); text_raw(" reason "); hex_raw(reason); putc_raw('\n');
+-    value_raw("options", options); value_raw("SCTLR_EL1", sctlr);
+-    value_raw("TCR_EL1", tcr); value_raw("TTBR1_EL1", ttbr1);
++    if (watchdog_exit_pid) {
++        text_raw(watchdog_exit_namespace == 2 && watchdog_exit_code == 5 ?
++                 "STOP: watchdogd SIGTRAP (signal 5)\n" : "STOP: watchdogd exited; reason above\n");
++    }
++    user_trap_state_raw();
++    keybag_state_raw();
++    ram_data_state_raw();
++    cache_state_raw();
++    if (reason) value_raw("panic reason", reason);
++    if (options) value_raw("panic options", options);
+     if (fault_valid) {
+         text_raw("RECORDED KERNEL EXCEPTION\n");
+         value_raw("ESR_EL1", fault_esr); value_raw("ELR_EL1", fault_pc);
+         value_raw("FAR_EL1", fault_far); value_raw("SPSR_EL1", fault_psr);
+-    } else text_raw("No fatal exception recorded before this panic\n");
+-    text_raw("poll "); hex_raw(poll_count); text_raw(" timer "); hex_raw(armcpu_timer_interrupts); putc_raw('\n');
++    }
+     text_raw("RECENT STAGES (oldest first)\n");
+     unsigned count = stage_count < HISTORY ? stage_count : HISTORY;
++    if (cache_call_count && count > 4) count = 4;
++    if ((keybag_write_status[0] || reboot_context[0]) && count > 2) count = 2;
+     for (unsigned i = stage_count - count; i < stage_count; i++) {
+         text_raw(stages[i % HISTORY]); putc_raw('\n');
+     }
+@@ -325,8 +547,16 @@ void early_boot_progress_init(boot_args *args)
+     early_boot_args_pa = (uintptr_t)args;
+     early_boot_phys_base = args->physBase;
+     early_boot_virt_base = args->virtBase;
++    handoff_memory_size = args->memSize;
+     early_boot_stage = 1;
+     panic_state = 0; stage_count = 0; root_sequence = 0; fault_valid = 0;
++    console_pending = 0;
++    user_trap.valid = 0; user_trap.capturing = 0;
++    watchdog_exit_pid = 0;
++    cache_call_count = 0;
++    keybag_line_index = 0; keybag_line_length = 0; keybag_completed = 0;
++    keybag_lines[0][0] = 0; keybag_write_status[0] = 0;
++    reboot_context[0] = 0; reboot_message[0] = 0;
+     boot_progress_panic_text[0] = 0;
+     framebuffer = 0; column = 0; row = LOG_TOP; busy = 0;
+     framebuffer_pa = 0;
+@@ -439,11 +669,10 @@ static void poll(void *unused0, void *unused1)
+         busy = 1;
+         unsigned saved_row = row, saved_column = column;
+         row = 1; column = 0; clear_line(LINE);
+-        text_raw("poll "); hex_raw(++poll_count); text_raw(" timer "); hex_raw(armcpu_timer_interrupts);
++        text_raw("alive ticks="); hex_raw(++poll_count);
++        text_raw(" available pages="); hex_raw(&memorystatus_available_pages ? memorystatus_available_pages : 0);
+         row = 2; column = 0; clear_line(2 * LINE);
+-        text_raw("DT/CPU/GIC "); putc_raw('0' + !!armdt_platform_configured);
+-        putc_raw('/'); putc_raw('0' + !!armcpu_registered); putc_raw('/'); putc_raw('0' + !!armcpu_gic_ready);
+-        text_raw(" PPI-enable "); hex_raw(armcpu_gic_boot[1]);
++        text_raw("owned bytes="); hex_raw(handoff_memory_size);
+         row = saved_row; column = saved_column; barrier(); busy = 0;
+     }
+     irq_restore(flags);
+@@ -456,15 +685,72 @@ void boot_progress_start(void)
+ {
+     poll_call = thread_call_allocate_with_options(poll, NULL, THREAD_CALL_PRIORITY_KERNEL, THREAD_CALL_OPTIONS_ONCE);
+     if (!poll_call) { boot_progress_stage("timer observer allocation failed"); return; }
+-    boot_progress_stage("timer observer scheduled; counters are hexadecimal");
++    boot_progress_stage("progress monitor started");
+     thread_call_enter(poll_call);
+ }
+ 
+ // Existing later-stage hooks stay observational; this profile has no userspace yet.
+ void boot_progress_irq(uint64_t pc, uint64_t psr, uint64_t sp) { (void)pc; (void)psr; (void)sp; }
+ void boot_progress_poll(void) {}
+-void boot_progress_user_breakpoint(void *state, unsigned esr) { (void)state; (void)esr; }
++void boot_progress_user_breakpoint(void *state, unsigned esr)
++{
++    if (panic_state || user_trap.valid || user_trap.capturing || !state) return;
++    const arm_saved_state_t *saved = state;
++    if (!is_saved_state64(saved)) return;
++    char name[32] = {0};
++    proc_selfname(name, sizeof(name));
++    if (strcmp(name, "watchdogd")) return;
++    uint64_t flags = irq_save();
++    if (panic_state || user_trap.valid || user_trap.capturing) { irq_restore(flags); return; }
++    user_trap.capturing = 1;
++    irq_restore(flags);
++    user_trap.pid = proc_selfpid();
++    user_trap.esr = esr;
++    user_trap.pc = get_saved_state_pc(saved); user_trap.lr = get_saved_state_lr(saved);
++    user_trap.sp = get_saved_state_sp(saved); user_trap.fp = get_saved_state_fp(saved);
++    const unsigned registers[] = {0, 1, 8, 16};
++    for (unsigned index = 0; index < 4; index++) user_trap.registers[index] = get_saved_state_reg(saved, registers[index]);
++    user_trap.instruction = 0;
++    user_trap.instruction_error = copyin((user_addr_t)user_trap.pc, &user_trap.instruction, sizeof(user_trap.instruction));
++    user_trap.frame_count = 0; user_trap.frame_error = 0;
++    uint64_t frame = user_trap.fp;
++    while (frame && user_trap.frame_count < 6) {
++        if ((frame & 15) || frame < user_trap.sp || frame - user_trap.sp > 0x100000 || frame > UINT64_MAX - 16) {
++            user_trap.frame_error = EINVAL; break;
++        }
++        uint64_t pair[2];
++        user_trap.frame_error = copyin((user_addr_t)frame, pair, sizeof(pair));
++        if (user_trap.frame_error) break;
++        user_trap.frames[user_trap.frame_count++] = pair[1];
++        if (!pair[0]) break;
++        if (pair[0] <= frame) { user_trap.frame_error = EINVAL; break; }
++        frame = pair[0];
++    }
++    for (unsigned index = 0; index < 2; index++) {
++        size_t copied = 0;
++        user_trap.text[index][0] = 0;
++        user_trap.text_error[index] = copyinstr((user_addr_t)user_trap.registers[index ? 2 : 0],
++                                               user_trap.text[index], sizeof(user_trap.text[index]), &copied);
++        user_trap.text[index][sizeof(user_trap.text[index]) - 1] = 0;
++        if (user_trap.text_error[index] && user_trap.text_error[index] != ENAMETOOLONG) user_trap.text[index][0] = 0;
++        for (unsigned offset = 0; user_trap.text[index][offset]; offset++) {
++            unsigned char value = (unsigned char)user_trap.text[index][offset];
++            if (value < 32 || value > 126) user_trap.text[index][offset] = ' ';
++        }
++    }
++    flags = irq_save();
++    if (!panic_state) user_trap.valid = 1;
++    user_trap.capturing = 0;
++    irq_restore(flags);
++}
+ void boot_progress_user_abort(void *state, unsigned esr, uint64_t far) { (void)state; (void)esr; (void)far; }
+ void boot_progress_critical_exit(int pid, char *s, unsigned long n) { (void)pid; (void)s; (void)n; }
+ void boot_progress_process_stage(int pid, const char *name, const char *stage) { (void)pid; (void)name; boot_progress_stage(stage); }
+-void boot_progress_exit(int pid, const char *name, int status, unsigned ns, uint64_t code) { (void)pid; (void)name; (void)status; (void)ns; (void)code; }
++void boot_progress_exit(int pid, const char *name, int status, unsigned ns, uint64_t code)
++{
++    (void)status;
++    if (!name || strcmp(name, "watchdogd")) return;
++    uint64_t flags = irq_save();
++    if (!panic_state) { watchdog_exit_pid = pid; watchdog_exit_namespace = ns; watchdog_exit_code = code; }
++    irq_restore(flags);
++}
+diff --git a/drivers/BootProgress/Test/console.c b/drivers/BootProgress/Test/console.c
+index 7fef1e4..be3fd89 100644
+--- a/drivers/BootProgress/Test/console.c
++++ b/drivers/BootProgress/Test/console.c
+@@ -5,6 +5,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <stdio.h>
++#include <errno.h>
+ #define BOOT_PROGRESS_TEST 1
+ #ifndef T0SZ_BOOT
+ #define T0SZ_BOOT 26
+@@ -27,7 +28,59 @@ static void thread_call_enter_delayed(thread_call_t call, uint64_t deadline) { (
+ static void thread_call_enter(thread_call_t call) { assert(call); }
+ static thread_call_t thread_call_allocate_with_options(void (*fn)(void *, void *), void *arg, int priority, int options)
+ { (void)fn; (void)arg; (void)priority; (void)options; return (void *)1; }
++typedef uintptr_t user_addr_t;
++typedef struct { uint64_t pc, lr, sp, fp, registers[29]; unsigned bits; } arm_saved_state_t;
++static int is_saved_state64(const arm_saved_state_t *state) { return state->bits == 64; }
++static uint64_t get_saved_state_pc(const arm_saved_state_t *state) { return state->pc; }
++static uint64_t get_saved_state_lr(const arm_saved_state_t *state) { return state->lr; }
++static uint64_t get_saved_state_sp(const arm_saved_state_t *state) { return state->sp; }
++static uint64_t get_saved_state_fp(const arm_saved_state_t *state) { return state->fp; }
++static uint64_t get_saved_state_reg(const arm_saved_state_t *state, unsigned index) { assert(index < 29); return state->registers[index]; }
++static char test_process_name[32] = "watchdogd";
++static int proc_selfpid(void) { return 106; }
++static void proc_selfname(char *name, int size) { snprintf(name, (size_t)size, "%s", test_process_name); }
++static struct { uintptr_t address; size_t size; } test_regions[4];
++static unsigned test_copy_calls;
++static int copyin(user_addr_t address, void *destination, size_t size)
++{
++    test_copy_calls++;
++    for (unsigned index = 0; index < 4; index++) {
++        if (address >= test_regions[index].address && size <= test_regions[index].size &&
++            address - test_regions[index].address <= test_regions[index].size - size) {
++            memcpy(destination, (const void *)address, size); return 0;
++        }
++    }
++    return EFAULT;
++}
++static int copyinstr(user_addr_t address, void *destination, size_t size, size_t *copied)
++{
++    char *text = destination;
++    *copied = 0;
++    for (size_t index = 0; index < size; index++) {
++        if (address > UINTPTR_MAX - index || copyin(address + index, text + index, 1)) return EFAULT;
++        *copied = index + 1;
++        if (!text[index]) return 0;
++    }
++    return ENAMETOOLONG;
++}
+ #include "../BootProgress.c"
++uint64_t native_init_cache_syscalls;
++char native_init_cache_discovery[112], native_init_cache_failure[112];
++volatile int native_owner_cache_status, native_owner_cache_native_union;
++volatile uint64_t native_owner_cache_dyld_flags;
++uint64_t mem_size;
++unsigned vm_page_free_count, vm_page_wire_count;
++unsigned memorystatus_available_pages, memorystatus_available_pages_critical;
++unsigned long cs_native4k_full_blocks, cs_native4k_ready_blobs;
++unsigned long native_owner_cache_carrier_accepts, native_owner_cache_carrier_rejects;
++volatile uint32_t native_ufs_probe_calls, native_ufs_matched, native_ufs_probe_requested;
++volatile uint32_t native_ufs_mapped, native_ufs_status, native_ufs_root_step, native_ufs_blocks_published;
++volatile uint64_t native_ufs_block_reads, native_ufs_block_failures;
++const char *volatile native_ufs_root_failure;
++volatile int native_owner_data_status = -1, native_owner_data_stage, native_owner_data_readonly = -1;
++unsigned native_owner_data_directories;
++volatile uint32_t native_ram_block_ready;
++volatile uint64_t native_ram_block_bytes, native_ram_block_writes, native_ram_block_failures;
+ 
+ static void panic_for_test(const char *format, ...)
+ {
+@@ -46,6 +99,7 @@ int main(void)
+     boot_args args = { .virtBase = 0xfffffff007004000ULL, .physBase = 0xc0004000,
+                       .memSize = 0x10000000, .Video = { (uintptr_t)(allocation + GUARD), 1, PITCH * 4, W, H, 32 } };
+     early_boot_progress_init(&args);
++    assert(handoff_memory_size == 0x10000000);
+     assert(boot_progress_active());
+     for (unsigned i = 0; i < 5000; i++) boot_progress_putc((i % 41) ? 'X' : '\n');
+     boot_progress_stage("wrap, CR\rLF\n and invalid bytes \1\377");
+@@ -95,6 +149,14 @@ int main(void)
+     assert(root_sequence == 1 && root_value == 60);
+     assert(!strcmp(root_stage, "root device wait begin"));
+     assert(!strcmp(root_detail, "IOMedia Content=Apple_HFS"));
++    for (unsigned index = 0; index < 11; index++) {
++        char message[40];
++        snprintf(message, sizeof(message), "sc=5 C=0 ret=%x dyld", index);
++        boot_progress_cache_call(message);
++    }
++    assert(cache_call_count == 11);
++    assert(!strcmp(cache_calls[3], "sc=5 C=0 ret=3 dyld"));
++    assert(!strcmp(cache_calls[2], "sc=5 C=0 ret=a dyld"));
+     boot_progress_kernel_exception(0x96000010, 0xfffffff007345678, 0x12345000);
+     assert(fault_valid && fault_esr == 0x96000010 && fault_far == 0x12345000);
+     panic_for_test("Failed to mount %s: %u %llx %%", "root device", 60U, 0x123456789abcdef0ULL);
+@@ -107,6 +169,8 @@ int main(void)
+     boot_progress_putc('X'); boot_progress_stage("must not overwrite panic");
+     boot_progress_root("must not replace root state", NULL, 1); poll(NULL, NULL);
+     assert(scheduled == before_scheduled && stage_count == before_stages && root_sequence == 1);
++    boot_progress_cache_call("must not overwrite cache trace after panic");
++    assert(cache_call_count == 11 && !strcmp(cache_calls[2], "sc=5 C=0 ret=a dyld"));
+     assert(poll_count == 1 && armcpu_timer_interrupts == 7);
+     uintptr_t before_framebuffer = framebuffer;
+     boot_progress_bind(4, W, H, PITCH * 4, 32);
+@@ -116,6 +180,7 @@ int main(void)
+     boot_progress_kernel_exception(0x96000004, 0xabcd, 0xdead);
+     assert(fault_esr == 0x96000010); // The first fault remains available.
+     early_boot_progress_init(&args);
++    assert(cache_call_count == 0);
+     char long_message[3000];
+     memset(long_message, 'P', sizeof(long_message) - 1); long_message[sizeof(long_message) - 1] = 0;
+     for (unsigned i = 0; i < HISTORY + 3; i++) boot_progress_stage("history wraps within its fixed storage");
+@@ -131,6 +196,81 @@ int main(void)
+     early_boot_progress_suspend();
+     assert(!boot_progress_active());
+     free(tables); free(allocation);
++    enum { PHONE_WIDTH = 1216, PHONE_HEIGHT = 2640 };
++    uint32_t *phone_pixels = calloc(PHONE_WIDTH * PHONE_HEIGHT, sizeof(uint32_t));
++    assert(phone_pixels);
++    args.Video.v_baseAddr = (uintptr_t)phone_pixels;
++    args.Video.v_width = PHONE_WIDTH;
++    args.Video.v_height = PHONE_HEIGHT;
++    args.Video.v_rowBytes = PHONE_WIDTH * 4;
++    args.memSize = 0x20000000;
++    early_boot_progress_init(&args);
++    assert(handoff_memory_size == 0x20000000);
++    mem_size = args.memSize;
++    vm_page_free_count = 4000;
++    vm_page_wire_count = 30000;
++    memorystatus_available_pages = 3190;
++    memorystatus_available_pages_critical = 3276;
++    native_init_cache_syscalls = 128;
++    strcpy(native_init_cache_discovery, "sc=5 C=0 ret=0 /System/Library/Caches/com.apple.dyld/");
++    strcpy(native_init_cache_failure, "sc=92 fd=1 cmd=97 C=1 ret=55");
++    boot_progress_root("setconf returned", NULL, 0);
++    for (unsigned index = 0; index < 8; index++) {
++        boot_progress_stage("exec process signature accepted");
++        boot_progress_cache_call("sc=5 C=1 ret=2 /private/preboot/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64.development");
++    }
++    panic_for_test("initproc failed to start -- exit reason namespace 6 subcode 0x1 description: "
++        "Library not loaded: /usr/lib/libSystem.B.dylib\nReferenced from: <5C15DB07-B3BC-3DF3-B62F-3E498B993B8E> /sbin/launchd\n"
++        "Reason: tried: '/usr/lib/libSystem.B.dylib' (no such file, no dyld cache), "
++        "'/usr/local/lib/libSystem.B.dylib' (no such file)");
++    assert(!panic_clipped);
++    early_boot_progress_init(&args);
++    boot_progress_root("setconf returned", NULL, 0);
++    for (unsigned index = 0; index < 8; index++) {
++        boot_progress_stage("exec process signature accepted");
++        boot_progress_cache_call("sc=5 C=1 ret=2 /private/preboot/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64.development");
++    }
++    boot_progress_keybag_write("old\nolder\n", 10, "first", 0);
++    boot_progress_keybag_write("split", 5, "split", 0);
++    const char *fatal_text = " line\nFATAL KEYBAG ERROR: failed to load system bag\n";
++    boot_progress_keybag_write(fatal_text, strlen(fatal_text), "split done", 0);
++    boot_progress_keybag_write("REBOOTING INTO RECOVERY MODE.\n", 30, "write sc=4 fd=3 C=0 ret=30 captured=30 copy=0", 0);
++    assert(keybag_completed == 3 && keybag_line_length == 0);
++    assert(!strcmp(keybag_lines[(keybag_line_index + 1) % KEYBAG_LINES], "split line"));
++    assert(!strcmp(keybag_lines[(keybag_line_index + 2) % KEYBAG_LINES], "FATAL KEYBAG ERROR: failed to load system bag"));
++    boot_progress_reboot("keybagd", 11, 0, NULL);
++    native_owner_data_status = 0;
++    native_owner_data_stage = 4;
++    native_owner_data_readonly = 0;
++    native_owner_data_directories = 32;
++    native_ram_block_ready = 1;
++    native_ram_block_bytes = 0x2000000;
++    native_ram_block_writes = 1509;
++    assert(!strcmp(reboot_context, "REBOOT REQUEST keybagd[11] opt=0x0"));
++    panic_for_test("vnode_rele_ext: vp 0xfffffff9e60e71f0 usecount -ve : -1.  v_tag = 0, v_type = 8, v_flag = 84801.\n"
++        "VNODE CONTEXT keybagd[17] sc=59 io=2 lflag=8000\n"
++        "release=0xfffffff00b30c000 root=0xfffffff9e60e71f0 mount=0xfffffff9e6030000\n"
++        "BT count=8 flags=2\n"
++        "0xfffffff00b30c000 0xfffffff00b30c040\n0xfffffff00b30c080 0xfffffff00b30c0c0\n"
++        "0xfffffff00b30c100 0xfffffff00b30c140\n0xfffffff00b30c180 0xfffffff00b30c1c0");
++    assert(!panic_clipped && strstr(boot_progress_panic_text, "BT count=8"));
++    boot_progress_keybag_write("bad\n", 4, "bad", 0);
++    boot_progress_reboot("bad", 99, 99, "bad");
++    assert(!strcmp(reboot_context, "REBOOT REQUEST keybagd[11] opt=0x0"));
++    assert(!strcmp(keybag_write_status, "write sc=4 fd=3 C=0 ret=30 captured=30 copy=0"));
++    early_boot_progress_init(&args);
++    assert(!reboot_context[0] && !keybag_write_status[0] && !keybag_completed && !keybag_line_length);
++    memset(long_message, 'L', 300);
++    long_message[299] = '\t';
++    boot_progress_keybag_write(long_message, 300, "long write tail", 1);
++    assert(keybag_line_length == KEYBAG_LINE_BYTES - 1);
++    assert(keybag_lines[0][KEYBAG_LINE_BYTES - 2] == ' ');
++    boot_progress_keybag_write("\r\001\000\377\n", 5, "sanitized", 0);
++    assert(!strcmp(keybag_lines[0] + KEYBAG_LINE_BYTES - 5, " ..."));
++    boot_progress_keybag_write("must not join", 13, "partial", 0);
++    boot_progress_keybag_write("actual tail\n", 12, "tail", 1);
++    assert(!strcmp(keybag_lines[1], "actual tail"));
++    free(phone_pixels);
+     puts("PASS: framebuffer/map bounds, root state, panic formatting, truncation, first-fault retention and frozen observer");
+     return 0;
+ }

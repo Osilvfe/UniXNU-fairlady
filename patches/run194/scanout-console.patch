@@ -1,0 +1,22 @@
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -712,5 +712,11 @@
+ }
+ 
++extern void fairlady_gpu_scanout_panic(void) __attribute__((weak));
++int boot_progress_gpu_scanout_allowed(void)
++{
++    return !__atomic_load_n(&panic_state, __ATOMIC_ACQUIRE);
++}
++
+ static void panic_open(const char *title)
+ {
+     scanout_owned = 0;
+@@ -718,6 +725,7 @@
+     __atomic_store_n(&scanout_gate, 0, __ATOMIC_RELEASE);
+ #endif
+     panic_state = 1; busy = 1; panic_clipped = 0;
++    if (fairlady_gpu_scanout_panic) fairlady_gpu_scanout_panic();
+     panic_limit = height / LINE - 2;
+     clear_line(4 * LINE);
+     for (unsigned y = 4 * LINE - 12; y < 4 * LINE; y++) {

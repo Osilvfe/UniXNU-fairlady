@@ -1,0 +1,38 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -7042,4 +7042,19 @@ char native_owner_cache_device_path[64];
+ void native_owner_cache_checkpoint(int, int);
++#if defined(XNU_OWNER_INIT_EXEC_POLICY) && XNU_OWNER_INIT_EXEC_POLICY
++extern void boot_progress_process_stage(int, const char *, const char *);
++volatile int native_owner_init_exec_policy_error = -1;
++static int
++native_owner_init_exec_policy_ready(proc_t process)
++{
++	return proc_getpid(process) == 1 && !strcmp(process->p_name, "launchd") &&
++	    native_owner_cache_stage == 6 && native_owner_cache_status == 0 &&
++	    native_owner_cache_mount_status == 0 && native_owner_cache_readonly &&
++	    native_owner_cache_authorized && native_owner_cache_root_recheck &&
++	    native_owner_cache_selected_device != NODEV &&
++	    native_owner_cache_selected_device == native_owner_cache_mounted_device &&
++	    native_verified_block_root_authorized(native_owner_cache_selected_device);
++}
++#endif
+ __attribute__((noinline)) void
+ native_owner_cache_checkpoint(int status, int authorized)
+ {
+@@ -8538,6 +8553,14 @@ exec_handle_sugid(struct image_params *imgp)
+ 	 * which is unexpected but security framework does not
+ 	 * approve of exec, kill and return immediately.
+ 	 */
++#if defined(XNU_OWNER_INIT_EXEC_POLICY) && XNU_OWNER_INIT_EXEC_POLICY
++	if (imgp->ip_mac_return != 0 && native_owner_init_exec_policy_ready(p)) {
++		native_owner_init_exec_policy_error = imgp->ip_mac_return;
++		imgp->ip_mac_return = 0;
++		boot_progress_process_stage(proc_getpid(p), p->p_name,
++		    "exec MAC owner-init override");
++	}
++#endif
+ 	if (imgp->ip_mac_return != 0) {
+ 		boot_progress_process_stage(proc_getpid(p),p->p_name,"exec MAC policy REFUSED");
+ 		KERNEL_DEBUG_CONSTANT(BSDDBG_CODE(DBG_BSD_PROC, BSD_PROC_EXITREASON_CREATE) | DBG_FUNC_NONE,

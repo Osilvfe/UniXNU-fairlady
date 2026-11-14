@@ -1,0 +1,29 @@
+{
+  "source_run": 111,
+  "build": "21H461",
+  "evidence_kind": "user-photo",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-10-31-20-13-05-805.jpg",
+    "bytes": 3673011,
+    "sha256": "39a48084316c2a81cbbffb68a050adc2848d751f1c8966be61b44518dba3b7a6",
+    "alive_hex": "21"
+  },
+  "hud": {
+    "top": "OnePlus 15T / source XNU / RUN111 / 21H461",
+    "alive": "alive=21 RAM=4096/4096M p=e6649",
+    "display": "HUD copy=0/ffffffff retire=0 sample=?:0 n=0",
+    "touch": "TOUCH T1/05 report r=0 v=0 n=161 f=161 b=1f e=7",
+    "run": "RUN111 RAM=4096/4096M DATA=4/0 init=208 W=OFF GPU A840 need-fw fw=0/4",
+    "keystore": "AKS RAM on=1 o=7 q7/17/35=5/2/0 last=7 rc=0"
+  },
+  "interpretation": [
+    "Touch phase is report with n=f=161 and b=1f, so binding and the HID send path succeeded in this boot.",
+    "e=7 is a cumulative corrupt-packet count; frames after the corrupt packets still decoded, so bounded recovery kept polling instead of stopping.",
+    "n=f only counts successful 0x11 reports and cannot distinguish a finger-down frame from an all-fingers-up frame; Run112 adds contact and coordinate counters.",
+    "GPU A840 need-fw fw=0/4 is the expected result: no gen80200 firmware is embedded, and no MMIO, upload, power or acceleration is enabled.",
+    "At alive=21 the display transfer counter is still 0/ffffffff; this is an early-boot value and not evidence that scanout failed."
+  ],
+  "user_reported_hardware_evidence": true,
+  "continuous_touch_qualified": false,
+  "phone_operated_by_agent": false
+}

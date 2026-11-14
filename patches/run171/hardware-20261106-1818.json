@@ -1,0 +1,18 @@
+{
+  "run": 171,
+  "image": "2026-11-06-18-18-16-009.jpg",
+  "image_sha256": "700e16b04e7eafdc66d770e0015215239b38a02d74047bc43f28aa5858a1369e",
+  "boot_sha256": "c000317bcde21015c75aba9540e2fc2addddbd7f4986e68fccfecc9833c66041",
+  "alive_visible_hex": "4",
+  "last_checkpoint": "GPUX live s=26 TX=83 v=1300b83 B=2 C=4328 S=319",
+  "outcome": "900e",
+  "outcome_evidence": "User explicitly confirms Run171 entered 900e.",
+  "cpu_final_preflight_pages": 4328,
+  "secure_sid2_translation_pages": 319,
+  "raw_ack_visible": false,
+  "async_fault_visible": false,
+  "gpu_fault_visible": false,
+  "qualification": "The r31 MMIO compatibility change did not eliminate the observed failure. TX is a pre-transfer drawing point, not a fault PC. C/S do not prove actual CP fetch, secure DMA or XPU access.",
+  "cp_execution_proven": false,
+  "gpu_rendering_qualified": false
+}

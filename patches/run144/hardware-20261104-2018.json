@@ -1,0 +1,29 @@
+{
+  "round": "run144",
+  "photo": "/home/osilvfe/Downloads/2026-11-04-20-18-19-151.jpg",
+  "photo_sha256": "1ea19f53ae6be30c3dde02cad979a93eb283ee4e48ae6f397756db7749ebf257",
+  "source": "User supplied the last screen before a reported crash; USB mode and crash PC not supplied",
+  "observed": {
+    "alive": "0x4",
+    "ram_megabytes": "4096/4096",
+    "data": "4/0",
+    "initial_var_items": 208,
+    "persistent_write": "OFF",
+    "gpu_status": "A840 power fw=4/4",
+    "gpu_power": "g=1 m=1 x=1 h=1 n=1 gm=88000003 a=8000000 cx=fa22f800 hw=82000202",
+    "last_checkpoint": "GPUX live s=26 step=0 v=0",
+    "crash_pc": null
+  },
+  "conclusions": [
+    "CP initialization entry was reached; phase26 checkpoint is before sending the RAW packet.",
+    "The sequential source gates for GPU memory, OOB, register configuration and SQE base readback preceded this entry.",
+    "The photograph does not distinguish RAW queue publication, firmware processing, ACK reception or post-ACK GX health polling.",
+    "Neither CP completion nor ZAP authentication nor a GPU-written fence is established.",
+    "Run145 corrects vendor-mismatched GPU ucode permissions and hazardous busy-time GX polling; the exact crash instruction remains unproven."
+  ],
+  "image_sha256": "42d60e97e0a709f2f86787cd4b5246c907f5f6b7fff265a5e5c2e798d7ac535a",
+  "original_source_snapshot_sha256": "46fa49468d401c457fce98c0f4f4c4a10659e0e00510eb6baa1f8e29720b85cc",
+  "cp_init_completed": false,
+  "gpu_renderer_qualified": false,
+  "phone_operated_by_agent": false
+}

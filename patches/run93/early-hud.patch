@@ -1,0 +1,40 @@
+diff --git a/BootProgress.c b/BootProgress.c
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -31,3 +31,6 @@
+ #ifndef XNU_FAIRLADY_SCANOUT_HUD
+ #define XNU_FAIRLADY_SCANOUT_HUD 0
+ #endif
++#ifndef XNU_FAIRLADY_EARLY_HUD
++#define XNU_FAIRLADY_EARLY_HUD 0
++#endif
+@@ -438,3 +441,5 @@
+-        row = LOG_TOP - 1; column = 0; clear_line(row * LINE);
+-        text_raw("ROOT ");
+-        for (unsigned i = 0; root_stage[i] && column < width / CELL; i++) putc_raw(root_stage[i]);
++        if (!XNU_FAIRLADY_EARLY_HUD) {
++            row = LOG_TOP - 1; column = 0; clear_line(row * LINE);
++            text_raw("ROOT ");
++            for (unsigned i = 0; root_stage[i] && column < width / CELL; i++) putc_raw(root_stage[i]);
++        }
+@@ -653,1 +658,1 @@
+-    panic_open("OnePlus 15T / XNU PANIC / RUN92 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN93 / 21H461");
+@@ -755,1 +760,1 @@
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN92 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN93 / 21H461"); row = saved; column = 0;
+@@ -821,1 +826,1 @@
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN92 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN93 / 21H461");
+@@ -858,3 +863,4 @@
+         format_raw("alive=%llx pages=%x", (unsigned long long)++poll_count,
+                    &memorystatus_available_pages ? memorystatus_available_pages : 0);
++#if !XNU_FAIRLADY_EARLY_HUD
+         row = 2; column = 0;
+@@ -888,1 +894,2 @@
+-        row = saved_row; column = saved_column; barrier(); busy = 0;
++#endif
++        row = saved_row; column = saved_column; barrier(); busy = 0;
+@@ -1014,1 +1021,1 @@
+-    if (panic_state || busy || !framebuffer || !scanout_owned || !native_legacy_scanout_line ||
++    if (panic_state || busy || !framebuffer || (!scanout_owned && !XNU_FAIRLADY_EARLY_HUD) || !native_legacy_scanout_line ||

@@ -1,0 +1,48 @@
+{
+  "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+  "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+  "compiled": false,
+  "files": {
+    "reference/gpucc-canoe.c": "7b1ddc448a77cbce578dea45d1abba6c865b1c9cd304d6574fe0a8a0d410defb",
+    "reference/cmd-db.c": "85272d42e241a80a6cdd64ac58faff1124ffdce4e75ae91166a51b8a7fc3de01",
+    "reference/rpmh-regulator.c": "75096232b52feb9359519cf71f2edcce3ddf299ad80625f2d86bee5068461f02",
+    "reference/rpmh-rsc.c": "746c8429768a758f599dbb112c80762f9cadb3aa86bffe2f22aa518aa9e50795",
+    "reference/vdd-level.h": "f7ac35e76ff657159fbe1d582ca433a487c15f6183026f835f76ecea4ed96b73"
+  },
+  "paths": {
+    "gpucc-canoe.c": "drivers/clk/qcom/gpucc-canoe.c",
+    "cmd-db.c": "drivers/soc/qcom/cmd-db.c",
+    "rpmh-regulator.c": "drivers/regulator/rpmh-regulator.c",
+    "rpmh-rsc.c": "drivers/soc/qcom/rpmh-rsc.c",
+    "vdd-level.h": "drivers/clk/qcom/vdd-level.h"
+  },
+  "board": {
+    "gpucc_compatible": "qcom,canoe-gpucc",
+    "resources": ["cx.lvl", "mx.lvl"],
+    "initial_common_level": 384,
+    "clock_minimum_common_level": 56,
+    "planned_gmu_hz": 475000000,
+    "planned_hub_hz": 150000000
+  },
+  "runtime": {
+    "command_db": "0x81c60000/0x20000",
+    "rsc_ap_drv2": "0x18920000/0x10000",
+    "only_active_tcs_indices": [0, 1, 2],
+    "tcs_base": "0xd00",
+    "tcs_distance": "0x2a0",
+    "arc_aux": "1..32 little-endian u16 common levels, trailing zero padding",
+    "payload": "ARC hardware index, never the common level or microvolts",
+    "vote_policy": "First AUX level >= board initial0x180; no low-corner/zero rollback. This establishes shared AP CX/MX votes, not an independent per-GPU rail or a measured-voltage/DVFS service.",
+    "ack": "Both ISSUED|COMPL, ready TCS and a fresh completion status after clearing before trigger",
+    "interrupts": "Require GICD SPI37 disabled (read-only guard), enable the owned TCS completion gate for polling, clear completion while that gate is still enabled, then restore the old TCS mask. On timeout/error mask the owned gate. No GIC or CPU IRQ-state writes and no new handler.",
+    "gic_distributor": "0x17000000/0x10000, read-only",
+    "rsc_drv2_spi": "DT interrupt cell5 + SPI base32 = INTID37",
+    "vendor_completion_path": "rpmh_rsc_send_data enables the TCS IRQ gate when wait_for_compl; a masked completion view must not be modeled as unconditional raw status",
+    "timeout": "At most100000 polling iterations with1us delays plus MMIO overhead, not a strict100ms wall-clock deadline; mask the owned gate and retain unknown in-flight slot/control, no success/downvote",
+    "touch_gpu_rsc_serialized": true,
+    "clock_rate_programming": false,
+    "cm3_released": false,
+    "hfi_started": false
+  },
+  "hardware_tested": false
+}

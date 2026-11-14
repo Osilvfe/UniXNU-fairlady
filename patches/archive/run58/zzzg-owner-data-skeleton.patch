@@ -1,0 +1,85 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -7819,3 +7819,75 @@
++#if XNU_OWNER_DATA_SKELETON
++unsigned int native_owner_data_directories;
++
++static int
++native_owner_data_skeleton(proc_t process, user_addr_t scratch, mount_t expected_mount)
++{
++	static const struct {
++		const char *path;
++		uint16_t mode;
++		uid_t owner;
++		gid_t group;
++	} directories[] = {
++		{"/private/var/db", 0755, 0, 0},
++		{"/private/var/db/dslocal", 0755, 0, 0},
++		{"/private/var/db/dslocal/nodes", 0755, 0, 0},
++		{"/private/var/db/dslocal/nodes/Default", 0755, 0, 0},
++		{"/private/var/db/dslocal/nodes/Default/users", 0700, 0, 0},
++		{"/private/var/db/dslocal/nodes/Default/groups", 0700, 0, 0},
++		{"/private/var/db/dslocal/nodes/Default/config", 0700, 0, 0},
++		{"/private/var/containers", 0755, 0, 0},
++		{"/private/var/containers/Data", 0755, 0, 0},
++		{"/private/var/containers/Data/System", 0755, 0, 0},
++		{"/private/var/containers/Data/Application", 0755, 0, 0},
++		{"/private/var/containers/Shared", 0755, 0, 0},
++		{"/private/var/containers/Shared/SystemGroup", 0755, 0, 0},
++		{"/private/var/PersonaVolumes", 0755, 0, 0},
++		{"/private/var/preboot", 0755, 0, 0},
++		{"/private/var/root", 0700, 0, 0},
++		{"/private/var/tmp", 01777, 0, 0},
++		{"/private/var/run", 0755, 0, 0},
++		{"/private/var/Library", 0755, 0, 0},
++		{"/private/var/keybags", 0700, 0, 0},
++		{"/private/var/keybags/backup", 0700, 0, 0},
++		{"/private/var/logs", 0755, 0, 0},
++		{"/private/var/mobile", 0755, 501, 501},
++		{"/private/var/mobile/Library", 0755, 501, 501},
++		{"/private/var/mobile/Library/Preferences", 0755, 501, 501},
++		{"/private/var/mobile/Library/Caches", 0755, 501, 501},
++		{"/private/var/mobile/Library/Logs", 0755, 501, 501},
++		{"/private/var/mobile/Containers", 0755, 501, 501},
++		{"/private/var/mobile/Documents", 0755, 501, 501},
++		{"/private/var/mobile/Media", 0755, 501, 501},
++		{"/private/var/mobile/tmp", 0700, 501, 501},
++	};
++	for (unsigned int index = 0; index < sizeof(directories) / sizeof(directories[0]); index++) {
++		struct mkdir_args request = {.path = scratch + 0x800, .mode = directories[index].mode};
++		int32_t result = 0;
++		int error = copyout(directories[index].path, request.path, strlen(directories[index].path) + 1);
++		if (error) return error;
++		error = mkdir(process, &request, &result);
++		int created = error == 0;
++		if (error && error != EEXIST) return error;
++		vnode_t directory = NULLVP;
++		error = vnode_lookup(directories[index].path, VNODE_LOOKUP_NOFOLLOW, &directory, vfs_context_current());
++		if (error) return error;
++		if (vnode_vtype(directory) != VDIR || vnode_mount(directory) != expected_mount) error = EINVAL;
++		if (!error && created) {
++			struct vnode_attr attributes;
++			VATTR_INIT(&attributes);
++			VATTR_SET(&attributes, va_mode, directories[index].mode);
++			VATTR_SET(&attributes, va_uid, directories[index].owner);
++			VATTR_SET(&attributes, va_gid, directories[index].group);
++			error = vnode_setattr(directory, &attributes, vfs_context_current());
++		}
++		vnode_put(directory);
++		if (error) return error;
++		native_owner_data_directories++;
++	}
++	return 0;
++}
++#endif
++
+ static int
+ native_owner_data_prepare(proc_t p, user_addr_t scratch)
+ {
+@@ -7894,3 +7966,6 @@
+ 	if (actual != device || (vfs_flags(data_mount) & MNT_RDONLY) ||
+ 	    strcmp(vfs_statfs(data_mount)->f_fstypename, "apfs")) error = EINVAL;
++#if XNU_OWNER_DATA_SKELETON
++	if (!error) error = native_owner_data_skeleton(p, scratch, data_mount);
++#endif
+ 	if (!error) native_owner_data_stage = 4;

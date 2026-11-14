@@ -1,0 +1,291 @@
+#include <IOKit/IOLib.h>
+#include <kern/thread.h>
+#include <pexpert/pexpert.h>
+#include "fairlady/FairladyGpuPreflight.h"
+#include "GpuProbe.h"
+#include "GpuPower.h"
+#include "GmuLoad.h"
+#include "GmuMemory.h"
+#include "GmuCx.h"
+#include "GmuRails.h"
+#include "GmuClock.h"
+#include "GmuBoot.h"
+
+extern "C" {
+extern volatile int native_owner_data_stage, native_owner_data_status;
+}
+
+static FairladyGpuReport gpu_report = {};
+static FairladyGpuProbeReport gpu_probe = {};
+static volatile unsigned gpu_probe_state;   // 0 idle, 1 done, 2 skipped
+static FairladyGpuPowerReport gpu_power = {};
+static volatile unsigned gpu_power_state;   // 0 idle, 1 done, 2 skipped
+static FairladyGmuLoadReport gmu_load = {};
+static volatile unsigned gmu_load_state;    // 0 idle, 1 done, 2 skipped
+static FairladyGmuMemoryReport gmu_memory = {};
+static volatile unsigned gmu_memory_state;
+static FairladyGmuCxReport gmu_cx = {};
+static FairladyGmuRailsReport gmu_rails = {};
+static volatile unsigned gmu_rails_state;
+static FairladyGmuClockReport gmu_clock = {};
+static volatile unsigned gmu_clock_state;
+static FairladyGmuBootReport gmu_boot = {};
+static volatile unsigned gmu_boot_state;
+static volatile unsigned gmu_cx_state;
+static IOReturn gmu_cx_status = kIOReturnNotReady;
+static const char *volatile gpu_phase = "off";
+static volatile IOReturn gpu_result = kIOReturnNotReady;
+static volatile int gpu_requested = -1;
+
+extern "C" {
+extern const FairladyGpuFirmware fairlady_gpu_firmware[];
+extern const size_t fairlady_gpu_firmware_count;
+}
+
+static void fairlady_gpu_thread(void *, wait_result_t)
+{
+    gpu_phase = "preflight";
+    gpu_result = FairladyGpuPreflight(FairladyGpuExpectedProfile, fairlady_gpu_firmware,
+        fairlady_gpu_firmware_count, &gpu_report);
+    gpu_phase = gpu_report.phase ? gpu_report.phase : "refused";
+    // Only after the profile and firmware inventory are known good.
+    if (gpu_report.profile_valid) {
+        IOReturn probed = FairladyGpuProbe(&gpu_probe);
+        __atomic_store_n(&gpu_probe_state, probed == kIOReturnSuccess ? 1U : 2U, __ATOMIC_RELEASE);
+        if (probed != kIOReturnSuccess) {
+            gpu_probe.status = probed;
+            __atomic_store_n(&gpu_power_state, 2U, __ATOMIC_RELEASE);
+            return;
+        }
+        gpu_phase = "power";
+        IOReturn powered = FairladyGpuPowerOn(&gpu_power);
+        __atomic_store_n(&gpu_power_state, 1U, __ATOMIC_RELEASE);
+        gpu_phase = powered == kIOReturnSuccess ? "powered" : "power-fail";
+        if (powered != kIOReturnSuccess) {
+            __atomic_store_n(&gmu_load_state, 2U, __ATOMIC_RELEASE);
+            return;
+        }
+        gpu_phase = "gmu-rails";
+        IOReturn voted = FairladyGmuRailsInitialize(&gmu_rails);
+        __atomic_store_n(&gmu_rails_state, 1U, __ATOMIC_RELEASE);
+        gpu_phase = voted == kIOReturnSuccess ? "gmu-rails-ok" : "gmu-railfail";
+        if (voted != kIOReturnSuccess) return;
+        gpu_phase = "gmu-clocks";
+        IOReturn clocked = FairladyGmuClockInitialize(gmu_rails, &gmu_clock);
+        __atomic_store_n(&gmu_clock_state, 1U, __ATOMIC_RELEASE);
+        gpu_phase = clocked == kIOReturnSuccess ? "gmu-clocks-ok" : "gmu-clkfail";
+        if (clocked != kIOReturnSuccess) return;
+        gpu_phase = "gmu-cx";
+        gmu_cx_status = FairladyGmuCxInitialize(&gmu_cx);
+        __atomic_store_n(&gmu_cx_state, 1U, __ATOMIC_RELEASE);
+        if (gmu_cx_status != kIOReturnSuccess) { gpu_phase = "gmu-cxfail"; return; }
+        // The GMU window is in the CX domain that just came up. Uploading the
+        // ITCM/DTCM blocks proves the register path without releasing the CM3
+        // reset or sending any HFI.
+        gpu_phase = "gmu-load";
+        IOReturn loaded = FairladyGmuLoad(&gmu_load);
+        __atomic_store_n(&gmu_load_state, 1U, __ATOMIC_RELEASE);
+        gpu_phase = loaded == kIOReturnSuccess ? "gmu-tcm" : "gmu-fail";
+        if (loaded != kIOReturnSuccess || gmu_load.steps.matched != 3) return;
+        gpu_phase = "gmu-memory";
+        IOReturn mapped = FairladyGmuMemoryTest(&gmu_memory);
+        __atomic_store_n(&gmu_memory_state, 1U, __ATOMIC_RELEASE);
+        gpu_phase = mapped == kIOReturnSuccess ? "gmu-prepared" : "gmu-memfail";
+        if (mapped != kIOReturnSuccess) return;
+        gpu_phase = "gmu-coldboot";
+        IOReturn booted = FairladyGmuBoot(gmu_memory, gmu_clock, gmu_load.steps.versionHfi, &gmu_boot);
+        __atomic_store_n(&gmu_boot_state, 1U, __ATOMIC_RELEASE);
+        gpu_phase = booted == kIOReturnSuccess ? "gmu-start-ready" : "gmu-bootfail";
+        if (booted != kIOReturnSuccess) return;
+        for (;;) {
+            IOSleep(10);
+            FairladyGmuBootReport next = gmu_boot;
+            const IOReturn health = FairladyGmuPoll(&next);
+            __atomic_store_n(&gmu_boot_state, 0U, __ATOMIC_RELEASE);
+            gmu_boot = next;
+            __atomic_store_n(&gmu_boot_state, 1U, __ATOMIC_RELEASE);
+            if (health != kIOReturnSuccess) { gpu_phase = "gmu-service-fail"; return; }
+        }
+    } else {
+        __atomic_store_n(&gpu_probe_state, 2U, __ATOMIC_RELEASE);
+        __atomic_store_n(&gpu_power_state, 2U, __ATOMIC_RELEASE);
+        __atomic_store_n(&gmu_load_state, 2U, __ATOMIC_RELEASE);
+    }
+}
+
+extern "C" void fairlady_gpu_start(void)
+{
+    static int enabled = -1;
+    if (enabled < 0) {
+        unsigned requested = 0;
+        PE_parse_boot_argn("fairlady-gpu", &requested, sizeof(requested));
+        enabled = requested == 1;
+        gpu_requested = enabled;
+    }
+    static unsigned attempted;
+    if (!enabled || __atomic_load_n(&attempted, __ATOMIC_ACQUIRE)) return;
+    if (native_owner_data_stage != 4 || native_owner_data_status) { gpu_phase = "wait-data"; return; }
+    unsigned expected = 0;
+    if (!__atomic_compare_exchange_n(&attempted, &expected, 1U, false, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return;
+    gpu_phase = "queued";
+    thread_t worker = THREAD_NULL;
+    kern_return_t result = kernel_thread_start(fairlady_gpu_thread, nullptr, &worker);
+    if (!result) thread_deallocate(worker);
+    else { gpu_phase = "thread"; gpu_result = result; }
+}
+
+extern "C" void fairlady_gpu_status_line(char *buffer, size_t capacity)
+{
+    if (!buffer || !capacity) return;
+    buffer[0] = 0;
+    if (gpu_requested != 1) return;
+    unsigned assets = 0;
+    for (unsigned index = 0; index < 4; index++) assets += (gpu_report.firmware_present >> index) & 1U;
+    if (gpu_result == kIOReturnNotReady || gpu_result == 0)
+        snprintf(buffer, capacity, "GPU A840 %s fw=%u/4", gpu_phase, assets);
+    else
+        snprintf(buffer, capacity, "GPU A840 %s fw=%u/4 r=%x", gpu_phase, assets, (unsigned)gpu_result);
+}
+
+extern "C" void fairlady_gpu_probe_line(char *buffer, size_t capacity)
+{
+    if (!buffer || !capacity) return;
+    buffer[0] = 0;
+    if (__atomic_load_n(&gmu_memory_state, __ATOMIC_ACQUIRE) == 1) {
+        const auto &memory = gmu_memory;
+        const auto &translation = memory.translation;
+        if (memory.status == kIOReturnSuccess)
+            snprintf(buffer, capacity, "GMUM E=%u n=%u pg=%u cb=%u hw=%u/%u sid=5 on=%u",
+                translation.method, memory.plan.count, memory.plan.bytes / 4096,
+                translation.bank, translation.tested, translation.total, translation.attached);
+        else if (memory.detail == 9)
+            snprintf(buffer, capacity, "GMUM PA s=%u/%u cb=%x hw=%u/%u va=%llx raw=%llx got=%llx want=%llx off=%u",
+                memory.phase, memory.detail, translation.bank, translation.tested, translation.total,
+                (unsigned long long)translation.lastAddress, (unsigned long long)translation.lastPar,
+                (unsigned long long)translation.lastPhysical,
+                (unsigned long long)translation.lastExpectedPhysical, translation.restored);
+        else if (memory.detail == 3 && translation.bank == 0xffffffffu)
+            snprintf(buffer, capacity, "GMUM CB s=%u/%u sc=%x scan=%u/%u/%u ctl=%x",
+                memory.phase, memory.detail, translation.scr0, translation.bankChecked,
+                translation.bankRouted, translation.bankEnabled, translation.bankSctlr);
+        else
+            snprintf(buffer, capacity, "GMUM FAIL s=%u/%u cb=%x e=%u f=%llx/%llx t=%llx st=%llx p=%llx off=%u",
+                memory.phase, memory.detail, translation.bank, translation.ecats.phase,
+                (unsigned long long)translation.ecats.fenceRequest,
+                (unsigned long long)translation.ecats.fenceAck,
+                (unsigned long long)translation.ecats.trigger,
+                (unsigned long long)translation.ecats.status,
+                (unsigned long long)translation.lastPar, translation.restored);
+        return;
+    }
+    if (__atomic_load_n(&gpu_power_state, __ATOMIC_ACQUIRE) == 1) {
+        const FairladyGpuPowerSteps &s = gpu_power.steps;
+        if (gpu_power.status == kIOReturnSuccess)
+            snprintf(buffer, capacity, "GPUP g=1 m=%u x=%u h=%u n=%u gm=%x a=%x cx=%x hw=%x",
+                     s.enabled & 1U, (s.enabled >> 1) & 1U, (s.enabled >> 2) & 1U, s.gccState,
+                     s.mem, s.ahb, s.gdscrAfter, s.hwAfter);
+        else
+            snprintf(buffer, capacity, "GPUP FAIL r=%x f=%u g=%u m=%u x=%u h=%u n=%u gm=%x a=%x cx=%x hw=%x",
+                     (unsigned)gpu_power.status, s.failed, s.gdscOn, s.enabled & 1U,
+                     (s.enabled >> 1) & 1U, (s.enabled >> 2) & 1U, s.gccState, s.mem, s.ahb,
+                     s.gdscrAfter ? s.gdscrAfter : s.gdscrBefore, s.hwAfter ? s.hwAfter : s.hwBefore);
+        return;
+    }
+    unsigned state = __atomic_load_n(&gpu_probe_state, __ATOMIC_ACQUIRE);
+    if (state == 0) { snprintf(buffer, capacity, "GPUC wait"); return; }
+    if (state == 2) { snprintf(buffer, capacity, "GPUC unavailable r=%x", (unsigned)gpu_probe.status); return; }
+    // Hypothesis offsets for canoe; the coarse counter tells us if they are wrong.
+    snprintf(buffer, capacity, "GPUC cx=%x hw=%x gx=%x ahb=%x n=%u/%x",
+             gpu_probe.cx_gdscr, gpu_probe.cx_gds_hw, gpu_probe.gx_gdscr,
+             gpu_probe.ahb_branch, gpu_probe.gdsc_like, gpu_probe.gdsc_like_at);
+}
+
+extern "C" void fairlady_gmu_progress_line(char *buffer, size_t capacity)
+{
+    if (!buffer || !capacity) return;
+    buffer[0] = 0;
+    if (gpu_requested != 1) return;
+    if (__atomic_load_n(&gmu_boot_state, __ATOMIC_ACQUIRE) == 1) {
+        if (!gmu_boot.result && gmu_boot.phase == 12) {
+            snprintf(buffer, capacity, "GMUB s=12/0 fw=%x ack=%u mem=%u/%uK cn=%u rst=%u",
+                gmu_boot.fwResult, gmu_boot.ack, gmu_boot.services.allocations,
+                gmu_boot.services.bytes / 1024, gmu_boot.services.counters, gmu_boot.reset);
+            return;
+        }
+        if (gmu_boot.result >= 89 && gmu_boot.result <= 94) {
+            snprintf(buffer, capacity, "GMUB s=%u/%d ack=%u mem=%u k=%u fl=%x sz=%x d=%x rst=%u",
+                gmu_boot.phase, gmu_boot.result, gmu_boot.ack, gmu_boot.services.allocations,
+                gmu_boot.services.kind, gmu_boot.services.flags, gmu_boot.services.size,
+                gmu_boot.value, gmu_boot.reset);
+            return;
+        }
+        if (gmu_boot.result && gmu_boot.captured && (gmu_boot.phase == 4 || gmu_boot.result == 77)) {
+            snprintf(buffer, capacity, "GMUB s=%u/%d fw=%x b=%x fs=%x/%x va=%llx sy=%x ao=%x rst=%u",
+                gmu_boot.phase, gmu_boot.result, gmu_boot.fwResult, gmu_boot.bootMark,
+                gmu_boot.smmuFsr, gmu_boot.globalFsr, static_cast<unsigned long long>(gmu_boot.smmuFar),
+                gmu_boot.smmuSyndrome, gmu_boot.aoStatus, gmu_boot.reset);
+            return;
+        }
+        snprintf(buffer, capacity, "GMUB s=%u/%d fw=%x h=%x ack=%u d=%x e=%x rst=%u at=%x v=%x",
+            gmu_boot.phase, gmu_boot.result, gmu_boot.fwResult, gmu_boot.hfiStatus, gmu_boot.ack,
+            gmu_boot.replyData, gmu_boot.replyStatus, gmu_boot.reset, gmu_boot.address, gmu_boot.value);
+        return;
+    }
+    if (__atomic_load_n(&gmu_clock_state, __ATOMIC_ACQUIRE) == 1 &&
+        __atomic_load_n(&gmu_cx_state, __ATOMIC_ACQUIRE) == 0) {
+        if (!gmu_clock.result)
+            snprintf(buffer, capacity, "GMUCK s=%u/%d lock=%u gv=%u MHz=475/150 g=%x h=%x rst=%u",
+                gmu_clock.phase, gmu_clock.result, gmu_clock.lock, gmu_clock.voteMode,
+                gmu_clock.gmuConfig, gmu_clock.hubConfig, gmu_clock.reset);
+        else
+            snprintf(buffer, capacity, "GMUCK s=%u/%d lock=%u gp=%u/%x/%x/%x/%x at=%x v=%x rst=%u",
+                gmu_clock.phase, gmu_clock.result, gmu_clock.lock, gmu_clock.parentMHz,
+                gmu_clock.globalMode, gmu_clock.globalOp, gmu_clock.globalUser, gmu_clock.globalVote,
+                gmu_clock.offset, gmu_clock.sample, gmu_clock.reset);
+        return;
+    }
+    if (__atomic_load_n(&gmu_rails_state, __ATOMIC_ACQUIRE) == 1 &&
+        __atomic_load_n(&gmu_clock_state, __ATOMIC_ACQUIRE) == 0) {
+        snprintf(buffer, capacity, "GMUV s=%u/%d cx=%x/%u mx=%x/%u v=%x/%x a=%x h=%x/%x tcs=%u rst=%u",
+            gmu_rails.phase, gmu_rails.result, gmu_rails.cx.address, gmu_rails.cx.index,
+            gmu_rails.mx.address, gmu_rails.mx.index, gmu_rails.cx.level, gmu_rails.mx.level,
+            gmu_rails.acknowledgements, gmu_rails.tcsStatus, gmu_rails.irqStatus, gmu_rails.tcs, gmu_rails.reset);
+        return;
+    }
+    if (__atomic_load_n(&gmu_memory_state, __ATOMIC_ACQUIRE) == 1 && gmu_memory.translation.attached) {
+        if (gmu_memory.status == kIOReturnSuccess && __atomic_load_n(&gmu_cx_state, __ATOMIC_ACQUIRE) == 1) {
+            snprintf(buffer, capacity, "GMUCX s=%u/%d q=%llx/%llx r=%llx/%llx t=%u hz=%llu clk=%x/%x reset=%u",
+                gmu_cx.phase, gmu_cx.result, (unsigned long long)gmu_cx.queryStatus,
+                (unsigned long long)gmu_cx.queryReply, (unsigned long long)gmu_cx.status,
+                (unsigned long long)gmu_cx.reply, gmu_cx.timerMoving,
+                (unsigned long long)gmu_cx.frequency, gmu_cx.gmuConfig, gmu_cx.hubConfig, gmu_cx.reset);
+            return;
+        }
+        snprintf(buffer, capacity, "GMUH q=3 tbl=%x log=%x cfg=%u reset=%u",
+            gmu_memory.hfi.hfiAddress, gmu_memory.hfi.logAddress, gmu_memory.hfiConfigured, gmu_memory.reset);
+        return;
+    }
+    if (__atomic_load_n(&gmu_cx_state, __ATOMIC_ACQUIRE) == 1 && gmu_cx_status != kIOReturnSuccess) {
+        snprintf(buffer, capacity, "GMUCX FAIL s=%u/%d q=%llx/%llx r=%llx/%llx calls=%u irq=%u reset=%u",
+            gmu_cx.phase, gmu_cx.result, (unsigned long long)gmu_cx.queryStatus,
+            (unsigned long long)gmu_cx.queryReply, (unsigned long long)gmu_cx.status,
+            (unsigned long long)gmu_cx.reply, gmu_cx.calls, gmu_cx.interrupted, gmu_cx.reset);
+        return;
+    }
+    unsigned state = __atomic_load_n(&gmu_load_state, __ATOMIC_ACQUIRE);
+    if (state == 0) {
+        if (__atomic_load_n(&gpu_power_state, __ATOMIC_ACQUIRE) == 1)
+            snprintf(buffer, capacity, "GMUL wait-load");
+        return;
+    }
+    if (state == 2) { snprintf(buffer, capacity, "GMUL skipped"); return; }
+    const FairladyGmuLoadSteps &s = gmu_load.steps;
+    if (gmu_load.status == kIOReturnSuccess)
+        snprintf(buffer, capacity, "GMUL it=%u dt=%u sk=%u m=%u v=%x p=%x h=%x",
+                 s.itcmWords, s.dtcmWords, s.ddrBlocks, s.matched, s.versionCore,
+                 s.versionPwr, s.versionHfi);
+    else
+        snprintf(buffer, capacity, "GMUL FAIL r=%x b=%u a=%x s=%u it=%u dt=%u v=%x",
+                 (unsigned)gmu_load.status, s.failed, s.faultAddr, s.faultSize,
+                 s.itcmWords, s.dtcmWords, s.versionCore);
+}

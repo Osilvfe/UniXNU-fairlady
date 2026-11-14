@@ -1,0 +1,24 @@
+{
+  "tested_round": "run208",
+  "source_photo": "/home/osilvfe/Downloads/2026-11-09-11-48-37-861.jpg",
+  "archived_photo": "out/current/run209/analysis/run208-20261109-114837.jpg",
+  "photo_sha256": "4474f2e75e2b094580c59c462161a85d15c59003d82831697a63cb9b7ca290cb",
+  "GPUR": "M=36 E=0 b=0 op=5/e00002ca q=0/0 r=0 cm=5/5/0 kg=3",
+  "GPU": "gpu-runtime-fail fw=4/4",
+  "GMUM": "E=3 n=19 pg=4263 cb=20 hw=4263/4263 sid=5 on=1",
+  "observed": {
+    "packet_rejection_not_displayed": true,
+    "completed_submits": 0,
+    "cpu_map_successes": 5
+  },
+  "interpretation": {
+    "ioreturn": "e00002ca = kIOReturnIOError",
+    "failure_boundary_unresolved": "cache-before / raw transfer / idle / cache-after must not be conflated",
+    "gpu_shader_execution_qualified": false
+  },
+  "source_audit": {
+    "extra_wrapper": "raw -> private IB vector -> original top-level Turnip -> optional nested IB",
+    "required_layout": "Turnip top-level at IB1, nested ordinary IB at IB2",
+    "specific_hardware_failure_cause_not_proven": true
+  }
+}

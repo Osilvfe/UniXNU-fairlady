@@ -1,0 +1,190 @@
+--- a/UiProcessProbe.c
++++ b/UiProcessProbe.c
+@@ -7,6 +7,8 @@
+ #include <machine/machine_routines.h>
+ #include <arm/thread.h>
+ #include <vm/vm_map.h>
++#include <ipc/ipc_space.h>
++#include <ipc/ipc_port.h>
+ #ifndef XNU_FAIRLADY_LSD_LONGRUN
+ #define XNU_FAIRLADY_LSD_LONGRUN 0
+ #endif
+@@ -21,6 +23,7 @@
+ extern int proc_pid(proc_t);
+ extern int proc_ppid(proc_t);
+ extern uint32_t proc_getuid(proc_t);
++extern void proc_name(int, char *, int);
+ extern void proc_lock(proc_t);
+ extern void proc_unlock(proc_t);
+ extern thread_t proc_thread(proc_t);
+@@ -50,16 +53,26 @@
+ #ifndef XNU_FAIRLADY_UI_CHRONO_CHAIN
+ #define XNU_FAIRLADY_UI_CHRONO_CHAIN 0
+ #endif
++#ifndef XNU_FAIRLADY_UI_MACH_PEER
++#define XNU_FAIRLADY_UI_MACH_PEER 0
++#endif
+ 
+ enum { UI_PROCESSES = XNU_FAIRLADY_UI_ROLE_PROBE ? 6 : 3,
+        UI_FRAMES = XNU_FAIRLADY_LSD_TRACE ? 16 : XNU_FAIRLADY_UI_ROLE_PROBE ? 12 : 8, UI_THREAD_LIMIT = 16 };
+ _Static_assert(!XNU_FAIRLADY_LSD_TRACE || XNU_FAIRLADY_UI_ROLE_PROBE, "LSD mode requires role slots");
++_Static_assert(!XNU_FAIRLADY_UI_MACH_PEER || (XNU_FAIRLADY_UI_ROLE_PROBE && XNU_FAIRLADY_UI_DISPLAY_CHAIN), "Mach peers require paged role slots");
+ struct UiProcessState {
+     int pid, parent;
+     unsigned uid, sampled, state, slide, image_error, frame_count, frame_error;
+     uint64_t pc, lr, trap, continuation, image;
+     uint64_t stack, frame, frames[UI_FRAMES];
+     unsigned ordinal, scanned, normal_listeners, error_listeners, listener_error;
++#if XNU_FAIRLADY_UI_MACH_PEER
++    uint64_t mach_options;
++    unsigned mach_remote, peer_error;
++    int peer;
++    char peer_name[16];
++#endif
+ };
+ 
+ #if XNU_FAIRLADY_UI_CHRONO_CHAIN
+@@ -88,6 +101,9 @@
+ #endif
+ static struct UiProcessState uiDraft[UI_PROCESSES], uiPublished[UI_PROCESSES], uiSnapshot[UI_PROCESSES];
+ static vm_map_t uiMaps[UI_PROCESSES];
++#if XNU_FAIRLADY_UI_MACH_PEER
++static ipc_space_t uiSpaces[UI_PROCESSES];
++#endif
+ static uint64_t uiImages[UI_PROCESSES];
+ static unsigned uiStarted, uiPublishLock;
+ static unsigned uiPublishedPasses, uiPublishedSeen;
+@@ -167,6 +183,10 @@
+             record->trap = get_saved_state_reg(registers, 16);
+             record->stack = get_saved_state_sp(registers);
+             record->frame = get_saved_state_fp(registers);
++#if XNU_FAIRLADY_UI_MACH_PEER
++            record->mach_options = get_saved_state_reg(registers, 1);
++            record->mach_remote = (unsigned)get_saved_state_reg(registers, 3);
++#endif
+         }
+         thread_unlock(thread);
+     }
+@@ -193,6 +213,9 @@
+     uiCaptureThread(thread, record);
+     task_t task = get_threadtask(thread);
+     vm_map_t map = VM_MAP_NULL;
++#if XNU_FAIRLADY_UI_MACH_PEER
++    ipc_space_t space = IS_NULL;
++#endif
+     uint64_t images = 0;
+     thread_t workers[UI_THREAD_LIMIT];
+     unsigned count = 0;
+@@ -201,6 +224,10 @@
+         images = task_get_all_image_info_addr(task);
+         map = task->map;
+         if (map) vm_map_reference(map);
++#if XNU_FAIRLADY_UI_MACH_PEER
++        space = task->itk_space;
++        if (space) is_reference(space);
++#endif
+         thread_t candidate;
+         queue_iterate(&task->threads, candidate, thread_t, task_threads) {
+             if (record->scanned == UI_THREAD_LIMIT) break;
+@@ -225,6 +252,10 @@
+                 uiDraft[selected] = candidate;
+                 uiMaps[selected] = map;
+                 if (map) vm_map_reference(map);
++#if XNU_FAIRLADY_UI_MACH_PEER
++                uiSpaces[selected] = space;
++                if (space) is_reference(space);
++#endif
+                 uiImages[selected++] = images;
+             }
+         }
+@@ -232,9 +263,40 @@
+     for (unsigned worker = 0; worker < count; worker++) thread_deallocate(workers[worker]);
+     thread_deallocate(thread);
+     uiMaps[index] = map;
++#if XNU_FAIRLADY_UI_MACH_PEER
++    uiSpaces[index] = space;
++#endif
+     uiImages[index] = images;
+     return 0;
+ }
++
++#if XNU_FAIRLADY_UI_MACH_PEER
++static void uiReadPeer(unsigned index)
++{
++    struct UiProcessState *record = &uiDraft[index];
++    ipc_space_t space = uiSpaces[index];
++    record->peer = -1;
++    record->peer_error = 1;
++    if (record->pc && record->trap == (uint64_t)-47) {
++        record->peer_error = 2;
++        if (record->mach_remote) {
++            record->peer_error = 3;
++            if (space) {
++                ipc_port_t port = IP_NULL;
++                record->peer_error = 4;
++                if (ipc_port_translate_send(space, record->mach_remote, &port) == KERN_SUCCESS) {
++                    record->peer = ipc_port_get_receiver_task_locked(port, NULL);
++                    record->peer_error = (record->mach_options & 1) ? 0 : 5;
++                    ip_mq_unlock(port);
++                    if (record->peer > 0) proc_name(record->peer, record->peer_name, sizeof(record->peer_name));
++                }
++            }
++        }
++    }
++    if (space) is_release(space);
++    uiSpaces[index] = IS_NULL;
++}
++#endif
+ 
+ #if !XNU_FAIRLADY_UI_ROLE_PROBE
+ static void uiReadListeners(struct UiProcessState *record, vm_map_t map)
+@@ -272,6 +334,9 @@
+     native_ui_target = index;
+     record->image_error = 1;
+     record->listener_error = 1;
++#if XNU_FAIRLADY_UI_MACH_PEER
++    uiReadPeer(index);
++#endif
+     if (map) {
+         struct { uint32_t version, count; uint64_t array; } info = {0};
+         uint64_t image = 0;
+@@ -354,10 +419,18 @@
+             snprintf(buffer, capacity, "%s absent g=%u pass=%u w=%u:%s", uiLabels[index],
+                      uiDisplayGeneration, native_ui_passes, native_ui_worker,
+                      uiLabels[native_ui_target % UI_PROCESSES]);
+-        else
++        else {
++#if XNU_FAIRLADY_UI_MACH_PEER
++            snprintf(buffer, capacity, "%s p=%d u=%u b=%llx +=%x g=%u M=%x/%u to=%d/%.15s e=%u", uiLabels[index],
++                     record->pid, record->uid, (unsigned long long)record->image, record->slide,
++                     uiDisplayGeneration, record->state, record->sampled, record->peer,
++                     record->peer_name[0] ? record->peer_name : "-", record->peer_error);
++#else
+             snprintf(buffer, capacity, "%s p=%d u=%u b=%llx +=%x g=%u M=%x/%u pc=%llx", uiLabels[index],
+                      record->pid, record->uid, (unsigned long long)record->image, record->slide,
+                      uiDisplayGeneration, record->state, record->sampled, (unsigned long long)record->pc);
++#endif
++        }
+     } else if (line % 3 == 1) {
+         snprintf(buffer, capacity, "%s M g=%u t=%lld n=%u e=%u/%u b%u %llx %llx %llx %llx", uiLabels[index],
+                  uiDisplayGeneration, (long long)record->trap, record->frame_count,
+@@ -365,11 +438,19 @@
+                  (unsigned long long)record->frames[start], (unsigned long long)record->frames[start + 1],
+                  (unsigned long long)record->frames[start + 2], (unsigned long long)record->frames[start + 3]);
+     } else {
++#if XNU_FAIRLADY_UI_MACH_PEER
++        snprintf(buffer, capacity, "%s%u g=%u t=%lld n=%u e=%u to=%d/%u b%u %llx %llx %llx %llx", uiLabels[index + 1],
++                 worker->ordinal, uiDisplayGeneration, (long long)worker->trap, worker->frame_count,
++                 worker->frame_error, worker->peer, worker->peer_error, start,
++                 (unsigned long long)worker->frames[start], (unsigned long long)worker->frames[start + 1],
++                 (unsigned long long)worker->frames[start + 2], (unsigned long long)worker->frames[start + 3]);
++#else
+         snprintf(buffer, capacity, "%s%u g=%u s=%x/%u t=%lld n=%u e=%u b%u %llx %llx %llx %llx", uiLabels[index + 1],
+                  worker->ordinal, uiDisplayGeneration, worker->state, worker->sampled,
+                  (long long)worker->trap, worker->frame_count, worker->frame_error, start,
+                  (unsigned long long)worker->frames[start], (unsigned long long)worker->frames[start + 1],
+                  (unsigned long long)worker->frames[start + 2], (unsigned long long)worker->frames[start + 3]);
++#endif
+     }
+     return;
+ #endif

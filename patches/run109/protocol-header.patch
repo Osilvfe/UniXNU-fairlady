@@ -1,0 +1,12 @@
+--- a/S3910.h
++++ b/S3910.h
+@@ -20,7 +20,8 @@
+ struct s3910 {
+     struct s3910_bus bus;
+     uint16_t max_x, max_y, config_size, max_write, max_read;
+-    uint8_t mode, code, ready, crc, version, sequence;
++    uint8_t mode, code, ready, crc, version, sequence, extra_rc, consecutive_corrupt;
++    uint32_t corrupt_reports;
+     uint16_t length;
+     uint8_t command;
+     const char *stage;

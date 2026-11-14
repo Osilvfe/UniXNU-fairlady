@@ -1,0 +1,58 @@
+{
+  "run": 95,
+  "build": "21H461",
+  "manual_transcription": true,
+  "photo_directory": "out/current/run95/analysis/photos-2300",
+  "cache_slide": "0x06704000",
+  "lsd_pid": 97,
+  "all_photos": {
+    "handoff_memory_mib": 4096,
+    "kernel_memory_mib": 4096,
+    "var_total_kib": 1048576,
+    "var_state": 4,
+    "var_error": 0,
+    "var_readonly": false,
+    "data_state": 4,
+    "data_error": 0,
+    "initial_var_entries": 205,
+    "physical_data_write": false,
+    "hard_error_samples": 0,
+    "observed_lsd_io_failures": 0,
+    "copy_count": 0,
+    "copy_status": "ffffffff",
+    "retire_count": 0,
+    "sample_count": 0,
+    "visible_panic": false
+  },
+  "photos": [
+    {"name": "2026-10-29-23-00-46-616.jpg", "alive_hex": "24", "pages_hex": "e443c", "pass": 7, "syscalls": 677, "live": 1, "fs_age": 0, "act_generation": 1, "act_at_pass": 7, "act_age": 0, "var_available_kib": 1043160, "var_age": 1, "io_writes": 452, "io_bytes_hex": "29b38", "io_syncs": 2},
+    {"name": "2026-10-29-23-01-28-190.jpg", "alive_hex": "4b", "pages_hex": "d21c7", "pass": 16, "syscalls": 121196, "live": 9, "fs_age": 1, "act_generation": 3, "act_at_pass": 15, "act_age": 1, "var_available_kib": 1031456, "var_age": 4, "io_writes": 1347, "io_bytes_hex": "6a27c0", "io_syncs": 4},
+    {"name": "2026-10-29-23-01-38-691.jpg", "alive_hex": "56", "pages_hex": "cd659", "pass": 18, "syscalls": 130783, "live": 11, "fs_age": 1, "act_generation": 3, "act_at_pass": 15, "act_age": 3, "var_available_kib": 1031456, "var_age": 6, "io_writes": 3838, "io_bytes_hex": "1e57e7c", "io_syncs": 9, "fs": {"syscall": 5, "error": 0, "result": 3, "path_visible": "/privat ...hes/com.apple.LaunchServices-5028-v2.csstore"}},
+    {"name": "2026-10-29-23-01-50-236.jpg", "alive_hex": "61", "pages_hex": "c302b", "pass": 20, "syscalls": 130824, "live": 13, "fs_age": 1, "act_generation": 4, "act_at_pass": 19, "act_age": 1, "var_available_kib": 848656, "var_age": 2, "io_writes": 3838, "io_bytes_hex": "1e57e7c", "io_syncs": 25, "installd_pid": 180, "rpc_count": 18, "selector": 50, "rpc_status": "e00002c7", "fs": {"syscall": 338, "error": 2, "result": 2, "path_visible": "/priv ...s/com.apple.LaunchServices.SettingsStore.sql"}},
+    {"name": "2026-10-29-23-02-00-290.jpg", "alive_hex": "6b", "pages_hex": "c1ff2", "pass": 22, "syscalls": 130824, "live": 13, "fs_age": 3, "act_generation": 4, "act_at_pass": 19, "act_age": 3, "var_available_kib": 848656, "var_age": 4, "io_writes": 3838, "io_bytes_hex": "1e57e7c", "io_syncs": 25, "installd_pid": 180},
+    {"name": "2026-10-29-23-02-16-067.jpg", "alive_hex": "7a", "pages_hex": "c1e55", "pass": 25, "syscalls": 130824, "live": 13, "fs_age": 6, "act_generation": 4, "act_at_pass": 19, "act_age": 6, "var_available_kib": 836208, "var_age": 1, "io_writes": 3838, "io_bytes_hex": "1e57e7c", "io_syncs": 25, "installd_pid": 180},
+    {"name": "2026-10-29-23-02-30-118.jpg", "alive_hex": "87", "pages_hex": "c20c0", "pass": 28, "syscalls": 130824, "live": 13, "fs_age": 9, "act_generation": 4, "act_at_pass": 19, "act_age": 9, "var_available_kib": 836208, "var_age": 4, "io_writes": 3838, "io_bytes_hex": "1e57e7c", "io_syncs": 25, "installd_pid": 180},
+    {"name": "2026-10-29-23-02-42-922.jpg", "alive_hex": "94", "pages_hex": "c1fc1", "pass": 31, "syscalls": 130824, "live": 13, "fs_age": 12, "act_generation": 4, "act_at_pass": 19, "act_age": 12, "var_available_kib": 835032, "var_age": 1, "io_writes": 3838, "io_bytes_hex": "1e57e7c", "io_syncs": 25, "installd_pid": 180},
+    {"name": "2026-10-29-23-02-56-621.jpg", "alive_hex": "a1", "pages_hex": "c200d", "pass": 33, "syscalls": 130824, "live": 13, "fs_age": 14, "act_generation": 4, "act_at_pass": 19, "act_age": 14, "var_available_kib": 835032, "var_age": 3, "io_writes": 3838, "io_bytes_hex": "1e57e7c", "io_syncs": 25, "installd_pid": 180},
+    {"name": "2026-10-29-23-03-43-212.jpg", "alive_hex": "ce", "pages_hex": "c2028", "pass": 43, "syscalls": 130824, "live": 13, "fs_age": 24, "act_generation": 4, "act_at_pass": 19, "act_age": 24, "var_available_kib": 834976, "var_age": 1, "io_writes": 3838, "io_bytes_hex": "1e57e7c", "io_syncs": 25, "installd_pid": 180},
+    {"name": "2026-10-29-23-06-14-217.jpg", "alive_hex": "161", "pages_hex": "c244f", "pass": 73, "syscalls": 130824, "live": 13, "fs_age": 54, "act_generation": 4, "act_at_pass": 19, "act_age": 54, "var_available_kib": 834812, "var_age": 1, "io_writes": 3838, "io_bytes_hex": "1e57e7c", "io_syncs": 25, "installd_pid": 180}
+  ],
+  "stack_pages": [
+    {"photo": "2026-10-29-23-01-50-236.jpg", "role": "LS", "syscall": -47, "frame_count": 9, "page": 0, "addresses": ["1d1e881b0", "1d1e87fb8", "18e5c5a6c", "18e5c50dc"]},
+    {"photo": "2026-10-29-23-02-16-067.jpg", "role": "LS", "syscall": -47, "frame_count": 9, "page": 4, "addresses": ["18e5c47d0", "18e62e348", "18e4a8d48", "18e4a8c7c"]},
+    {"photo": "2026-10-29-23-02-00-290.jpg", "role": "LS", "syscall": -47, "frame_count": 9, "page": 8, "addresses": ["1afb62228"]},
+    {"photo": "2026-10-29-23-02-42-922.jpg", "role": "ACT", "generation": 4, "captured_pass": 19, "syscall": 338, "error": 2, "frame_count": 16, "page": 0, "addresses": ["18e3bcb9c", "18e3bcab4", "18e3ba984", "18e3ba920"]},
+    {"photo": "2026-10-29-23-01-50-236.jpg", "role": "ACT", "generation": 4, "captured_pass": 19, "syscall": 338, "error": 2, "frame_count": 16, "page": 4, "addresses": ["195cbacc0", "195c9d44c", "18e3bc99c", "18e3bc8c4"]},
+    {"photo": "2026-10-29-23-02-16-067.jpg", "role": "ACT", "generation": 4, "captured_pass": 19, "syscall": 338, "error": 2, "frame_count": 16, "page": 8, "addresses": ["18d5d447c", "18d5d3434", "18d5d27e4", "18d5d26c0"]},
+    {"photo": "2026-10-29-23-02-00-290.jpg", "role": "ACT", "generation": 4, "captured_pass": 19, "syscall": 338, "error": 2, "frame_count": 16, "page": 12, "addresses": ["1e3d78ee8", "1e3d7a378", "195cbaad4", "195c8e894"]}
+  ],
+  "limitations": [
+    "Manual photo transcription; ambiguous first-photo ACT addresses were not guessed.",
+    "LS pages are separate snapshots, not an atomic stack; matching PID/slide/trap/frame count identifies comparable states only.",
+    "Nearest-local-symbol results with large offsets may cross unlisted exported functions; do not interpret the libsystem_kernel gettimeofday label or remote CoreFoundation labels as exact frames.",
+    "ACT4 pages share one captured generation/pass and may be combined; age24 is not a fresh failure.",
+    "sc counts selected lsd path syscalls, not every operation or CPU activity; fail0 covers observed fd I/O only.",
+    "ENOENT for SettingsStore.sql does not by itself prove a database initialization failure.",
+    "No proof of seeding completion, no nonblank UI, no new successful regression baseline."
+  ]
+}

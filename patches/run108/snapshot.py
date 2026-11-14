@@ -1,0 +1,70 @@
+import hashlib
+import io
+import json
+from pathlib import Path
+import tarfile
+
+
+DEVICE = Path(__file__).resolve().parents[2]
+ANALYSIS = DEVICE / 'out/current/run108/analysis'
+
+
+def digest(content):
+    return hashlib.sha256(content).hexdigest()
+
+
+def main():
+    archive = ANALYSIS / 'source-snapshot.tar.gz'
+    if archive.exists():
+        raise ValueError('Refuse to overwrite a Run108 source snapshot')
+    source = json.loads((ANALYSIS / 'source-build.json').read_text())
+    paths = {DEVICE / name for name in source['source_sha256']}
+    paths.update(path for path in (DEVICE / 'patches/run108').rglob('*')
+                 if path.is_file() and '__pycache__' not in path.parts)
+    paths.update(path for path in (ANALYSIS / 'upstream').rglob('*')
+                 if path.is_file())
+    paths.update(path for path in ANALYSIS.glob('*.json') if not path.name.startswith('source-snapshot'))
+    paths.update(path for path in ANALYSIS.glob('*.log'))
+    paths.update(ANALYSIS / 'draft1' / name for name in ('source-build.json', 'sha256.txt', 'build.log'))
+    paths.update(DEVICE / name for name in (
+        'README.md', 'docs/README.md', 'docs/current-boot.md', 'docs/workspace-layout.md',
+        'docs/history/run107-hid-buttons.md', 'docs/history/run108-touch-start.md',
+        'patches/README.md', 'patches/catalog.json', 'patches/run92/profile.py',
+        'patches/run107/hardware-20261031-keys-feedback.json',
+        'out/current/run108/build/fairlady/kernel/link.filelist',
+        'out/current/run108/image/boot.json', 'out/current/run108/image/unixnu.toml',
+        'out/current/run108/prelink/kernel.prelinked.json',
+        'out/current/run108/analysis/final-hid-abi/OriginalHidDeviceABI.h'))
+    content = {}
+    for path in sorted(paths):
+        relative = str(path.relative_to(DEVICE))
+        assert path.is_file() and not path.is_symlink(), path
+        assert '/private/' not in relative and path.suffix not in ('.pem', '.key', '.p12', '.dtb', '.dts'), relative
+        raw = path.read_bytes()
+        assert b'PRIVATE ' + b'KEY-----' not in raw, relative
+        content[relative] = raw
+    manifest = {name: dict(bytes=len(raw), sha256=digest(raw)) for name, raw in content.items()}
+    manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + '\n').encode()
+    with tarfile.open(archive, 'w:gz') as output:
+        for name, raw in [*content.items(), ('snapshot-manifest.json', manifest_bytes)]:
+            entry = tarfile.TarInfo(name)
+            entry.size = len(raw)
+            entry.mode = 0o644
+            output.addfile(entry, io.BytesIO(raw))
+    with tarfile.open(archive, 'r:gz') as incoming:
+        assert set(incoming.getnames()) == set(manifest) | {'snapshot-manifest.json'}
+        assert json.load(incoming.extractfile('snapshot-manifest.json')) == manifest
+        for name, expected in manifest.items():
+            raw = incoming.extractfile(name).read()
+            assert dict(bytes=len(raw), sha256=digest(raw)) == expected, name
+    report = dict(path=str(archive.relative_to(DEVICE)), sha256=digest(archive.read_bytes()),
+                  source_and_evidence_files=len(manifest), roundtrip_verified=True,
+                  private_keys_included=False, full_board_dtb_included=False,
+                  standalone_clean_build=False, old_release_snapshots_untouched=True,
+                  phone_operated=False, hardware_tested=False)
+    (ANALYSIS / 'source-snapshot-validation.json').write_text(json.dumps(report, indent=2) + '\n')
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == '__main__':
+    main()

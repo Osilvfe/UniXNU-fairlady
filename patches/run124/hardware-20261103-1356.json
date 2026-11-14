@@ -1,0 +1,31 @@
+{
+  "round": "run124",
+  "image": "artifacts/current/run124/UniXNU-fairlady-run124-gmu-hfi-prepare-boot.img",
+  "image_sha256": "7fb4ff7eaccce1f23c4d07fa5fcbc405ba7b26824a333f698378a2cd92b2dbbc",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-03-13-56-59-478.jpg",
+    "sha256": "1ccc4a685ab2a87a8a87186fa04ec84551965f15268653d039b45826963a5184"
+  },
+  "observed": {
+    "alive_hex": "b",
+    "touch": "TOUCH T0/00 AVDD r=ffffffed v=1001 n=0 f=0 c=0 b=0 e=0 x=0 y=0",
+    "gpu": "GPU A840 gmu-prepared fw=4/4",
+    "memory": "GMUM E=3 n=9 pg=162 cb=20 hw=162/162 sid=5 on=1",
+    "hfi": "GMUH q=3 tbl=60014000 log=60004000 cfg=1 reset=1"
+  },
+  "findings": {
+    "all_162_hardware_page_translations_match_owned_pa": true,
+    "retained_sid5_context_attached": true,
+    "context_bank_decimal": 20,
+    "gen8_hfi_and_log_pointer_readback_passed": true,
+    "cm3_reset": 1,
+    "touch_avdd_failed": true,
+    "touch_avdd_type_subtype": "0x1001",
+    "gmu_firmware_executed": false,
+    "hfi_started": false,
+    "gpu_acceleration_enabled": false
+  },
+  "interpretation": "Run124 passes all162 translations, persistent SID5/context and reset-held HFI/log pointer preparation. This is not firmware execution or HFI ACK. Touch returns -19 because the AVDD subtype filter rejects valid legacy GPIO subtype1.",
+  "next": "Accept and correctly program vendor legacy GPIO subtypes1/9. Add source-matched secure CX initialization and CX timer before uploading firmware; keep CM3 reset while clock rates/corner, bandwidth and full boot sequencing remain unported.",
+  "hardware_tested": true
+}

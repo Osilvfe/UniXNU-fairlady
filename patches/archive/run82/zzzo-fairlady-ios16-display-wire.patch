@@ -1,0 +1,25 @@
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -4327,2 +4327,10 @@
+ /* Routine io_service_set_authorization_id */
++#ifndef XNU_FAIRLADY_DISPLAY_IOS16_ABI
++#define XNU_FAIRLADY_DISPLAY_IOS16_ABI 0
++#endif
++#if XNU_FAIRLADY_DISPLAY_IOS16_ABI
++extern "C" bool native_legacy_ios16_method(IOUserClient *, uint32_t,
++    IOExternalMethodArguments *, IOReturn *);
++#endif
++
+ #if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
+@@ -6530,5 +6538,10 @@
+ 	if (uc2022) {
+ 		ret = ((IOUserClient2022 *) this)->externalMethod(selector, (IOExternalMethodArgumentsOpaque *) args);
+ 	} else {
+-		ret = externalMethod(selector, args);
++#if XNU_FAIRLADY_DISPLAY_IOS16_ABI
++		if (!native_legacy_ios16_method(this, selector, args, &ret))
++#endif
++		{
++			ret = externalMethod(selector, args);
++		}
+ 	}

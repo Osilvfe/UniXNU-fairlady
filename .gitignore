@@ -2,6 +2,8 @@
 /out/
 /build/
 /sysinfo/
+/artifacts/
+/archive/
 __pycache__/
 *.pyc
 *.img

@@ -1,0 +1,43 @@
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -4328,6 +4328,7 @@
+ extern "C" uint32_t native_legacy_userclient_enter(IOUserClient *, uint32_t, uint32_t);
+ extern "C" void native_legacy_userclient_step(uint32_t, uint32_t, IOReturn);
+ extern "C" void native_legacy_open_observed(IOService *, IOReturn);
++extern "C" void native_legacy_rpc_observed(IOUserClient *, uint32_t, IOReturn);
+ #endif
+ 
+ kern_return_t
+@@ -5032,6 +5033,10 @@
+ 		ret = gIOUCFilterCallbacks->io_filter_applier(client, filterPolicy, io_filter_type_external_method, selector);
+ 	}
+ 
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_rpc_observed(client, selector, ret);
++#endif
++
+ 	if (kIOReturnSuccess == ret) {
+ 		ret = client->callExternalMethod(selector, &args);
+ 	}
+@@ -5153,6 +5158,10 @@
+ 	if (filterPolicy && gIOUCFilterCallbacks->io_filter_applier) {
+ 		ret = gIOUCFilterCallbacks->io_filter_applier(client, filterPolicy, io_filter_type_external_method, selector);
+ 	}
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_rpc_observed(client, selector, ret);
++#endif
++
+ 	if (kIOReturnSuccess == ret) {
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}
+@@ -5267,6 +5276,10 @@
+ 	if (filterPolicy && gIOUCFilterCallbacks->io_filter_applier) {
+ 		ret = gIOUCFilterCallbacks->io_filter_applier(client, filterPolicy, io_filter_type_external_async_method, selector);
+ 	}
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_rpc_observed(client, selector, ret);
++#endif
++
+ 	if (kIOReturnSuccess == ret) {
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}

@@ -1,0 +1,28 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -83,4 +83,6 @@
+ extern void boot_progress_cache_call(const char *);
+ uint64_t native_init_cache_syscalls;
++char native_init_cache_discovery[112];
++char native_init_cache_failure[112];
+ static uint8_t native_init_cache_fds[128];
+ 
+@@ -109,4 +111,7 @@
+ 			snprintf(message, sizeof(message), "sc=%u C=%d ret=%llx %s", code, carry, (unsigned long long)result, path);
++			if ((open_path || open_at) && strnstr(path, "com.apple.dyld", sizeof(path))) {
++				strlcpy(native_init_cache_discovery, message, sizeof(native_init_cache_discovery));
++			}
+ 		}
+ 	} else if (code == 294 || code == 536) {
+ 		snprintf(message, sizeof(message), "sc=%u C=%d ret=%llx arg0=%llx", code, carry,
+@@ -139,4 +144,9 @@
+ 		}
+ 	}
++	if (carry && !native_init_cache_failure[0] &&
++	    (code == 536 || (fcntl_call && arguments[1] == 97) ||
++	    code == 3 || code == 396 || code == 153 || code == 414 || code == 197)) {
++		strlcpy(native_init_cache_failure, message, sizeof(native_init_cache_failure));
++	}
+ 	boot_progress_cache_call(message);
+ }

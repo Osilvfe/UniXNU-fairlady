@@ -1,0 +1,18 @@
+--- a/build-image.py
++++ b/build-image.py
+@@ -88,6 +88,7 @@
+     command = relocate([value.replace('run90', 'run92') for value in command])
+     command[command.index('--kernel') + 1] = str(OUTPUT / 'kernel/kernel.macho')
+     command[command.index('--output') + 1] = str(prelink_directory / 'kernel.prelinked.macho')
++    command += ['--root', 'com.apple.iokit.IOHIDFamily', '--root', 'com.apple.iokit.IOHIDEventDriver']
+     (ANALYSIS / 'prelink-command.json').write_text(json.dumps(command, indent=2) + '\n')
+     with (ANALYSIS / 'prelink.log').open('wb') as stream:
+         subprocess.run(command, cwd=DEVICE, stdout=stream, stderr=subprocess.STDOUT, check=True)
+@@ -134,6 +135,7 @@
+     assert 'sheng-data-persist=0' in additions and '-apfs_shared_datavolume' in additions
+     assert not any(value.startswith(('sheng-log=', 'sheng-data-reset=', 'sheng-aks=')) for value in additions)
+     additions.append('sheng-aks=1')
++    additions.append('fairlady-input=1')
+     image_directory.mkdir(exist_ok=True)
+     fat = image_directory / 'payload.fat'
+     output = BOOT_IMAGE

@@ -1,0 +1,16 @@
+{
+  "round": "run201",
+  "photo": "out/current/run201/analysis/run201-20261108-1915.jpg",
+  "photo_sha256": "a6d99bb941ebb31c35f219a7fe000aaf02bb41f9bd0169e70fbdcb22505b28d7",
+  "observed": {
+    "marker_hex": "6501",
+    "status_hex": "6501",
+    "last_method": 18,
+    "method_status": 0,
+    "submitted": 0,
+    "retired": 0,
+    "loader_error_visible": "dlopen(/private/var/ngpu/libvulkan_freedreno.dylib, 0x0006): tried: '/priv"
+  },
+  "qualification": "Turnip dlopen failed before Vulkan initialization. Long paths consumed the 95-byte captured message before the first attempted-path failure reason; missing file, symbol or signature failure cannot yet be distinguished.",
+  "published_boot_and_frozen_source_archive_unchanged": true
+}

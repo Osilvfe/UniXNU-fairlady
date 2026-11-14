@@ -1,0 +1,14 @@
+{
+  "run": 167,
+  "image": "2026-11-06-13-53-25-583.jpg",
+  "image_sha256": "1274d7ad5c4bc2595c578ba239c8384eba7926fe78bdcb41c03a6834b6b9a7db",
+  "boot_sha256": "a7b1abd472829d57e1fa9ff509e08d2e27ff0ef05410efd1d7fe240af30f702c",
+  "alive_visible_hex": "4",
+  "last_checkpoint": "GPUX live s=26 W=3d7e650 v=1 B=2",
+  "outcome": "900e",
+  "outcome_evidence": "User explicitly reports this Run167 entered 900e.",
+  "qualification": "Pre-doorbell drawing point, not fault PC; no store-return/RAW ACK/CP idle/PAS/GPU fence evidence.",
+  "ttbr1_global_change_did_not_eliminate_failure": true,
+  "cp_execution_proven": false,
+  "gpu_rendering_qualified": false
+}

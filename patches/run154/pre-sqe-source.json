@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-05",
+  "pagani": {
+    "repository": "https://github.com/IssacL04/UniXNU-Pagani_SM8750",
+    "success_device_pin": "d414fffd5b04eccae3610cbd7bedc760e45fcc45",
+    "gpu_repository": "https://github.com/IssacL04/Adreno740",
+    "gpu_pin": "c61a603f7ced699439d20611d29c335757aa7f12",
+    "hwinit_file": "NativeAdrenoA830HwInit.cpp",
+    "hwinit_sha256": "6418ec87142e25c8766f48295a48739d0d6ce997c92e02380bf6582816bf0969",
+    "latest_main_checked": "ba694e1b3e2db7e1f2b9c92df21f864eef804158",
+    "latest_full_build_success_not_new_hardware_test": true
+  },
+  "vendor": {
+    "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+    "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+    "file": "reference/oneplus-sm8850-arm-smmu-qcom.c",
+    "sha256": "d0c7ac2608bdcc35d67005a509f27bfd5f3a34c44e77d93ec0b6eda20da5475f",
+    "gpu_allocates_context_banks_from_0_count_2": true,
+    "gmu_contexts_start_from_2": true
+  },
+  "gen8_gmu": {
+    "file": "reference/adreno_gen8_gmu.c",
+    "sha256": "8d829f6b5af080b59ba603d7d8b9ab3a69b41fa96c8de54ff36b4391a09e7bc1",
+    "cold_gbif_halt_value": 8
+  },
+  "fixes": {
+    "gbif_halt_words": [
+      "0x3c45",
+      "0xa"
+    ],
+    "clear_and_verify_before_cp": true,
+    "gpu_bank_required": 0,
+    "live_sid0_takeover": false,
+    "cb0_must_be_unrouted_and_disabled": true,
+    "protection_defined_spans": 54,
+    "protection_initialized_slots": 64,
+    "protection_unused_zeroed_slots": 10,
+    "profile_rows": 206,
+    "initial_rptr_wptr_must_be_zero": true,
+    "ring_register_image_read_back_before_sqe": true,
+    "tsb_window_and_signed_pas13_not_weakened": true,
+    "sid1_lpac_not_attached": true,
+    "sid5_preserved": true
+  },
+  "current_crash_cause_proven": false,
+  "hardware_tested": false,
+  "new_phone_operation": false
+}

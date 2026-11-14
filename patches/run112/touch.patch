@@ -1,0 +1,29 @@
+diff --git a/FairladyTouch.cpp b/FairladyTouch.cpp
+index b0e0ba0..6d1ba34 100644
+--- a/FairladyTouch.cpp
++++ b/FairladyTouch.cpp
+@@ -19,6 +19,7 @@ extern "C" {
+ volatile int32_t fairlady_touch_result = -1;
+ volatile uint32_t fairlady_touch_sample, fairlady_touch_reports, fairlady_touch_bound, fairlady_touch_header;
+ volatile uint32_t fairlady_touch_frames, fairlady_touch_corrupt, fairlady_touch_version, fairlady_touch_command;
++volatile uint32_t fairlady_touch_contacts, fairlady_touch_last_x, fairlady_touch_last_y, fairlady_touch_last_slot;
+ const char *volatile fairlady_touch_phase = "off";
+ }
+ 
+@@ -320,6 +321,16 @@ class FairladyTouch final : public IOHIDDevice {
+                 __atomic_fetch_add(&fairlady_touch_frames, 1U, __ATOMIC_RELAXED);
+                 unsigned mask = 0;
+                 for (unsigned index = 0; index < S3910_CONTACTS; index++) if (frame.contact[index].active) mask |= 1U << index;
++                if (mask) {
++                    unsigned slot = 0;
++                    while (slot < S3910_CONTACTS && !frame.contact[slot].active) slot++;
++                    if (slot < S3910_CONTACTS) {
++                        fairlady_touch_last_x = frame.contact[slot].x;
++                        fairlady_touch_last_y = frame.contact[slot].y;
++                        fairlady_touch_last_slot = slot;
++                    }
++                    __atomic_fetch_add(&fairlady_touch_contacts, 1U, __ATOMIC_RELAXED);
++                }
+                 phase("report", mask);
+                 fairlady_touch_result = device->send(frame);
+             } else if (result == -74 && device->controller.version == 1 && device->controller.code == 0xfe &&

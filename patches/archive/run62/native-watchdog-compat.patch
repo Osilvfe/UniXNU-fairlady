@@ -1,0 +1,36 @@
+diff --git a/iokit/KernelConfigTables.cpp b/iokit/KernelConfigTables.cpp
+--- a/iokit/KernelConfigTables.cpp
++++ b/iokit/KernelConfigTables.cpp
+@@ -105,3 +105,12 @@
+     "   }"
+ #endif
++#if defined(XNU_NATIVE_WATCHDOG_COMPAT) && XNU_NATIVE_WATCHDOG_COMPAT
++    "   ,{"
++    "     'IOClass'         = NativeWatchdogCompat;"
++    "     'IOMatchCategory' = NativeWatchdogCompat;"
++    "     'IOProviderClass' = IOResources;"
++    "     'IOResourceMatch' = IOBSD;"
++    "     'IOProbeScore'    = 1000:32;"
++    "   }"
++#endif
+     ")";
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -428,6 +428,16 @@ IOTaskRegistryCompatibilityMatching(task_t task, OSDictionary * matching)
+ {
+ 	matching->setObject(gIOServiceNotificationUserKey, kOSBooleanTrue);
++#if defined(XNU_NATIVE_WATCHDOG_COMPAT) && XNU_NATIVE_WATCHDOG_COMPAT
++	OSString *provider = OSDynamicCast(OSString, matching->getObject(gIOProviderClassKey));
++	if (provider && provider->isEqualTo("IOWatchdog")) {
++		OSString *compatibility = OSString::withCString("NativeWatchdogCompat");
++		if (compatibility) {
++			matching->setObject(gIOProviderClassKey, compatibility);
++			compatibility->release();
++		}
++	}
++#endif
+ 	if (!IOTaskRegistryCompatibility(task)) {
+ 		return;
+ 	}
+ 	matching->setObject(gIOCompatibilityMatchKey, kOSBooleanTrue);

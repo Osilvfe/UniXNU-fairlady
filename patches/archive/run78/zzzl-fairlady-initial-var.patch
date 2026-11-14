@@ -1,0 +1,36 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -7839,6 +7839,10 @@
+ 	}
+ 	vnode_put(vp);
+ }
+ 
++#if defined(XNU_FAIRLADY_INITIAL_VAR) && XNU_FAIRLADY_INITIAL_VAR
++#include "InitialVarSeed.h"
++#endif
++
+ #if XNU_OWNER_DATA_SKELETON
+ unsigned int native_owner_data_directories;
+@@ -7968,6 +7972,9 @@
+ 	native_owner_data_readonly = (vfs_flags(data_mount) & MNT_RDONLY) != 0;
+ 	if (actual != device || (vfs_flags(data_mount) & MNT_RDONLY) ||
+ 	    strcmp(vfs_statfs(data_mount)->f_fstypename, "apfs")) error = EINVAL;
++#if defined(XNU_FAIRLADY_INITIAL_VAR) && XNU_FAIRLADY_INITIAL_VAR
++	if (!error) error = native_owner_initial_var_prepare(p, scratch, data_mount);
++#endif
+ #if XNU_OWNER_DATA_SKELETON
+ 	if (!error) error = native_owner_data_skeleton(p, scratch, data_mount);
+ #endif
+@@ -8129,4 +8136,11 @@
+ 	int data_error = native_owner_data_prepare(p, (user_addr_t)scratch_addr);
+ 	boot_progress_stage("Data mount returned");
+-	if (data_error) panic("offline scratch Data mount failed: %d", data_error);
++	if (data_error) {
++#if defined(XNU_FAIRLADY_INITIAL_VAR) && XNU_FAIRLADY_INITIAL_VAR
++		panic("offline scratch Data mount failed: %d initial-var=%u/%u", data_error,
++		    native_owner_initial_var_entries, FAIRLADY_INITIAL_VAR_COUNT);
++#else
++		panic("offline scratch Data mount failed: %d", data_error);
++#endif
++	}
+ #if defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS && (!defined(XNU_SHENG_BOOT_POLICY) || XNU_SHENG_BOOT_POLICY)

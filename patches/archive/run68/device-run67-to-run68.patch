@@ -1,0 +1,651 @@
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -1,20 +1,21 @@
+ # fairlady 文档索引与当前交接
+ 
+-更新到 2026-10-27 Run 67。继续工作先读本页，再读相应单轮记录。
++更新到 2026-10-27 Run 68。继续工作先读本页，再读相应单轮记录。
+ 本页是现状汇总；各轮发布时的报告保持原样，后续实机结果另行注明。
+ 
+ ## 当前状态
+ 
+ - 设备：OnePlus 15T / fairlady，SM8850；不是已成功 USB 启动或进入 UI 的系统。
+ - 实际根盘：iOS 16.7.16 / 20H392；源码 XNU 10063.141.1 与原始预链接组件来自 iPadOS 17.7.11 / 21H461，不能假定 ABI 全兼容。
+-- 最近硬件照片：`2026-10-27-14-36-48-733.jpg`，固定 `/ RUN62` 标题可见，已确认镜像版本。
++- 最近硬件照片：`2026-10-27-18-13-00-062.jpg` 至 `18-15-08-684.jpg`，确认 RUN67；五张照片按时序记录在 Run 68 分析目录。
+ - **原始 Apple APFS 可写 RAM Data 持续工作**：`stage=4 status=0 RO=0 ready=1 writes=0x7c failures=0 dirs=0x20`。原始 keybagd 仍输出 ephemeral 跳过初始化，Run 59 已越过 tzinit/status=2 的旧停止点；未直接采到 tzinit 的退出状态。
+ - 最近已定位的实机 panic：**Run 62 已越过 watchdog 服务发现/open，但 PMU discovery 仍 BRK**。`service=1 open=3 check=0 close=2 reject=0`，PC 归一到 `0x10000b82c`。同图 RAM Data 为 stage=4、status=0、RO=0、ready=1、writes=0x71、failures=0、dirs=0x20。
+ - Run 63 已试启动，用户文字反馈超过 100 秒仍在 exec，认为同步绘屏拖慢进度；没有新的 panic/PC 证据，不能据此判定服务已正常退出。整数 PMU 属性与 22 行 panic 方案见 [Run 63](run63-pmu-compact.md)。
+ - Run 64 已试启动，用户文字反馈到 `11a` 仍只有存活计数、无新信息；若为顶部计数则约 282 秒。尚无新 panic/PC 或服务健康证据。静默 exec 行为见 [Run 64](run64-quiet-exec.md)。
+ - Run 65 已试启动：用户文字反馈 `DISPLAY stage=10 clients=1 ... status=ffffffff` 持续不变。backend 已启动并进入一次客户端请求；尚未确认打开返回或首帧。`ffffffff` 是 transfer 初始值，不是已证实的复制错误。见 [Run 65](run65-gop-display.md)。
+ - Run 66 已实测：`17-29-55-066.jpg` 确认 `open=1/1 rc=0`、`IOMFB_FDR_[89] t=0 F=1/0`、`M=0/0 ... V=0/0 v=0`。打开者为 FDR 辅助程序前缀，不能当成合成器；copy 字段有反光。没有打开内部卡死的证据，但旧调用观测仍有盲区。见 [Run 66](run66-display-trace.md)。
+-- **Run 67 已构建、待实测**：新增三个方法过滤结果观察点与 registry ID 过滤；独立五秒 worker 采样 BB/SB/LD/FD 的第一个 BSD thread 状态、保存的 PC/LR、镜像地址。不会在绘屏/heartbeat 中遍历进程或读取用户页。18 条主机检查通过；未宣称首帧修复，GPU 仍关闭。见 [Run 67](run67-ui-state.md)。
++- Run 67 已实测：SB 名字对应的 PID 为 `210→213→246`，后期 BB PID=244；尚不能证明是 crash/重启，因为 fork 会继承名字。`LD p=211` 是采样误选，不能当成 PID 1 更换。BB 的 `s=9` 为 WAIT|UNINT，不是终止；原始 cache 对照显示采样点位于 dyld ObjC 修正代码。没有首帧或退出原因证据。见 [Run 67](run67-ui-state.md)。
++- **Run 68 已构建、待实测**：LD 只接受 PID 1，显示 PID/PPID；复用原退出 hook，在 RAM 分别保留 BB/SB/xpcproxy 首次非零退出信息和计数，避免无关 daemon 覆盖。不增加每事件绘屏或改动退出策略；这是定位版，不是首帧修复。20 条主机检查命令和封装回读通过。见 [Run 68](run68-ui-exit.md)。
+ - 沿用用户同意的无 SEP、RAM-only、重启丢失路线；不提供密码/加密，不改签名或根盘校验，不启用物理 Data 持久化或 keystore 状态替身。
+ - 预链接五项资格仍为 false；硬件已观察到的进展不等于全面资格通过。不能宣称修好 launchd、进入桌面或具备日常使用条件。
+ 
+@@ -31,13 +32,13 @@
+ 镜像在父目录 `/home/osilvfe/Documents/dev/UEFI/`：
+ 
+ ```text
+-UniXNU-fairlady-run67-ui-state-boot.img
++UniXNU-fairlady-run68-ui-exit-boot.img
+ 75,857,920 bytes
+-SHA256 6ed467bb49fbdbde92e869191dc499129c7ffbaeb9cc0963c7721ef7257e4889
++SHA256 8192e38ebd62b4a61ff4c98c2e02cf93229acbf170f178c07c84a1dec93e2964
+ ```
+ 
+ 仅允许用户手动 `fastboot boot` 临时测试；不 flash、不写设备分区、保留旧镜像。
+-Run 67 保留 Run 66 的全部参数；独立回读确认仅 FAT 中的 kernel 改变，配置、ADT、原始 trust 和 RAM Data 种子逐字节不变。
++Run 68 保留 Run 67 的全部参数；独立回读确认仅 FAT 中的 kernel 改变，配置、ADT、原始 trust 和 RAM Data 种子逐字节不变。
+ 正常日志不额外刷屏；panic 优先保留首错、PC/FP 与当前状态，keybag 只在有重启请求时显示，异常长文本有行数预算。
+ 
+ | 固定输入 | SHA256 / 约束 |
+@@ -81,6 +82,7 @@
+ | exec 绘屏开销 | [Run 64](run64-quiet-exec.md)：进程阶段只记录 RAM；实机只有计数，无新服务状态证据 |
+ | GOP / CPU 显示 | [Run 65](run65-gop-display.md)：实机 stage=10、client 请求=1；首帧未证实。Run 66 增加默认关闭、设备显式启用的源码调用观察，GPU 仍关闭 |
+ | 显示客户端 / UI 等待 | [Run 67](run67-ui-state.md)：Run 66 已证实 FDR 辅助程序打开成功，未观察到合成器提交；补过滤结果、ID 识别及隔离进程快照，不绕过等待或权限 |
++| UI 退出原因 / 采样身份 | [Run 68](run68-ui-exit.md)：修正 PID 1 选择、显示父 PID，独立保留 BB/SB/XP 首次非零退出信息；不凭 PID 变化或内存下降断言 crash/jetsam |
+ | sheng 启动服务策略 | Run 58 增加独立门控，fairlady 关闭；不因 Data 启用而导入其禁用 watchdogd/服务策略 |
+ 
+ ## 构建现场与保留项
+--- a/docs/run67-ui-state.md
++++ b/docs/run67-ui-state.md
+@@ -106,3 +106,16 @@
+ 
+ 确认 RUN67，等待 UI pass 至少两次，拍到 DISPLAY/UC/M、UI、BB/SB 两组状态；最好同时
+ 包含 LD/FD。下一步按实际进程存在性、PC/基址和过滤结果定位，而不是继续猜复制错误。
++
++## 后续实测（Run 68 工作时补记）
++
++用户提供 18:13 至 18:15 的五张 RUN67 整屏照片。BB 后期出现，SB 名字对应的 PID 多次变化；
++这提示进程更替，但还不能排除 fork 继承名字，不能直接等同于 crash。
++LD 一次显示 211，是按名字选择第一个实例的探针缺陷，PID 1 并未因此被证明退出。
++当前 XNU 的 `s=9` 为 WAIT|UNINT，`s=4` 为 RUN；后者的 pc=0 是探针主动不读 runnable
++线程寄存器的结果。FD absent 与顶部最近历史 open 仍为 FDR[89] 不矛盾。
++
++真实 20H392 cache、匹配 UUID 的解压 local symbols 与反汇编对照，将 BB 的采样 PC 归一到
++dyld ObjC fixups 代码；这是等待时保存的用户 PC，不是异常记录。LD PID 1 则采到 workqueue
++等待，不能当成整个 launchd 卡死。内存下降值得关注，但未取得 jetsam/退出原因。
++末两张仅间隔四秒，字段相同不足以证明内核停机。详见 [Run 68](run68-ui-exit.md)。
+--- /dev/null
++++ b/docs/run68-ui-exit.md
+@@ -0,0 +1,99 @@
++# Run 68：保留 UI 首次退出原因，修正 PID 1 采样
++
++## 五张照片提供的证据
++
++用户无需挑选字段；连续整屏照片已经足够用于本轮对照。
++照片原路径、SHA256 和时序见 `out/run68-analysis/run67-hardware-observations.json`。
++
++| 照片时刻 | alive（十六进制） | pages（十六进制） | pass | BB | SB | LD 名字命中 |
++| --- | --- | --- | --- | --- | --- | --- |
++| 18:13:00 | 3c | 89c5 | 12 | absent | absent | 1 |
++| 18:14:15 | 85 | 3f7c | 27 | absent | 210 | 211 |
++| 18:14:18 | 88 | 3a21 | 28 | absent | 213 | 1 |
++| 18:15:04 | b8 | 35a7 | 38 | 244 | 246 | 1 |
++| 18:15:08 | b8 | 35a7 | 38 | 244 | 246 | 1 |
++
++- `LD=211` 暴露采样缺陷：fork 子进程在 exec 前继承 launchd 名字，不能称为 PID 1 更换。
++- SB 的 PID 变化值得追查，但其他目标也存在继承名字的可能，不能据此宣布崩溃循环。
++- 当前 thread.h 中 WAIT=1、RUN=4、UNINT=8、TERMINATE=0x10。BB 的 `s=9` 是等待，
++  不是终止；SB 的 `s=4 pc=0` 是 runnable 时不采寄存器，不代表程序从未执行。
++- 顶部 UC 保留最近历史 open；FD 在完整采样中 absent 不会清掉这条历史记录。
++- pages 降至 0x35a7，接近已有 critical 计数，值得关注；还没有 jetsam 或退出状态证据。
++  alive 是计数，不是精确墙钟；末两张相隔四秒、字段相同不能单独证明死锁。
++- DISPLAY stage=10、open 成功仍不等于合成器提交。copy 字段有遮挡，不补抄为零或失败。
++
++按照片的 shared-cache slide `0x2b4a4000`，用真实 20H392 cache 映射和匹配 UUID 的
++local symbols 对照，BB PC `0x1cfadfcb0` 归一到 `0x1a463bcb0`，位于 dyld
++`PrebuiltLoader::applyObjCFixups` 的 block 附近，当前指令为 `ldrsw`。
++这是线程等待时的保存 PC，不是捕获到的异常，不能据此修改 dyld 或绕过 ObjC fixups。
++LD 的 PC 对应 syscall 368 的 svc 返回点，kernel continuation 为 `_workq_unpark_continue`；
++这是所选 workqueue 线程的等待，不能代表 PID 1 的所有线程。
++local-only 符号表对 LD 给出的较远最近符号不是当前函数名，不拿它归因。
++
++原提取的 `.symbols` 是空占位，ResourceFork 中是 decmpfs type 14（LZBITMAP），不是 LZFSE。
++只在分析目录用 `sgan81/apfs-fuse@66b86bd525e8cb90f9012543be89b1f092b75cf3` 的解码器
++解压，逐块核对长度、总长 592101376 和符号 UUID；没有改写原缓存或把符号文件装入镜像。
++结果见 `out/run68-analysis/run67-user-pcs.json`；Apple 数据不进入源码归档。
++
++## 源码改动与屏幕
++
++1. `UiProcessProbe.c` 的 LD 只接受 `proc_pid()==1`；所有角色显示 `p=PID/PPID`。
++   其他角色仍按名字取第一个实例，父 PID 用于帮助区分 fork 子进程，不伪装成完整任务身份验证。
++   原有引用、try-lock、独立 worker 和用户页读取边界不变。
++2. 复用已有 `kern_exit.c → boot_progress_exit` hook，不叠加新的退出拦截或改动错误处理。
++   在 RAM 分别记录 `backboardd`、`SpringBoard`、`xpcproxy` 的退出次数、最近事件和首次
++   非零 status/ns/code 事件。正常退出和其他 daemon 不会覆盖已保留的首次非零事件。
++3. 固定 UI 区新增三行 BB/SB/XP，不恢复每 exec/exit 绘屏；仍由低频 poll 只重绘变化行。
++   正常固定区域共 18 行；小屏不足 28 行时不启用扩展区。
++   panic 包含这三行，实际现场重放为 33 行，在 1216×2640 和 960×1920 均未截断。
++
++新增行示例（仅说明格式，不是实机结果）：
++
++```text
++SB X=2 E=2 first=210 st=9 ns=1 c=2
++```
++
++`X` 为该名字的总退出数；`E` 为携带非零 status/ns/code 的事件数。
++有 E 时显示首次此类事件，后续 PID/原因变化不会刷掉它；没有 E 时显示最近正常退出。
++`st` 是原始 wait status，十六进制；不能不解码就当成普通 exit code。
++`ns` 是十进制的原始 OS reason namespace，`c` 是十六进制原始 reason code：
++例如 ns=1 为 JETSAM、2 为 SIGNAL、6 为 DYLD、9 为 EXEC，但必须结合实际 st/c 判断。
++`X=0` 只代表未捕获该名字的退出；不代表从未启动、没有 exec 失败或不存在其他名字的错误。
++记录按退出时名字分类，也可能包含继承名字的子进程，不能把计数直接称为服务重启次数。
++采集沿用 BootProgress 当前单 CPU/IRQ 保护约束；未声明多 CPU 资格。
++
++没有修改 Apple 原程序、退出/异常策略、launchd/watchdogd 配置、签名或根盘校验。
++没有增加 RAM 宣称值、禁用 jetsam、启用 GPU 或伪造显示成功。仍是有针对性的定位版，
++不宣称修复首帧；需要下一次临时启动取得真实退出原因后再做根因修复。
++
++## 构建、验证、保留
++
++独立 `out/run68-build` 源码构建，没有覆盖 Run 67 产物。
++20 条主机检查命令通过，新增首次非零退出保留、无关进程噪声、正常退出、SIGKILL/原始
++wait status、64 位 reason、不绘屏/不读用户地址、panic 冻结和 LD 子进程负控。
++主机 API stand-in 不冒充实机；真实 ARM64/iOS17 编译及完整内核链接通过。
++
++封装独立回读、FAT/APFS 只读检查、固定 RELEASE loader 的实际 ARM64 ADT parser、
++原生 4K 签名特征检查通过。与 Run 67 相比只有 FAT 的 kernel 改变；args、ADT、配置、
++trust、RAM Data 种子、Run 36 Shim/UEFI/DTB/signature 均不变，owned window 仍为 512 MiB。
++26 个原始预链接组件可执行段哈希不变；五项预链接资格仍为 false。
++检查报告、准确 prelink/pack 命令、源内核均在 `out/run68-*`；源码增量和哈希归档在
++`patches/run68/`。未安装系统目录工具，也未操作设备分区。
++
++```text
++UniXNU-fairlady-run68-ui-exit-boot.img
++75,857,920 bytes
++SHA256 8192e38ebd62b4a61ff4c98c2e02cf93229acbf170f178c07c84a1dec93e2964
++source kernel e9b9714b7db4964fd45979b9d9fd55976514cfb1466b8e6fd9ab0a8b8303d0e9
++prelinked     0e5de5b1e014613c1688a4f1de669378d0604fcedc1c240bb71c617b5dabdd3c
++```
++
++仅临时启动，不 flash：
++
++```sh
++fastboot boot UniXNU-fairlady-run68-ui-exit-boot.img
++```
++
++确认 RUN68 后拍整屏，最好包含新增 BB/SB/XP 三行。有变化再拍即可，不必逐个抄数字，
++也不必等到 panic；短视频同样可用。下一步据真实退出原因选择内存、dyld 或服务依赖方向，
++而不是再次凭复制计数为零猜测失败。
+--- a/drivers/BootProgress/BootProgress.c
++++ b/drivers/BootProgress/BootProgress.c
+@@ -87,7 +87,7 @@
+ static thread_call_t poll_call;
+ static int busy; // shortcut: single-core observer, add SMP synchronization before enabling more CPUs.
+ enum { SCALE = 3, CELL = 6 * SCALE, LINE = 14 * SCALE, LOG_TOP = 6 };
+-enum { UI_ROWS = 9 };
++enum { UI_PROCESS_ROWS = 9, UI_EXIT_TARGETS = 3, UI_ROWS = UI_PROCESS_ROWS + UI_EXIT_TARGETS };
+ enum { HISTORY = 8, STAGE_BYTES = 80 };
+ static char stages[HISTORY][STAGE_BYTES], root_stage[STAGE_BYTES], root_detail[192];
+ static unsigned stage_count, panic_state, panic_limit, panic_clipped, panic_content_rows;
+@@ -122,6 +122,17 @@
+     uint64_t code;
+     char name[32];
+ } process_exit;
++static const char *ui_exit_names[UI_EXIT_TARGETS] = {"backboardd", "SpringBoard", "xpcproxy"};
++static const char *ui_exit_labels[UI_EXIT_TARGETS] = {"BB", "SB", "XP"};
++struct ui_exit_event {
++    int pid, status;
++    unsigned name_space;
++    uint64_t code;
++};
++static struct {
++    unsigned count, failures;
++    struct ui_exit_event first_failure, last;
++} ui_exits[UI_EXIT_TARGETS];
+ static struct {
+     unsigned valid;
+     int pid, exception, signal;
+@@ -507,6 +518,26 @@
+                    (unsigned long long)user_exception.code, (unsigned long long)user_exception.subcode);
+ }
+ 
++static void ui_progress_line(unsigned line, char *buffer, size_t capacity)
++{
++    if (line < UI_PROCESS_ROWS) {
++        native_ui_progress_line(line, buffer, capacity);
++        return;
++    }
++    unsigned index = line - UI_PROCESS_ROWS;
++    if (index >= UI_EXIT_TARGETS) { if (capacity) buffer[0] = 0; return; }
++    if (!ui_exits[index].count) {
++        snprintf(buffer, capacity, "%s X=0 E=0 (no named exit captured)", ui_exit_labels[index]);
++        return;
++    }
++    const struct ui_exit_event *event = ui_exits[index].failures ?
++        &ui_exits[index].first_failure : &ui_exits[index].last;
++    snprintf(buffer, capacity, "%s X=%u E=%u %s=%d st=%x ns=%u c=%llx", ui_exit_labels[index],
++             ui_exits[index].count, ui_exits[index].failures,
++             ui_exits[index].failures ? "first" : "last", event->pid,
++             (unsigned)event->status, event->name_space, (unsigned long long)event->code);
++}
++
+ static void panic_halt(void)
+ {
+     barrier();
+@@ -547,7 +578,7 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN67");
++    panic_open("OnePlus 15T / XNU PANIC / RUN68");
+     value_raw("caller", caller);
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+@@ -584,6 +615,11 @@
+             native_ui_progress_line(line, ui, sizeof(ui));
+             limited_text_raw(ui, 1);
+         }
++        for (unsigned line = UI_PROCESS_ROWS; line < UI_ROWS; line++) {
++            char ui[96];
++            ui_progress_line(line, ui, sizeof(ui));
++            limited_text_raw(ui, 1);
++        }
+     }
+     ram_data_state_raw();
+     memory_state_raw();
+@@ -610,6 +646,10 @@
+     console_pending = 0; scanout_owned = 0;
+     user_trap.valid = 0; user_trap.capturing = 0; user_trap.target = 0;
+     process_exit.valid = 0; user_exception.valid = 0;
++    for (unsigned index = 0; index < UI_EXIT_TARGETS; index++) {
++        ui_exits[index].count = 0; ui_exits[index].failures = 0;
++        ui_exits[index].first_failure.pid = 0; ui_exits[index].last.pid = 0;
++    }
+     watchdog_exit_pid = 0; watchdog_exit_status = 0;
+     critical_exit_pid = 0; critical_exit[0] = 0;
+     cache_call_count = 0;
+@@ -617,7 +657,7 @@
+     keybag_lines[0][0] = 0; keybag_write_status[0] = 0;
+     reboot_context[0] = 0; reboot_message[0] = 0;
+     boot_progress_panic_text[0] = 0;
+-    log_top = native_ui_progress_line && args->Video.v_height >= 25 * LINE ? LOG_TOP + UI_ROWS : LOG_TOP;
++    log_top = native_ui_progress_line && args->Video.v_height >= (16 + UI_ROWS) * LINE ? LOG_TOP + UI_ROWS : LOG_TOP;
+     framebuffer = 0; column = 0; row = log_top; busy = 0;
+     for (unsigned line = 0; line < 3; line++) display_lines[line][0] = 0;
+     for (unsigned line = 0; line < UI_ROWS; line++) ui_lines[line][0] = 0;
+@@ -629,7 +669,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN67"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN68"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -695,7 +735,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN67");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN68");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -754,7 +794,7 @@
+         if (log_top > LOG_TOP && native_ui_progress_line) {
+             for (unsigned line = 0; line < UI_ROWS; line++) {
+                 char ui[96];
+-                native_ui_progress_line(line, ui, sizeof(ui));
++                ui_progress_line(line, ui, sizeof(ui));
+                 if (strcmp(ui, ui_lines[line])) {
+                     row = LOG_TOP + line; column = 0; clear_line(row * LINE);
+                     for (unsigned index = 0; ui[index] && column < width / CELL; index++) putc_raw(ui[index]);
+@@ -889,6 +929,16 @@
+         process_exit.pid = pid; process_exit.status = status;
+         process_exit.name_space = ns; process_exit.code = code;
+         copy_line(process_exit.name, sizeof(process_exit.name), name ? name : "<null>");
++        for (unsigned index = 0; name && index < UI_EXIT_TARGETS; index++) {
++            if (strcmp(name, ui_exit_names[index])) continue;
++            struct ui_exit_event event = {pid, status, ns, code};
++            ui_exits[index].count++;
++            ui_exits[index].last = event;
++            if (status || ns || code) {
++                if (!ui_exits[index].failures) ui_exits[index].first_failure = event;
++                ui_exits[index].failures++;
++            }
++        }
+         if (name && strcmp(name, "watchdogd") == 0) {
+             watchdog_exit_pid = pid; watchdog_exit_status = status;
+         }
+--- a/drivers/BootProgress/Test/panic-layout.c
++++ b/drivers/BootProgress/Test/panic-layout.c
+@@ -64,7 +64,7 @@
+ {
+     const char *lines[] = {
+         "UI pass=12 seen=4 w=0:FD RPC=0/NA",
+-        "BB p=77 s=1/1 pc=1d5800123 lr=100123456",
++        "BB p=77/1 s=1/1 pc=1d5800123 lr=100123456",
+         "b=100100000 +=362000 t=-31 C=fffffff00b123456",
+         "SB absent in completed pass", "b=0 +=0 t=0 C=0",
+         "LD p=1 s=1/1 pc=1d5800567 lr=100432100",
+@@ -101,6 +101,9 @@
+         user_trap.frame_count = 4;
+         user_trap.frames[0] = 0x10036bbb0; user_trap.frames[1] = 0x100369498;
+         user_trap.frames[2] = 0x1d58e4344; user_trap.frames[3] = 0;
++        boot_progress_exit(210, "SpringBoard", 9, 1, 2);
++        boot_progress_exit(213, "SpringBoard", 6, 2, 6);
++        boot_progress_exit(109, "unrelated", 1, 6, 1);
+         boot_progress_exit(108, "watchdogd", 5, 2, 5);
+         boot_progress_critical_exit(108, "watchdogd[108] exited", 128);
+         boot_progress_ux_exception(108, "watchdogd", 6, 5, 1, 0x1012d482c);
+@@ -121,7 +124,7 @@
+         assert(strstr(header, "UC backboardd[77] t=0 F=1/0"));
+         assert(strstr(header, "M=8/9 s=6 p=2 rc=NA V=0/0 v=0"));
+         assert(strstr(header, "ROOT setconf returned"));
+-        assert(strstr(header, "BB p=77 s=1/1 pc=1d5800123 lr=100123456"));
++        assert(strstr(header, "BB p=77/1 s=1/1 pc=1d5800123 lr=100123456"));
+         assert(strstr(header, "SB absent in completed pass"));
+         assert(strstr(header, "FD p=89 s=1/1 pc=1d5800789 lr=100564321"));
+         poll(NULL, NULL);
+@@ -135,10 +138,10 @@
+         assert(strstr(header, "UC backboardd[77] t=0 F=1/0"));
+         panic_content_rows = 0;
+         panic_for_test("watchdogd[108] exited -- exit reason namespace 2 subcode 0x5 description: none");
+-        assert(!panic_clipped && panic_content_rows > 0 && panic_content_rows <= 30);
++        assert(!panic_clipped && panic_content_rows > 0 && panic_content_rows <= 33);
+         char screen[16384];
+         read_screen(screen, sizeof(screen));
+-        assert(strstr(screen, "XNU PANIC / RUN67"));
++        assert(strstr(screen, "XNU PANIC / RUN68"));
+         assert(strstr(screen, "PC=10036d82c LR=10036d82c"));
+         assert(strstr(screen, "FIRST BRK watchdogd[50]"));
+         assert(strstr(screen, "EXIT watchdogd[108]"));
+@@ -148,7 +151,8 @@
+         assert(strstr(screen, "UC backboardd[77] t=0 F=1/0"));
+         assert(strstr(screen, "M=8/9 s=6 p=2 rc=NA V=0/0 v=0"));
+         assert(strstr(screen, "UI pass=12 seen=4 w=0:FD RPC=0/NA"));
+-        assert(strstr(screen, "BB p=77 s=1/1 pc=1d5800123 lr=100123456"));
++        assert(strstr(screen, "BB p=77/1 s=1/1 pc=1d5800123 lr=100123456"));
++        assert(strstr(screen, "SB X=2 E=2 first=210 st=9 ns=1 c=2"));
+         assert(strstr(screen, "last: watchdogd[50]: exec load_machfile enter"));
+         const char *removed[] = {"CRITICAL HOOK", "EXIT HOOK", "INIT CACHE", "DISCOVERY", "KEYBAGD",
+             "EPHEMERAL", "RECENT STAGES", "SP=", "x16=", "x0 text (best effort)", "old cache"};
+--- /dev/null
++++ b/drivers/BootProgress/Test/ui-exit.c
+@@ -0,0 +1,55 @@
++#define main console_test_main
++#include "console.c"
++#undef main
++
++int main(void)
++{
++    enum { WIDTH = 1216, HEIGHT = 2640 };
++    uint32_t *pixels = calloc(WIDTH * HEIGHT, sizeof(*pixels));
++    assert(pixels);
++    boot_args args = {.memSize = 0x20000000,
++        .Video = {(uintptr_t)pixels, 1, WIDTH * 4, WIDTH, HEIGHT, 32}};
++    early_boot_progress_init(&args);
++    size_t bytes = WIDTH * HEIGHT * sizeof(*pixels);
++    uint32_t *before = malloc(bytes);
++    assert(before);
++    memcpy(before, pixels, bytes);
++    unsigned barriers = test_barriers;
++    char line[96];
++    ui_progress_line(9, line, sizeof(line));
++    assert(strstr(line, "BB X=0 E=0"));
++    boot_progress_exit(100, "backboardd", 0, 0, 0);
++    ui_progress_line(9, line, sizeof(line));
++    assert(strstr(line, "BB X=1 E=0 last=100 st=0 ns=0 c=0"));
++    boot_progress_exit(101, "backboardd", 9, 1, 2);
++    boot_progress_exit(102, "backboardd", 6, 2, 6);
++    for (unsigned index = 0; index < 1000; index++)
++        boot_progress_exit(500 + index, "unrelated", 1, 6, 1);
++    ui_progress_line(9, line, sizeof(line));
++    assert(strstr(line, "BB X=3 E=2 first=101 st=9 ns=1 c=2"));
++    assert(ui_exits[0].last.pid == 102 && ui_exits[0].last.code == 6);
++    boot_progress_exit(103, "backboardd", 0, 0, 0);
++    ui_progress_line(9, line, sizeof(line));
++    assert(strstr(line, "BB X=4 E=2 first=101 st=9 ns=1 c=2"));
++    boot_progress_exit(210, "SpringBoard", 0x100, 6, 1);
++    boot_progress_exit(220, "xpcproxy", 9, 9, 0x8000000000000001ULL);
++    ui_progress_line(10, line, sizeof(line));
++    assert(strstr(line, "SB X=1 E=1 first=210 st=100 ns=6 c=1"));
++    ui_progress_line(11, line, sizeof(line));
++    assert(strstr(line, "XP X=1 E=1 first=220 st=9 ns=9 c=8000000000000001"));
++    assert(strlen(line) <= WIDTH / CELL);
++    boot_progress_exit(221, "SpringBoard-helper", 9, 1, 2);
++    boot_progress_exit(222, NULL, 9, 1, 2);
++    assert(ui_exits[1].count == 1 && ui_exits[2].count == 1);
++    assert(!memcmp(before, pixels, bytes) && barriers == test_barriers && !test_copy_calls);
++    panic_state = 1;
++    boot_progress_exit(223, "SpringBoard", 9, 1, 2);
++    assert(ui_exits[1].count == 1);
++    early_boot_progress_init(&args);
++    for (unsigned index = 0; index < UI_EXIT_TARGETS; index++)
++        assert(!ui_exits[index].count && !ui_exits[index].failures);
++    free(before);
++    free(pixels);
++    puts("PASS: UI named exits, first abnormal reason survives churn/noise, raw status, no drawing/user reads and panic freeze");
++    return 0;
++}
+--- a/drivers/Display/README.md
++++ b/drivers/Display/README.md
+@@ -1,4 +1,10 @@
+ # fairlady display integration
++
++Run 68 restricts the launchd sample to PID 1 and reports PID/parent PID for
++each role. Other names can still be inherited by fork children; the first
++BSD thread is not necessarily a renderer. BootProgress separately retains
++named BB/SB/xpcproxy exit counts and first nonzero exit information without
++drawing on the exit path. See `docs/run68-ui-exit.md` for interpretation.
+ 
+ This board adapter connects the existing firmware GOP scanout to the upstream
+ `GopFramebuffer/NativeLegacyDisplay.cpp` CPU presentation backend. The original
+--- a/drivers/Display/UiProcessProbe.c
++++ b/drivers/Display/UiProcessProbe.c
+@@ -13,6 +13,7 @@
+ typedef struct proc *proc_t;
+ extern char *proc_best_name(proc_t);
+ extern int proc_pid(proc_t);
++extern int proc_ppid(proc_t);
+ extern void proc_lock(proc_t);
+ extern void proc_unlock(proc_t);
+ extern thread_t proc_thread(proc_t);
+@@ -20,7 +21,7 @@
+ 
+ enum { UI_PROCESSES = 4 };
+ struct UiProcessState {
+-    int pid;
++    int pid, parent;
+     unsigned sampled, state, slide, image_error;
+     uint64_t pc, lr, trap, continuation, image;
+ };
+@@ -40,7 +41,7 @@
+ {
+     const char *name = proc_best_name(process);
+     for (unsigned index = 0; index < UI_PROCESSES; index++)
+-        if (!strcmp(name, uiNames[index])) return index;
++        if (!strcmp(name, uiNames[index]) && (index != 2 || proc_pid(process) == 1)) return index;
+     return UI_PROCESSES;
+ }
+ 
+@@ -63,6 +64,7 @@
+     native_ui_target = index;
+     struct UiProcessState *record = &uiDraft[index];
+     record->pid = proc_pid(process);
++    record->parent = proc_ppid(process);
+     native_ui_worker = 2;
+     proc_lock(process);
+     thread_t thread = proc_thread(process);
+@@ -166,8 +168,8 @@
+     const struct UiProcessState *record = &uiSnapshot[index];
+     if (line & 1) {
+         if (!record->pid) snprintf(buffer, capacity, "%s absent in completed pass", uiLabels[index]);
+-        else snprintf(buffer, capacity, "%s p=%d s=%x/%u pc=%llx lr=%llx", uiLabels[index],
+-                      record->pid, record->state, record->sampled,
++        else snprintf(buffer, capacity, "%s p=%d/%d s=%x/%u pc=%llx lr=%llx", uiLabels[index],
++                      record->pid, record->parent, record->state, record->sampled,
+                       (unsigned long long)record->pc, (unsigned long long)record->lr);
+     } else {
+         snprintf(buffer, capacity, "b=%llx +=%x t=%lld C=%llx",
+--- /dev/null
++++ b/out/run68-analysis/bitmap-wrapper.cpp
+@@ -0,0 +1,7 @@
++#include "ApfsLib/Util.h"
++int g_debug = 1;
++extern "C" __attribute__((visibility("default"))) size_t decode_bitmap(
++    uint8_t *destination, size_t capacity, const uint8_t *source, size_t size)
++{
++    return DecompressLZBITMAP(destination, capacity, source, size);
++}
+--- /dev/null
++++ b/out/run68-analysis/verify-container.py
+@@ -0,0 +1,85 @@
++import hashlib
++import json
++import shlex
++import tomllib
++from pathlib import Path
++import struct
++import subprocess
++import tempfile
++import zlib
++
++device = Path(__file__).resolve().parents[2]
++analysis = Path(__file__).resolve().parent
++baseline = (device.parent / 'UniXNU-fairlady-run36-boot.img').read_bytes()
++image = (device.parent / 'UniXNU-fairlady-run68-ui-exit-boot.img').read_bytes()
++source = (device / 'out/run68-build/fairlady/kernel/kernel.macho').read_bytes()
++prelinked = (device / 'out/run68-prelink/kernel.prelinked.macho').read_bytes()
++digest = lambda data: hashlib.sha256(data).hexdigest()
++align = lambda value: (value + 4095) & ~4095
++assert digest(baseline) == '8fc78049de1adce2b145ebfee318ce1839fb237b708216a40de38f82f89f03ea'
++assert image[:8] == b'ANDROID!' and struct.unpack_from('<I', image, 40)[0] == 4
++assert struct.unpack_from('<I', image, 12)[0] == 0
++old_size = struct.unpack_from('<I', baseline, 8)[0]
++new_size = struct.unpack_from('<I', image, 8)[0]
++old_header = bytearray(baseline[:4096])
++struct.pack_into('<I', old_header, 8, new_size)
++assert image[:4096] == old_header
++old_stream = zlib.decompressobj(31)
++old_payload = old_stream.decompress(baseline[4096:4096 + old_size])
++new_stream = zlib.decompressobj(31)
++new_payload = new_stream.decompress(image[4096:4096 + new_size])
++assert old_stream.eof and new_stream.eof and old_stream.unused_data == new_stream.unused_data
++assert digest(new_stream.unused_data) == '253694054ecc829efbf918552f3264f5da06fa991e41572ff0f5b8464400870b'
++assert new_payload[:160] == old_payload[:160]
++assert digest(new_payload[:160]) == 'd5f4fee511a81b3c69c232734119ad3484651dcdda94b224f337dbb3bd7505e8'
++firmware_end = 160 + 3145728
++assert new_payload[160:firmware_end] == old_payload[160:firmware_end]
++assert digest(new_payload[160:firmware_end]) == 'a3d0dc3512330a134948cc1d69ad0fa30bc1acbdd804c0994901f03b31e1047b'
++assert image[align(4096 + new_size):] == baseline[align(4096 + old_size):]
++actual_fat = analysis / 'actual-payload.fat'
++actual_fat.write_bytes(new_payload[firmware_end:])
++assert len(new_payload) - firmware_end == 188743680
++
++def extract(fat, destination):
++    destination.mkdir()
++    subprocess.run(['mcopy', '-s', '-o', '-i', str(fat), '::/', str(destination)], check=True)
++    return {path.relative_to(destination).as_posix(): digest(path.read_bytes())
++            for path in destination.rglob('*') if path.is_file()}
++
++with tempfile.TemporaryDirectory(prefix='run68-verify-') as temporary:
++    temporary = Path(temporary)
++    before = extract(device / 'out/run67-analysis/actual-payload.fat', temporary / 'before')
++    after = extract(actual_fat, temporary / 'after')
++    changed = sorted(name for name in before if before[name] != after.get(name))
++    assert set(before) == set(after) and changed == ['EFI/UniXNU/Payloads/kernel.macho']
++    config_path = 'EFI/UniXNU/unixnu.toml'
++    old_config = tomllib.loads((temporary / 'before' / config_path).read_text())
++    new_config = tomllib.loads((temporary / 'after' / config_path).read_text())
++    old_entry, = [entry for entry in old_config['entry'] if entry.get('type') == 'xnu']
++    new_entry, = [entry for entry in new_config['entry'] if entry.get('type') == 'xnu']
++    assert shlex.split(new_entry['args']) == shlex.split(old_entry['args'])
++    assert len(new_entry['args']) < 1024
++    kernel = (temporary / 'after/EFI/UniXNU/Payloads/kernel.macho').read_bytes()
++    assert kernel == prelinked and b'OnePlus 15T / XNU PANIC / RUN68\0' in kernel
++    assert b'OnePlus 15T / EARLY EXCEPTION / RUN68\0' in kernel
++    assert b'NativeWatchdogCompat\0' in kernel
++    scratch = (temporary / 'after/EFI/UniXNU/Payloads/scratch-data.img').read_bytes()
++    assert scratch == (device / 'out/run58-data/ram-data.img').read_bytes()
++    (analysis / 'scratch-data.img').write_bytes(scratch)
++    adt = (temporary / 'after/EFI/UniXNU/Payloads/kernel.macho.adt').read_bytes()
++    (analysis / 'kernel.macho.adt').write_bytes(adt)
++    assert after['EFI/UniXNU/Payloads/kernel.macho.trustcache'] == 'eb1475f643f45a974ebd40596f6e2b1cdf40205d2ca3c6094d774886099399c3'
++    loader = temporary / 'after/EFI/UniXNU/Drivers/DarwinBoot.efi'
++    if loader.is_file():
++        (analysis / 'DarwinBoot.efi').write_bytes(loader.read_bytes())
++
++report = {
++    'image_bytes': len(image), 'image_sha256': digest(image),
++    'source_kernel_sha256': digest(source), 'prelinked_kernel_sha256': digest(prelinked),
++    'correct_fairlady_uefi': True, 'unchanged_shim_fd_dtb_signature': True,
++    'header_only_kernel_size_changed': True, 'run67_changed_files': changed,
++    'fat_files': after, 'unchanged_adt_ram_seed': True, 'arguments_unchanged_from_run67': True,
++    'original_20h392_trust_unchanged': True, 'hardware_tested': False,
++}
++(analysis / 'container-validation.json').write_text(json.dumps(report, indent=2) + '\n')
++print(json.dumps(report, indent=2))
+--- /dev/null
++++ b/patches/run68/README.md
+@@ -0,0 +1,16 @@
++# Run 68 source preservation
++
++This is a targeted UI exit-reason observation build, not a first-frame fix.
++See `docs/run68-ui-exit.md` for the Run 67 photos, qualified PC analysis,
++the PID 1 sampling correction, named-exit limits and temporary boot command.
++
++`device-run67-to-run68.patch` records this round against the Run 67 source
++archive. No new XNU/controller patch is needed: the existing exit hook is
++reused. Keep all earlier dirty controller changes and source patches.
++`source-files.tar.gz` and `source-manifest.json` preserve the current inputs,
++tests and documentation without Apple binaries, symbols, images or owner keys.
++
++Do not replay this delta over the already changed workspace. Resolved build
++driver paths are live links, not snapshots. Keep `out/run68-analysis` reports,
++the source kernel, prelink report, Run 67 image and fixed Run 36 firmware chain.
++The archive is not a standalone toolchain or a claim of runtime qualification.
+--- a/scripts/test-fairlady-ui-probe.py
++++ b/scripts/test-fairlady-ui-probe.py
+@@ -26,8 +26,8 @@
+ typedef struct task *task_t;
+ struct thread {bool sched_lock;unsigned state,references;void (*continuation)(void);struct {arm_saved_state_t *upcb;} machine;task_t task;};
+ typedef struct thread *thread_t;
+-struct proc {const char *name;int pid;bool locked;thread_t thread;};
+-static struct proc processes[4];
++struct proc {const char *name;int pid;bool locked;thread_t thread;int parent;};
++static struct proc processes[8];
+ static unsigned processCount,readCalls,spawnCalls;
+ static bool interrupts=true;
+ static bool inCallback;
+@@ -39,6 +39,7 @@
+ static bool hold,entered;
+ char *proc_best_name(struct proc *process){return (char *)process->name;}
+ int proc_pid(struct proc *process){return process->pid;}
++int proc_ppid(struct proc *process){return process->parent;}
+ void proc_lock(struct proc *process){assert(interrupts&&!process->locked);process->locked=true;}
+ void proc_unlock(struct proc *process){assert(interrupts&&process->locked);process->locked=false;}
+ thread_t proc_thread(struct proc *process){assert(process->locked);return process->thread;}
+@@ -85,12 +86,12 @@
+  struct saved before=registers;
+  struct map map={0};struct task task={.task_shared_region_slide=0x362000,.map=&map,.images=0x100000100ULL};
+  struct thread thread={.state=TH_WAIT,.machine={&registers},.task=&task};
+- processes[0]=(struct proc){"backboardd",77,false,&thread};processCount=1;
++ processes[0]=(struct proc){"backboardd",77,false,&thread,1};processCount=1;
+  uiCapture();native_ui_snapshot();assert(native_ui_seen==1&&!thread.references&&!map.references&&!task.busy&&!thread.sched_lock&&interrupts);
+  assert(!memcmp(&before,&registers,sizeof(before))&&readCalls==2);
+- processes[1]=(struct proc){"backboardd",88,false,&thread};processCount=2;
++ processes[1]=(struct proc){"backboardd",88,false,&thread,77};processCount=2;
+  uiCapture();native_ui_snapshot();assert(uiSnapshot[0].pid==77&&!map.references&&!thread.references&&readCalls==4);processCount=1;
+- native_ui_progress_line(1,line,sizeof(line));assert(strstr(line,"BB p=77 s=1/1 pc=1d5800123 lr=100123456"));
++ native_ui_progress_line(1,line,sizeof(line));assert(strstr(line,"BB p=77/1 s=1/1 pc=1d5800123 lr=100123456"));
+  native_ui_progress_line(2,line,sizeof(line));assert(strstr(line,"b=100100000 +=362000 t=-31"));
+  thread.state=TH_RUN;uiCapture();native_ui_snapshot();assert(!uiSnapshot[0].pc&&uiSnapshot[0].sampled);
+  thread.state=TH_WAIT;thread.sched_lock=true;uiCapture();native_ui_snapshot();assert(!uiSnapshot[0].sampled&&thread.sched_lock&&interrupts);thread.sched_lock=false;
+@@ -98,6 +99,11 @@
+  map.fail=true;uiCapture();native_ui_snapshot();assert(uiSnapshot[0].image_error&&!map.references&&!thread.references);map.fail=false;
+  unsigned reads=readCalls;task.images=0x100;uiCapture();native_ui_snapshot();assert(readCalls==reads&&!uiSnapshot[0].image);task.images=0x100000100ULL;
+  assert(!uiUserAddress(UINT64_MAX,32)&&!uiUserAddress(0x7fffffffffULL,32));
++ processes[1]=(struct proc){"launchd",211,false,&thread,1};
++ processes[2]=(struct proc){"launchd",1,false,&thread,0};processCount=3;
++ uiCapture();native_ui_snapshot();assert(uiSnapshot[2].pid==1&&!uiSnapshot[2].parent&&!map.references&&!thread.references);
++ native_ui_progress_line(5,line,sizeof(line));assert(strstr(line,"LD p=1/0"));
++ processCount=2;uiCapture();native_ui_snapshot();assert(!uiSnapshot[2].pid);processCount=1;
+  uiCapture();native_ui_snapshot();struct UiProcessState snapshot[UI_PROCESSES];memcpy(snapshot,uiSnapshot,sizeof(snapshot));
+  assert(!pthread_mutex_lock(&gate));hold=true;entered=false;assert(!pthread_mutex_unlock(&gate));
+  pthread_t worker;assert(!pthread_create(&worker,NULL,captureWorker,NULL));

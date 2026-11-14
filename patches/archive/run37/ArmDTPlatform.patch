@@ -1,0 +1,20 @@
+diff --git a/ArmDTPlatform.cpp b/ArmDTPlatform.cpp
+index fdafc43..a36187f 100644
+--- a/ArmDTPlatform.cpp
++++ b/ArmDTPlatform.cpp
+@@ -122,6 +122,7 @@ static void platformStageReset (void)
+ 
+ bool ArmDTPlatform::configure (IOService *provider)
+ {
++  kprintf ("ArmDTPlatform: configure\n");
+   IORegistryEntry *cpus = provider->childFromPath ("cpus", gIODTPlane);
+   IORegistryEntry *bus = provider->childFromPath ("arm-io", gIODTPlane);
+   IORegistryEntry *defaults = provider->childFromPath ("defaults", gIODTPlane);
+@@ -186,6 +187,7 @@ bool ArmDTPlatform::configure (IOService *provider)
+   armdt_platform_defaults_count = defaultsCount;
+   armdt_platform_nvram_proxy = 1;
+   armdt_platform_configured = 1;
++  kprintf ("ArmDTPlatform: CPU nubs=%u bus nubs=%u, NVRAM proxy ready\n", cpuCount, busCount);
+   // Publish the bus child devices (interrupt controller, VirtIO MMIO, ...)
+   // as real IOPlatformDevice nubs. No driver is started here.
+   if (!createDeviceNubs (provider)) {

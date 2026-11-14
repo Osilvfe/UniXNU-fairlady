@@ -1,0 +1,80 @@
+{
+  "run": 100,
+  "build": "21H461",
+  "manual_transcription": true,
+  "photo_directory": "out/current/run100/analysis/video-1559",
+  "video_path": "/home/osilvfe/Downloads/2026-10-30-15-59-32-537.mp4",
+  "video_duration_seconds": 120.649125,
+  "video_sha256": "ef09dfd52cf13a4c38ee7a4af7c8b3f3ecdefd40660e3bee208bcad877ebc78f",
+  "cache_slide": "0x0fb3c000",
+  "pids": {"SB": 26, "BB": 57, "LS": 98},
+  "photos": [
+    {"name": "frame-5.png", "video_second": 5, "alive_hex": "31", "generation": 9},
+    {"name": "frame-75.png", "video_second": 75, "alive_hex": "75", "generation": 21},
+    {"name": "frame-80.png", "video_second": 80, "alive_hex": "79", "generation": 25},
+    {"name": "frame-85.png", "video_second": 85, "alive_hex": "7e", "generation": 25},
+    {"name": "frame-90.png", "video_second": 90, "alive_hex": "83", "generation": 25},
+    {"name": "frame-95.png", "video_second": 95, "alive_hex": "88", "generation": 25},
+    {"name": "frame-100.png", "video_second": 100, "alive_hex": "8d", "generation": 29},
+    {"name": "frame-105.png", "video_second": 105, "alive_hex": "92", "generation": 29},
+    {"name": "frame-110.png", "video_second": 110, "alive_hex": "97", "generation": 29},
+    {"name": "frame-115.png", "video_second": 115, "alive_hex": "9b", "generation": 29},
+    {"name": "frame-120.png", "video_second": 120, "alive_hex": "a0", "generation": 33}
+  ],
+  "observations": {
+    "handoff_memory_mib": 4096, "kernel_memory_mib": 4096,
+    "copy_count": 0, "retire_count": 0, "sample_count": 0,
+    "data_state": 4, "data_error": 0, "initial_var_entries": 205,
+    "physical_data_write": false, "observed_lsd_io_failures": 0,
+    "visible_panic_in_indexed_frames": false,
+    "last_var_available_kib": 830856, "var_total_kib": 1048576,
+    "last_io_writes": 3838, "last_io_bytes_hex": "1e57e7c", "last_io_syncs": 25,
+    "last_abi17_rpc_decimal": 18, "last_abi17_selector_decimal": 50, "last_abi17_return_hex": "e00002c7"
+  },
+  "stack_pages": [
+    {"photo": "frame-80.png", "role": "SB", "generation": 25, "page": 0, "frame_count": 16, "syscall": -47, "addresses": ["1db2c01b0", "1db2bffb8", "19f0c5538", "19f0c58d4"]},
+    {"photo": "frame-85.png", "role": "SB", "generation": 25, "page": 4, "frame_count": 16, "syscall": -47, "addresses": ["1ed1afdf0", "1aefb8498", "1aefd25a4", "1aefb7a60"]},
+    {"photo": "frame-90.png", "role": "SB", "generation": 25, "page": 8, "frame_count": 16, "syscall": -47, "addresses": ["1a42d5f18", "19f0f2cc0", "19f0d5820", "19f0d5314"]},
+    {"photo": "frame-95.png", "role": "SB", "generation": 25, "page": 12, "frame_count": 16, "syscall": -47, "addresses": ["1a42d5e24", "1a42de0e0", "1a42ddb04", "1a42dd70c"]},
+    {"photo": "frame-100.png", "role": "SB", "generation": 29, "page": 0, "frame_count": 16, "syscall": -47, "addresses": ["1db2c01b0", "1db2bffb8", "19f0c5538", "19f0c58d4"]},
+    {"photo": "frame-105.png", "role": "SB", "generation": 29, "page": 4, "frame_count": 16, "syscall": -47, "addresses": ["1ed1afdf0", "1aefb8498", "1aefd25a4", "1aefb7a60"]},
+    {"photo": "frame-110.png", "role": "SB", "generation": 29, "page": 8, "frame_count": 16, "syscall": -47, "addresses": ["1a42d5f18", "19f0f2cc0", "19f0d5820", "19f0d5314"]},
+    {"photo": "frame-115.png", "role": "SB", "generation": 29, "page": 12, "frame_count": 16, "syscall": -47, "addresses": ["1a42d5e24", "1a42de0e0", "1a42ddb04", "1a42dd70c"]},
+    {"photo": "frame-80.png", "role": "BB", "generation": 25, "page": 0, "frame_count": 7, "syscall": -47, "unwind_error": 3, "addresses": ["1db2c01b0", "1db2bffb8", "1979fda6c", "1979fd0dc"]},
+    {"photo": "frame-85.png", "role": "BB", "generation": 25, "page": 4, "frame_count": 7, "syscall": -47, "unwind_error": 3, "addresses": ["1979fc7d0", "100493288", "1b8f9a228"]},
+    {"photo": "frame-80.png", "role": "LS", "generation": 25, "page": 0, "frame_count": 9, "syscall": -47, "unwind_error": 3, "addresses": ["1db2c01b0", "1db2bffb8", "1979fda6c", "1979fd0dc"]},
+    {"photo": "frame-85.png", "role": "LS", "generation": 25, "page": 4, "frame_count": 9, "syscall": -47, "unwind_error": 3, "addresses": ["1979fc7d0", "197a66348", "1978e0d48", "1978e0c7c"]},
+    {"photo": "frame-90.png", "role": "LS", "generation": 25, "page": 8, "frame_count": 9, "syscall": -47, "unwind_error": 3, "addresses": ["1b8f9a228"]},
+    {"photo": "frame-80.png", "role": "BW7", "generation": 25, "page": 0, "frame_count": 10, "syscall": -47, "addresses": ["1db2c01b0", "1db2bffb8", "1979fda6c", "1979fd0dc"]},
+    {"photo": "frame-85.png", "role": "BW7", "generation": 25, "page": 4, "frame_count": 10, "syscall": -47, "addresses": ["1979fc7d0", "197a66348", "1991f2bac", "1991fbe28"]},
+    {"photo": "frame-90.png", "role": "BW7", "generation": 25, "page": 8, "frame_count": 10, "syscall": -47, "addresses": ["1ed15f82c", "1ed15bcd8"]}
+  ],
+  "static_service_audit": {
+    "report": "out/current/run100/analysis/video-1559/launch-services.json",
+    "source_dmg": "out/ipsw/21H461/044-76040-038.dmg",
+    "chronod_service": "com.apple.chronoservices",
+    "chronod_program": "/System/Library/PrivateFrameworks/ChronoCore.framework/Support/chronod",
+    "chronod_plist_sha256": "7c0921d8ffce427617c3fb30b7a7ff06489b647b1d98063a1db58aa50b43b363",
+    "liveactivitiesd_program": "/System/Library/PrivateFrameworks/SessionCore.framework/Support/liveactivitiesd",
+    "liveactivitiesd_plist_sha256": "acf55d59345ed1121181e9c0c1ba915771c223faa5aeaf52d4ede9f45819a2e0",
+    "runtime_receiver_pid_verified": false,
+    "chronod_to_liveactivitiesd_edge_verified": false,
+    "daemon_policy_changed": false
+  },
+  "upstream_review": {
+    "reference": "https://github.com/IssacL04/UniXNU-Pagani_SM8750",
+    "local_record": "out/current/run99/analysis/video-1514/upstream-STAGE6.md",
+    "record_sha256": "16804ac42ea803cf03ba421249e70b638ba7ebaa4b1a1ba4f8eacd54988237bf",
+    "relevant_line": 593,
+    "related_wait_chain_recorded": true,
+    "same_hardware_root_cause_proven": false,
+    "service_disable_policy_imported": false
+  },
+  "limitations": [
+    "Main RunLoops and absent candidate workers are not proof of seeding completion or service request completion.",
+    "Different roles are not sampled atomically; only same-role, same-generation pages are joined.",
+    "Repeated SB samples do not independently identify the IPC receiver PID or demonstrate a permanent deadlock.",
+    "Original executable frames remain unresolved; nearest symbols do not verify exact function bounds.",
+    "The initial BKS/Metal samples are not evidence of a lasting GPU initialization block; no first frame is observed."
+  ]
+}

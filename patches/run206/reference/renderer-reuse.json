@@ -1,0 +1,19 @@
+{
+  "out/current/run205/user/stubs/IOKit.framework/IOKit.tbd": "858e24f4eb7555c628ca040f184832223c2d18c8a2c8cf51aef5b95bd0fc009e",
+  "out/current/run205/user/stubs/libSystem.tbd": "beb4ffc13d8592163594e3552779977dcef8abcb6cbd7f8bdf3a980eace22e1b",
+  "out/current/run205/user/stubs/CoreFoundation.framework/CoreFoundation.tbd": "05044de257302bf75997dfdd08da11b851bd53afc6c94f5446f08ba20e0c8d1f",
+  "out/current/run205/user/stubs/IOSurface.framework/IOSurface.tbd": "ab389a198baa43e60a0e237c4d142487493ea28afa5099f3ea1ae20c1bdb804b",
+  "out/current/run205/user/library-entitlements.plist": "97704a8960b4facceef54397a08fb5d0a456247c3627359215aa2a27df22656c",
+  "out/current/run205/user/TurnipIdentity.generated.h": "7c6526cc3896df3212bdeb80abbcd47b60206eb98d8f424ad4a1bb91ed624e16",
+  "out/current/run205/user/entitlements.plist": "dd923d8ce05e589b9c1f0b30d9677176114866af7491631cf374323fe8cf90d0",
+  "out/current/run205/user/ProbeIdentity.generated.h": "d30588d1b92ca346a23ec30145ad32db2859fdc0daa8de236eedce73bd4a6a61",
+  "out/current/run205/user/owner-trust.bundle": "12b2b9b270be50dd9a67577af34e57db37ce57189bfe293db9592c74a0bfe0d7",
+  "out/current/run205/user/gpu-addon.bin": "789552f555639b17d001198828f4d1114f332b0a3403bfd60cc7a8b83354b49c",
+  "out/current/run205/user/GpuAddon.generated.h": "d92c31f0421af5d32069e53b819a4ef99e48ab55d5404434fc6425c6a8d0a257",
+  "out/current/run205/user/build-report.json": "7ce22c3386feb6eff69ff869a7f16408ca2b937c5b4ce65de05aba6a4d5f54ff",
+  "out/current/run205/user/libvulkan_freedreno.dylib": "cc636ef95a4be8ab0feaa289b9da1ac8b13f391d803d6e044ad58bc3d44707c6",
+  "out/current/run205/user/fgpu-probe": "36d7d3c91c6a67a3d76df132a543aa570fdbacbb2556db28e2acd2e70d53269f",
+  "out/current/run205/analysis/turnip-build.json": "1d14b0706d31c7ba38eae0f5b0c69820093601444e73eac87d3d082b1b0abd45",
+  "out/build-support/run205/source/tu_knl_darwin.cc": "b8c4f6a39f2e4ccfd321c91eb59075b5f2193c93e11f915c82729ed19c78f515",
+  "out/build-support/run205/turnip-ios/src/freedreno/vulkan/libvulkan_freedreno.dylib": "9ed848b85888eeec923c9f01c23fc00b797081bf9d812615b8fdb57af6c7c263"
+}

@@ -12,6 +12,12 @@ archives = [
   "build-corecrypto-14.py --namespace",
   "build-libpthread-kernel.py",
   "build-arm-platform.py",
+  "build-arm-driver.py SoftwareAES",
+  "build-software-aes-bindings.py",
+  "build-fairlady-ram-data.py",
+  "build-fairlady-watchdog-compat.py",
+  "build-fairlady-display.py",
+  "build-fairlady-platform-power.py",
 ]
 
 [payload]
@@ -19,18 +25,21 @@ volume = "UNIXNU15T"
 size_mib = 180
 loader = "firmware"
 title = "OnePlus 15T (fairlady) UniXNU"
-dram_size = "0x20000000"
+dram_size = "0x100000000"
 timeout = 10
-kernel_args = ["-v", "serial=0", "debug=0x14e", "cpus=1", "-enable_kprintf_spam", "kt_fixed_zones=240", "native-ufs-root=1"]
+kernel_args = ["-v", "serial=0", "debug=0x14e", "cpus=1", "kt_fixed_zones=240", "native-ufs-root=1", "sheng-pmgr=2", "-apfs_shared_datavolume", "sheng-data-persist=0", "offline-mobile-graphics-load=1", "offline-legacy-register=1", "offline-legacy-gop=1", "offline-legacy-phase=4", "offline-legacy-unit-scale=3", "offline-legacy-pm=1", "offline-legacy-validate=1", "offline-legacy-transfer=1", "offline-legacy-cpu-present=1", "sheng-vsync=60"]
 
 [payload.adt]
 tool = "scripts/make-fairlady-adt.py"
-owned_memory_size = "0x10000000"
+chip_id = "0x8850"
+owned_memory_size = "0x100000000"
 cpu_regs = "0"
 root_match_volume_uuid = "DADD93F8-DBBF-4B17-A1DF-0F11E64172F7"
 
 [bootimg]
 embed_payload = true
+expected_fd_sha256 = "a3d0dc3512330a134948cc1d69ad0fa30bc1acbdd804c0994901f03b31e1047b"
+expected_shim_sha256 = "d5f4fee511a81b3c69c232734119ad3484651dcdda94b224f337dbb3bd7505e8"
 
 [firmware]
 config = "fairlady"

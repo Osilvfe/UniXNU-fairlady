@@ -1,0 +1,35 @@
+{
+  "round": "run127",
+  "image": "artifacts/current/run127/UniXNU-fairlady-run127-timer-readback-boot.img",
+  "image_sha256": "bed0425f66b4459b5d6a295c2650f8b13f1218f506b4be0d517cf11841d6e924",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-03-15-14-18-568.jpg",
+    "sha256": "63798e57db80c133abab53288f5e628bc6384f93eefe7847ce05ddc90f9af43d"
+  },
+  "observed": {
+    "alive_hex": "8",
+    "touch": "TOUCH T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0",
+    "gpu": "GPU A840 gmu-prepared fw=4/4",
+    "memory": "GMUM E=3 n=9 pg=162 cb=20 hw=162/162 sid=5 on=1",
+    "cx": "GMUCX s=4/0 q=0/1 r=0/0 t=1 hz=19200000 clk=100000/100000 reset=1"
+  },
+  "findings": {
+    "secure_cx_init9_passed": true,
+    "real_gmucx_live_counter_advances": true,
+    "cpu_counter_hz": 19200000,
+    "all_162_hardware_page_translations_match_owned_pa": true,
+    "retained_sid5_and_hfi_pointer_preparation_passed": true,
+    "touch_initialization_and_binding_passed": true,
+    "actual_contacts_or_sustained_touch_proven": false,
+    "rcg_gmu_config_hex": "100000",
+    "rcg_hub_config_hex": "100000",
+    "clock_rate_programmed": false,
+    "cm3_reset": 1,
+    "gmu_firmware_executed": false,
+    "hfi_started": false,
+    "gpu_acceleration_enabled": false
+  },
+  "interpretation": "Secure CX, CPU counter sampling, real AO movement and retained162-page Gen8 memory preparation pass together. CFG values select the XO source, not the required475MHz GMU/150MHz HUB setup. This is not firmware execution or acceleration.",
+  "next": "Establish source-matched shared AP CX/MX ARC votes at the board initial0x180 floor, using command DB AUX hardware indices and fresh active-TCS ACKs. Serialize touch/GPU RSC use. Keep CM3 reset and rates unchanged pending PLL/RCG and DDR bandwidth work.",
+  "hardware_tested": true
+}

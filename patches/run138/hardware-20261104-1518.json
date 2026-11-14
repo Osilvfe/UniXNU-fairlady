@@ -1,0 +1,30 @@
+{
+  "run": 138,
+  "source": "/home/osilvfe/Downloads/2026-11-04-15-18-42-367.jpg",
+  "observation": "User-supplied photo; no phone operation by agent.",
+  "screen": {
+    "alive": "7",
+    "gpu": "A840 gmu-bootfail fw=4/4",
+    "gmum": "E=3 n=11 pg=167 cb=20 hw=167/167 sid=5 on=1",
+    "gmub": "s=6/81 fw=100 h=1 ack=0 d=0 e=0 rst=1 at=60015350 v=1030f"
+  },
+  "decoded": {
+    "firmware_ready": true,
+    "hfi_controller_ready": true,
+    "reply_header": "0x1030f",
+    "reply_type": 1,
+    "reply_words": 3,
+    "reply_id": 15,
+    "local_rejection": 81,
+    "cause": "Run138 incorrectly required4 words for all minor7 ACKs, copying value-v5 semantics onto generic PERF/BW requests.",
+    "result_data_word_observed": false
+  },
+  "limits": [
+    "d/e=0 were initialized fields; the payload was rejected before decode, so PERF success is not yet demonstrated.",
+    "BW had not been sent; CORE_START/GX/CP were disabled."
+  ],
+  "release_unchanged": {
+    "image_sha256": "73100de18fe9f2e43d82adf2000b66e68f6bb745f251501b356224b8e7ea7884",
+    "snapshot_sha256": "327da3c737514bbaf202b18c25a1409d74e4bf6c0dd7a3061129794854a0fc25"
+  }
+}

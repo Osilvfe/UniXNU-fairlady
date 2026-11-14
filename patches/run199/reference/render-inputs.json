@@ -1,0 +1,32 @@
+{
+  "mesa_commit": "85fda3b36405bcaea8bffc64aa4f2651dc90770d",
+  "translator_commit": "963f0e64f103d2e682cd0cc454a8fe50f52c8cbb",
+  "unixnu_build_contract_commit": "5dc00d201496a1e7a72d1f5db23f041eb94ace1c",
+  "native_adreno_commit": "6fa7bae2a5b3b523e790eb3e0348af4d98969e4d",
+  "adreno_metal_commit": "6d7f73437087c57ee54a41adceb1735daaea405e",
+  "sdk_git_revision": "0222fd5413cf4b9af096f37b4621afa2688572f7",
+  "sdk_folder": "iPhoneOS16.5.sdk",
+  "sdk_modifications": "",
+  "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+  "archives_and_source_manifests": {
+    "out/reference/mesa-85fda3b/source.tar.gz": {
+      "bytes": 121394587,
+      "sha256": "c42d0d736500abd53bf7d44b18e7377a57bee700dc015993d7796c72d55a2b10"
+    },
+    "out/reference/metal2vulkan-963f0e6.tar.gz": {
+      "bytes": 281202841,
+      "sha256": "f35eda2761ab6c682b64d014868fd11e8432ad3f72d1251d6a5993a63c272255"
+    },
+    "out/build-support/run199/mesa-source.json": {
+      "bytes": 1501097,
+      "sha256": "85d14d0903e0170b5b396596d95c307e48b70093e21f6f3fade486d91aa67e3b"
+    },
+    "out/build-support/run199/metal2vulkan-source.json": {
+      "bytes": 951701,
+      "sha256": "9f6266c78df1e60d4cd260d02f5e17373d322562bf376e542be51ec575441ad7"
+    }
+  },
+  "target": "arm64-apple-ios17.0",
+  "framework_runtime": "original 21H461",
+  "system_metal_plugin_packaged": false
+}

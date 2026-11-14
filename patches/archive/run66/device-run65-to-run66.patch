@@ -1,0 +1,694 @@
+--- a/configs/fairlady_defconfig
++++ b/configs/fairlady_defconfig
+@@ -16,6 +16,7 @@
+ CONFIG_XNU_NATIVE_RAM_BLOCK=y
+ CONFIG_XNU_NATIVE_WATCHDOG_COMPAT=y
+ CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
++CONFIG_XNU_NATIVE_LEGACY_TRACE=y
+ # CONFIG_XNU_NATIVE_ADRENO is not set
+ CONFIG_XNU_BOOT_PROGRESS=y
+ CONFIG_XNU_EARLY_BOOT_PROGRESS=y
+--- /dev/null
++++ b/docs/run66-display-trace.md
+@@ -0,0 +1,100 @@
++# Run 66：区分客户端打开与首帧提交
++
++## 实机输入与结论
++
++Run 65 用户文字反馈 `DISPLAY stage=10 clients=1 ... status=ffffffff`，随后确认状态不变。
++未提供完整 copies 数字或新照片。stage=10 表示显示 start 已成功返回；clients 在调用原始
++newUserClient 前增加，不能证明打开完成。status 是 transfer 状态，初始值为 -1，不能当成
++已经发生的复制错误。目前不具备直接修改显示等待/提交行为的证据。
++
++离线核对实际原始 Legacy slot 141 为 `0xfffffff005789080`。其流程包含真实用户客户端的
++分配、initWithTask、attach、start，失败清理后返回原错误。新子类仍通过这张原始表调用，
++没有换成自制客户端。后端只有在真实 swap 入队并通过 validate 后才尝试复制。
++
++本轮是源码定位版，不宣称修好首帧或进入 UI，也没有启用 GPU。
++
++## 源码变化
++
++- 设备显式启用 `CONFIG_XNU_NATIVE_LEGACY_TRACE=y`，依赖现有 Legacy display。
++  controller 新增独立的默认关闭开关，仅给 IOUserClient 编译单元传参；切换时清理对应
++  object，避免旧 flags 残留。其他 Legacy 配置不会被迫链接设备回调。
++- `native-legacy-userclient-trace.patch` 在 common open 的返回路径、方法分发和 32/64 位
++  通知注册中加入只读回调。通过真实 provider 的 NativeLegacyDisplay 类型过滤；不观察
++  其他 userclient，不跳过锁、sandbox/entitlement、不改参数、返回值或原始执行顺序。
++- `FairladyDisplay.cpp` 记录原始 factory 的返回次数/状态与 common open 返回次数/状态，
++  记录最近 factory 请求的进程名、PID、连接 type。没有原始 vtable interposition。
++- `DisplayTrace.h` 为最多 16 个同时在途调用保留 RAM 槽；完成后可复用，但不会覆盖等待中
++  的调用。满时只增加 dropped 计数并放弃该次观察，不等待、不影响原分发。屏幕选择最早的
++  在途调用；没有在途时选择最新开始且已完成的记录。每条记录另存真实调用者 PID。
++- 正常页面只显示三行摘要，最多每秒一次；未变化的摘要不重绘。ROOT 行下移至独立位置，
++  exec 仍只写 RAM，首帧后仍停止正常绘屏，失败归还与 panic 接管保持。
++  初始状态显示 `NA`，不再把 -1 展示成容易误判的 `ffffffff`。
++
++回归发现旧 heartbeat 的固定宽度十六进制文本在 960 像素宽度会换行并擦掉下一行。
++此前每秒重画 DISPLAY 掩盖了这个布局问题；本轮改为短格式，并测试重复 poll、屏幕归还和
++960/1216 两种宽度，避免“跳过未变行”后把状态清空。
++
++## 顶部字段
++
++示例是格式说明，不是实机采集：
++
++```text
++DISPLAY s=10 open=1/1 rc=0 copy=0/NA
++UC backboardd[77] t=0 F=1/0
++M=8/9 s=6 p=2 rc=NA V=0/0 v=0
++```
++
++- 第一行：s 为初始化阶段；open 为 common open 返回次数 / factory 请求次数，rc 是
++  common open 最后结果。极早的权限拒绝不经过此返回观察点。copy 为复制尝试次数 / 最后
++  返回值，不能把次数等同于成功次数。NA 表示尚无记录，不是成功也不是失败。
++- 第二行：最近 factory 请求进程名（最多十字符）、PID、连接 type；F 为 factory 返回
++  次数 / 最后状态。F=0/NA 可以与 open=0/1 区分打开内部尚未返回的情况。
++- 第三行：M 为方法返回数 / 进入数；若当前记录是通知注册则显示 N 的对应计数。
++  s 为 selector（N 时为 notification type）。p=0 无记录；1 已进入、尚未取得客户端锁；
++  2 已取锁、尚未从原始方法返回；3 方法已返回、尚未完成解锁；4 已返回。rc 为这条记录
++  的结果；p=1/2 时通常为 NA，不能当成失败。V 为 validate 次数 / 最后 reason；
++  v 为已发送的定时 vsync 通知数，不是硬件 vblank 计数。
++
++最近 factory 进程不一定就是所选在途调用者；多客户端时不能只凭这两行建立进程对应。
++详细 PID、丢失计数和通知计数仍保存在 RAM，正常摘要有意保持紧凑。
++
++## 构建与验证
++
++独立 `out/run66-build` 从原始 XNU feed 开始构建，没有复用旧内核 object。
++只复用固定版本的 Linux 依赖/fakeroot 缓存；原用户目录工具链、Run 65 的 ABI reference、
++owner 签名策略、原始 watchdogd/launchd、原始系统 trust 和 RAM-only Data 均保留。
++controller 仍为带必要 dirty 修改的 `eb4405b`，不 reset、不提交、不覆盖上游源码 pin。
++
++复用 Run 65 构建环境并把输出改成 `out/run66-build`；新树须按既有命令显式生成 owner
++archive。准确 prelink/pack 命令位于 `out/run66-analysis/*-command.json`。
++本轮对已有 source patch 的重新应用顺序增加 trace 的反向移除，防止覆盖相邻旧补丁上下文。
++新增源码补丁和 controller 增量、完整本轮源码与清单归档于 `patches/run66/`。
++
++主机验证包括 ASan/UBSan 下的真实 renderer、重复摘要/ROOT 不互相覆盖、复制失败后的
++摘要恢复、panic 冻结、原始 swap bounds，以及有界 trace 保留最早等待/溢出不阻塞。
++额外提取实际 XNU callExternalMethod 和设备 provider filter，在启用/关闭开关下编译执行，
++核对锁前、原方法内、解锁前和返回四阶段，以及错误返回值、输出参数保持不变。
++这些主机测试不证明实机 Apple 客户端已通过 ABI 或首帧测试。
++
++## 临时启动
++
++最终镜像大小为 75,853,824 字节；哈希见文档索引及
++`out/run66-analysis/container-validation.json`：
++
++```text
++source kernel d939d5f78fb377500e9001e8b70e328d1ed14ce16b6aea12a11c335499ca6763
++prelinked     69a0d9b54daa9ae35fd09b22d3ae5c398597fddc0f4ede22805908f18d0ae4cd
++boot image    c67103406da1bc2aae56dc67dad6e3d3ee8624fc3eb4b817f2475260c19d50ba
++```
++
++17 条回归全部通过，现场 panic 重放为 25 行；FAT/APFS 只读检查、固定 RELEASE loader 的
++实际 ARM64 ADT parser 及原生 4K 签名/PAN 特征检查通过。原始 26 个组件可执行段保持
++Run 65 哈希，五项预链接资格仍为 false；主机通过不等同于实机资格。
++相对 Run 65 不增加 boot args，不更换 UEFI、Shim、DTB、ADT、trust 或 RAM Data 种子。
++
++```sh
++fastboot boot UniXNU-fairlady-run66-display-trace-boot.img
++```
++
++核对 RUN66，并拍到 DISPLAY、UC、M/N 三行。先区分 open 是否返回，再看是否存在在途
++selector 和 validate；没有这些证据前，不绕过等待、伪造首帧或完成通知。不 flash。
+--- a/drivers/BootProgress/BootProgress.c
++++ b/drivers/BootProgress/BootProgress.c
+@@ -58,6 +58,7 @@
+ extern volatile uint32_t native_legacy_client_calls __attribute__((weak));
+ extern volatile uint32_t native_legacy_transfer_calls __attribute__((weak));
+ extern volatile int native_legacy_transfer_status __attribute__((weak));
++extern void native_legacy_progress_line(unsigned, char *, size_t) __attribute__((weak));
+ extern unsigned long cs_native4k_full_blocks __attribute__((weak));
+ extern unsigned long cs_native4k_ready_blobs __attribute__((weak));
+ extern uint64_t native_init_cache_syscalls __attribute__((weak));
+@@ -77,17 +78,18 @@
+ uint64_t early_boot_stage;
+ static const uint64_t font[] = GLYPH_FONT;
+ static uintptr_t framebuffer, framebuffer_pa;
+-static unsigned width, height, stride, column, row = 4;
++static unsigned width, height, stride, column, row = 6;
+ static uint64_t poll_count;
+ static uint64_t handoff_memory_size;
+ static thread_call_t poll_call;
+ static int busy; // shortcut: single-core observer, add SMP synchronization before enabling more CPUs.
+-enum { SCALE = 3, CELL = 6 * SCALE, LINE = 14 * SCALE, LOG_TOP = 4 };
++enum { SCALE = 3, CELL = 6 * SCALE, LINE = 14 * SCALE, LOG_TOP = 6 };
+ enum { HISTORY = 8, STAGE_BYTES = 80 };
+ static char stages[HISTORY][STAGE_BYTES], root_stage[STAGE_BYTES], root_detail[192];
+ static unsigned stage_count, panic_state, panic_limit, panic_clipped, panic_content_rows;
+ static unsigned console_pending;
+ static unsigned scanout_owned;
++static char display_lines[3][96];
+ #ifdef BOOT_PROGRESS_TEST
+ static unsigned test_barriers;
+ #endif
+@@ -361,7 +363,7 @@
+         text_raw("[ROOT] "); text_raw(root_stage); text_raw(" value=0x"); hex_raw(value); putc_raw('\n');
+         if (root_detail[0]) { text_raw(root_detail); putc_raw('\n'); }
+         unsigned saved_row = row, saved_column = column;
+-        row = 3; column = 0; clear_line(3 * LINE);
++        row = LOG_TOP - 1; column = 0; clear_line(row * LINE);
+         text_raw("ROOT ");
+         for (unsigned i = 0; root_stage[i] && column < width / CELL; i++) putc_raw(root_stage[i]);
+         row = saved_row; column = saved_column;
+@@ -540,7 +542,7 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN65");
++    panic_open("OnePlus 15T / XNU PANIC / RUN66");
+     value_raw("caller", caller);
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+@@ -561,7 +563,13 @@
+     process_exit_state_raw();
+     user_trap_state_raw();
+     watchdog_compat_state_raw();
+-    if (&native_legacy_stage)
++    if (native_legacy_progress_line) {
++        for (unsigned line = 0; line < 3; line++) {
++            char display[96];
++            native_legacy_progress_line(line, display, sizeof(display));
++            limited_text_raw(display, 1);
++        }
++    } else if (&native_legacy_stage)
+         format_raw("DISPLAY stage=%u client=%u copy=%u status=%x\n", native_legacy_stage,
+                    native_legacy_client_calls, native_legacy_transfer_calls, (unsigned)native_legacy_transfer_status);
+     keybag_state_raw();
+@@ -598,6 +606,7 @@
+     reboot_context[0] = 0; reboot_message[0] = 0;
+     boot_progress_panic_text[0] = 0;
+     framebuffer = 0; column = 0; row = LOG_TOP; busy = 0;
++    for (unsigned line = 0; line < 3; line++) display_lines[line][0] = 0;
+     framebuffer_pa = 0;
+     if (!geometry(args->Video.v_baseAddr, args->Video.v_width, args->Video.v_height,
+                   args->Video.v_rowBytes, args->Video.v_depth)) return;
+@@ -606,7 +615,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN65"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN66"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -672,7 +681,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN65");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN66");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -708,13 +717,25 @@
+         busy = 1;
+         unsigned saved_row = row, saved_column = column;
+         row = 1; column = 0; clear_line(LINE);
+-        text_raw("alive ticks="); hex_raw(++poll_count);
+-        text_raw(" available pages="); hex_raw(&memorystatus_available_pages ? memorystatus_available_pages : 0);
+-        row = 2; column = 0; clear_line(2 * LINE);
+-        if (&native_legacy_stage)
++        format_raw("alive=%llx pages=%x", (unsigned long long)++poll_count,
++                   &memorystatus_available_pages ? memorystatus_available_pages : 0);
++        row = 2; column = 0;
++        if (native_legacy_progress_line) {
++            for (unsigned line = 0; line < 3; line++) {
++                char display[96];
++                native_legacy_progress_line(line, display, sizeof(display));
++                if (strcmp(display, display_lines[line])) {
++                    row = line + 2; column = 0; clear_line(row * LINE);
++                    for (unsigned index = 0; display[index] && column < width / CELL; index++)
++                        putc_raw(display[index]);
++                    copy_line(display_lines[line], sizeof(display_lines[line]), display);
++                }
++            }
++        } else if (&native_legacy_stage) {
++            clear_line(2 * LINE);
+             format_raw("DISPLAY stage=%u clients=%u copies=%u status=%x", native_legacy_stage,
+                        native_legacy_client_calls, native_legacy_transfer_calls, (unsigned)native_legacy_transfer_status);
+-        else { text_raw("owned bytes="); hex_raw(handoff_memory_size); }
++        } else { clear_line(2 * LINE); text_raw("owned bytes="); hex_raw(handoff_memory_size); }
+         row = saved_row; column = saved_column; barrier(); busy = 0;
+     }
+     irq_restore(flags);
+@@ -746,7 +767,10 @@
+ void boot_progress_cancel_scanout(void)
+ {
+     uint64_t flags = irq_save();
+-    if (!panic_state) scanout_owned = 0;
++    if (!panic_state) {
++        scanout_owned = 0;
++        for (unsigned line = 0; line < 3; line++) display_lines[line][0] = 0;
++    }
+     irq_restore(flags);
+ }
+ 
+--- a/drivers/BootProgress/Test/panic-layout.c
++++ b/drivers/BootProgress/Test/panic-layout.c
+@@ -47,6 +47,17 @@
+     assert(!fclose(file));
+ }
+ 
++void native_legacy_progress_line(unsigned line, char *buffer, size_t capacity)
++{
++    const char *lines[] = {
++        "DISPLAY s=10 open=1/1 rc=0 copy=7/0",
++        "UC backboardd[77] t=0 F=1/0",
++        "M=8/9 s=6 p=2 rc=NA V=0/0 v=0"
++    };
++    assert(line < 3);
++    snprintf(buffer, capacity, "%s", lines[line]);
++}
++
+ int main(int argc, char **argv)
+ {
+     const unsigned widths[] = {1216, 960};
+@@ -84,17 +95,37 @@
+         native_ram_block_writes = 113; mem_size = 0x20000000;
+         vm_page_free_count = 2845; vm_page_wire_count = 74911;
+         memorystatus_available_pages = 36301; memorystatus_available_pages_critical = 13106;
++        poll(NULL, NULL);
++        panic_content_rows = LOG_TOP;
++        char header[4096];
++        read_screen(header, sizeof(header));
++        assert(strstr(header, "DISPLAY s=10 open=1/1 rc=0 copy=7/0"));
++        assert(strstr(header, "UC backboardd[77] t=0 F=1/0"));
++        assert(strstr(header, "M=8/9 s=6 p=2 rc=NA V=0/0 v=0"));
++        assert(strstr(header, "ROOT setconf returned"));
++        poll(NULL, NULL);
++        read_screen(header, sizeof(header));
++        assert(strstr(header, "DISPLAY s=10 open=1/1 rc=0 copy=7/0"));
++        assert(strstr(header, "M=8/9 s=6 p=2 rc=NA V=0/0 v=0"));
++        assert(boot_progress_prepare_scanout());
++        memset(pixels + 2 * LINE * screen_width, 0, 3 * LINE * screen_width * sizeof(*pixels));
++        boot_progress_cancel_scanout(); poll(NULL, NULL);
++        read_screen(header, sizeof(header));
++        assert(strstr(header, "UC backboardd[77] t=0 F=1/0"));
++        panic_content_rows = 0;
+         panic_for_test("watchdogd[108] exited -- exit reason namespace 2 subcode 0x5 description: none");
+         assert(!panic_clipped && panic_content_rows > 0 && panic_content_rows <= 30);
+         char screen[16384];
+         read_screen(screen, sizeof(screen));
+-        assert(strstr(screen, "XNU PANIC / RUN65"));
++        assert(strstr(screen, "XNU PANIC / RUN66"));
+         assert(strstr(screen, "PC=10036d82c LR=10036d82c"));
+         assert(strstr(screen, "FIRST BRK watchdogd[50]"));
+         assert(strstr(screen, "EXIT watchdogd[108]"));
+         assert(strstr(screen, "RAM Data stage=4 status=0 RO=0 ready=1"));
+         assert(strstr(screen, "WD svc=1 open=3 check=0 close=2 reject=0"));
+-        assert(strstr(screen, "DISPLAY stage=10 client=3 copy=7 status=0"));
++        assert(strstr(screen, "DISPLAY s=10 open=1/1 rc=0 copy=7/0"));
++        assert(strstr(screen, "UC backboardd[77] t=0 F=1/0"));
++        assert(strstr(screen, "M=8/9 s=6 p=2 rc=NA V=0/0 v=0"));
+         assert(strstr(screen, "last: watchdogd[50]: exec load_machfile enter"));
+         const char *removed[] = {"CRITICAL HOOK", "EXIT HOOK", "INIT CACHE", "DISCOVERY", "KEYBAGD",
+             "EPHEMERAL", "RECENT STAGES", "SP=", "x16=", "x0 text (best effort)", "old cache"};
+--- /dev/null
++++ b/drivers/Display/DisplayTrace.h
+@@ -0,0 +1,76 @@
++#pragma once
++#include <stdint.h>
++
++enum { DISPLAY_TRACE_SLOTS = 16 };
++
++struct DisplayTraceEntry {
++    uint32_t phase, serial, kind, selector;
++    int32_t pid, status;
++};
++
++struct DisplayTrace {
++    struct DisplayTraceEntry entries[DISPLAY_TRACE_SLOTS];
++    uint32_t serial, methods, method_returns, notifications, notification_returns, dropped;
++};
++
++static inline uint32_t display_trace_begin(struct DisplayTrace *trace, uint32_t kind,
++                                         uint32_t selector, int32_t pid)
++{
++    if (kind) __atomic_add_fetch(&trace->notifications, 1, __ATOMIC_RELAXED);
++    else __atomic_add_fetch(&trace->methods, 1, __ATOMIC_RELAXED);
++    uint32_t serial = __atomic_add_fetch(&trace->serial, 1, __ATOMIC_RELAXED);
++    for (uint32_t attempt = 0; attempt < DISPLAY_TRACE_SLOTS; attempt++) {
++        uint32_t index = (serial + attempt) % DISPLAY_TRACE_SLOTS;
++        struct DisplayTraceEntry *entry = &trace->entries[index];
++        uint32_t phase = __atomic_load_n(&entry->phase, __ATOMIC_ACQUIRE);
++        if (phase != 0 && phase != 4) continue;
++        if (!__atomic_compare_exchange_n(&entry->phase, &phase, 5, 0,
++                                         __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) continue;
++        __atomic_store_n(&entry->serial, serial, __ATOMIC_RELAXED);
++        __atomic_store_n(&entry->kind, kind, __ATOMIC_RELAXED);
++        __atomic_store_n(&entry->selector, selector, __ATOMIC_RELAXED);
++        __atomic_store_n(&entry->pid, pid, __ATOMIC_RELAXED);
++        __atomic_store_n(&entry->status, -1, __ATOMIC_RELAXED);
++        __atomic_store_n(&entry->phase, 1, __ATOMIC_RELEASE);
++        return index + 1;
++    }
++    __atomic_add_fetch(&trace->dropped, 1, __ATOMIC_RELAXED);
++    return 0;
++}
++
++static inline void display_trace_step(struct DisplayTrace *trace, uint32_t token,
++                                     uint32_t phase, int32_t status)
++{
++    if (!token || token > DISPLAY_TRACE_SLOTS || phase < 2 || phase > 4) return;
++    struct DisplayTraceEntry *entry = &trace->entries[token - 1];
++    if (phase == 4) {
++        if (__atomic_load_n(&entry->kind, __ATOMIC_RELAXED))
++            __atomic_add_fetch(&trace->notification_returns, 1, __ATOMIC_RELAXED);
++        else __atomic_add_fetch(&trace->method_returns, 1, __ATOMIC_RELAXED);
++    }
++    __atomic_store_n(&entry->status, status, __ATOMIC_RELAXED);
++    __atomic_store_n(&entry->phase, phase, __ATOMIC_RELEASE);
++}
++
++static inline struct DisplayTraceEntry display_trace_snapshot(const struct DisplayTrace *trace)
++{
++    struct DisplayTraceEntry selected = {0, 0, 0, 0, 0, -1};
++    for (uint32_t index = 0; index < DISPLAY_TRACE_SLOTS; index++) {
++        const struct DisplayTraceEntry *entry = &trace->entries[index];
++        uint32_t phase = __atomic_load_n(&entry->phase, __ATOMIC_ACQUIRE);
++        if (!phase || phase > 4) continue;
++        struct DisplayTraceEntry candidate = {
++            phase, __atomic_load_n(&entry->serial, __ATOMIC_RELAXED),
++            __atomic_load_n(&entry->kind, __ATOMIC_RELAXED),
++            __atomic_load_n(&entry->selector, __ATOMIC_RELAXED),
++            __atomic_load_n(&entry->pid, __ATOMIC_RELAXED),
++            __atomic_load_n(&entry->status, __ATOMIC_RELAXED)
++        };
++        if (__atomic_load_n(&entry->phase, __ATOMIC_ACQUIRE) != phase ||
++            __atomic_load_n(&entry->serial, __ATOMIC_RELAXED) != candidate.serial) continue;
++        if (!selected.phase || (phase < 4 && selected.phase == 4) ||
++            (phase < 4 && selected.phase < 4 && candidate.serial < selected.serial) ||
++            (phase == 4 && selected.phase == 4 && candidate.serial > selected.serial)) selected = candidate;
++    }
++    return selected;
++}
+--- a/drivers/Display/FairladyDisplay.cpp
++++ b/drivers/Display/FairladyDisplay.cpp
+@@ -7,6 +7,8 @@
+ #include <libkern/c++/OSSymbol.h>
+ #include <mach/kmod.h>
+ #include <pexpert/pexpert.h>
++#include <sys/proc.h>
++#include "DisplayTrace.h"
+ 
+ extern "C" {
+ extern kmod_info_t g_kernel_kmod_info;
+@@ -21,7 +23,10 @@
+ volatile int native_legacy_surface_status = -1;
+ volatile uint32_t native_legacy_start_result;
+ volatile uint32_t native_legacy_client_calls;
++volatile uint32_t native_legacy_client_returns;
+ volatile int native_legacy_client_status = -1;
++volatile uint32_t native_legacy_open_returns;
++volatile int native_legacy_open_status = -1;
+ volatile uint32_t native_legacy_swap_validation_calls;
+ volatile uint32_t native_legacy_swap_validation_reason;
+ volatile uint32_t native_legacy_transfer_calls;
+@@ -37,6 +42,62 @@
+ 
+ static IOService *pendingDisplay;
+ static IOService *activeDisplay;
++static DisplayTrace clientTrace;
++static int clientPid;
++static uint32_t clientType;
++static char clientName[16];
++
++extern "C" uint32_t native_legacy_userclient_enter(IOUserClient *client, uint32_t kind, uint32_t selector)
++{
++    IOService *provider = client ? client->getProvider() : nullptr;
++    if (!provider || !provider->metaCast("NativeLegacyDisplay")) return 0;
++    return display_trace_begin(&clientTrace, kind, selector, proc_selfpid());
++}
++
++extern "C" void native_legacy_userclient_step(uint32_t token, uint32_t phase, IOReturn status)
++{
++    display_trace_step(&clientTrace, token, phase, status);
++}
++
++extern "C" void native_legacy_open_observed(IOService *service, IOReturn status)
++{
++    if (!service || !service->metaCast("NativeLegacyDisplay")) return;
++    native_legacy_open_status = status;
++    native_legacy_open_returns = native_legacy_open_returns + 1;
++}
++
++static const char *displayStatus(int status, char *buffer, size_t capacity)
++{
++    if (status == -1) return "NA";
++    snprintf(buffer, capacity, "%x", (unsigned)status);
++    return buffer;
++}
++
++extern "C" void native_legacy_progress_line(unsigned line, char *buffer, size_t capacity)
++{
++    char openStatus[12], copyStatus[12], methodStatus[12], factoryStatus[12];
++    DisplayTraceEntry entry = display_trace_snapshot(&clientTrace);
++    if (line == 0) {
++        snprintf(buffer, capacity, "DISPLAY s=%u open=%u/%u rc=%s copy=%u/%s",
++                 native_legacy_stage, native_legacy_open_returns, native_legacy_client_calls,
++                 displayStatus(native_legacy_open_status, openStatus, sizeof(openStatus)),
++                 native_legacy_transfer_calls,
++                 displayStatus(native_legacy_transfer_status, copyStatus, sizeof(copyStatus)));
++    } else if (line == 1) {
++        snprintf(buffer, capacity, "UC %.10s[%d] t=%u F=%u/%s",
++                 clientName, clientPid, clientType, native_legacy_client_returns,
++                 displayStatus(native_legacy_client_status, factoryStatus, sizeof(factoryStatus)));
++    } else {
++        snprintf(buffer, capacity, "%c=%u/%u s=%u p=%u rc=%s V=%u/%u v=%llu",
++                 entry.kind ? 'N' : 'M',
++                 entry.kind ? clientTrace.notification_returns : clientTrace.method_returns,
++                 entry.kind ? clientTrace.notifications : clientTrace.methods,
++                 entry.selector, entry.phase,
++                 displayStatus(entry.status, methodStatus, sizeof(methodStatus)),
++                 native_legacy_swap_validation_calls, native_legacy_swap_validation_reason,
++                 (unsigned long long)native_legacy_vsync_events[1]);
++    }
++}
+ 
+ extern "C" void native_legacy_display_probe(void)
+ {
+@@ -186,8 +247,17 @@
+     if (status != kIOReturnSuccess) boot_progress_cancel_scanout();
+ }
+ 
+-extern "C" void native_legacy_client_enter(task_t, uint32_t) { native_legacy_client_calls = native_legacy_client_calls + 1; }
+-extern "C" void native_legacy_client_observed(IOReturn status, IOUserClient *) { native_legacy_client_status = status; }
++extern "C" void native_legacy_client_enter(task_t, uint32_t type)
++{
++    clientPid = proc_selfpid(); clientType = type;
++    proc_selfname(clientName, sizeof(clientName));
++    native_legacy_client_calls = native_legacy_client_calls + 1;
++}
++extern "C" void native_legacy_client_observed(IOReturn status, IOUserClient *)
++{
++    native_legacy_client_status = status;
++    native_legacy_client_returns = native_legacy_client_returns + 1;
++}
+ extern "C" void native_legacy_swap_validation_observed(bool, unsigned reason, const void *, const void *)
+ {
+     native_legacy_swap_validation_calls = native_legacy_swap_validation_calls + 1;
+--- a/drivers/Display/README.md
++++ b/drivers/Display/README.md
+@@ -43,3 +43,20 @@
+ `XNU_DISPLAY_REFERENCE` pointing to the matching display-reference prelink.
+ The reference and final prelinks must contain IOMobileGraphicsFamily and IOSurface.
+ See `docs/run65-gop-display.md` for the image, arguments and required hardware evidence.
++
++Run 65 hardware feedback reaches stage 10 and one client request, but has not
++established a completed open or a frame transfer. Its transfer status of -1 is
++the initial sentinel, not a measured copy failure.
++
++The board enables the default-off `XNU_NATIVE_LEGACY_TRACE` source hook for
++Run 66. It observes the common IOServiceOpen return, external-method dispatch
++and notification-port registration only for clients whose provider is the owned
++NativeLegacyDisplay. It never replaces the original client vtable or changes
++arguments, return values, locking, permissions or completion behavior.
++`DisplayTrace.h` keeps at most 16 concurrent observations without waiting;
++completed slots may be reused, but outstanding calls are not overwritten.
++Snapshots select the oldest outstanding call, or the newest completed call.
++Overflow increments the RAM-only dropped counter and does not block dispatch.
++The progress page shows three bounded lines at most once per second, skips
++unchanged lines, and prints the initial sentinel as `NA`. See
++`docs/run66-display-trace.md` for field definitions and test boundaries.
+--- /dev/null
++++ b/drivers/Display/Test/method-trace.c
+@@ -0,0 +1,48 @@
++#include <assert.h>
++#include <stdio.h>
++#include "../DisplayTrace.h"
++
++int main(void)
++{
++    struct DisplayTrace trace = {0};
++    struct DisplayTraceEntry snapshot = display_trace_snapshot(&trace);
++    assert(!snapshot.phase && snapshot.status == -1);
++    uint32_t waiting = display_trace_begin(&trace, 0, 6, 77);
++    display_trace_step(&trace, waiting, 2, -1);
++    for (uint32_t index = 0; index < 1000; index++) {
++        uint32_t token = display_trace_begin(&trace, 0, 12, 88);
++        assert(token && token != waiting);
++        display_trace_step(&trace, token, 3, 0);
++        display_trace_step(&trace, token, 4, 0);
++    }
++    snapshot = display_trace_snapshot(&trace);
++    assert(snapshot.selector == 6 && snapshot.pid == 77 && snapshot.phase == 2);
++    assert(trace.methods == 1001 && trace.method_returns == 1000 && !trace.dropped);
++    display_trace_step(&trace, waiting, 3, (int32_t)0xe00002d5U);
++    display_trace_step(&trace, waiting, 4, (int32_t)0xe00002d5U);
++    assert(trace.method_returns == 1001);
++    uint32_t notification = display_trace_begin(&trace, 1, 0, 77);
++    display_trace_step(&trace, notification, 2, -1);
++    snapshot = display_trace_snapshot(&trace);
++    assert(snapshot.kind == 1 && snapshot.phase == 2);
++    display_trace_step(&trace, notification, 3, 0);
++    display_trace_step(&trace, notification, 4, 0);
++    snapshot = display_trace_snapshot(&trace);
++    assert(snapshot.kind == 1 && snapshot.phase == 4 && snapshot.status == 0);
++    assert(trace.notifications == 1 && trace.notification_returns == 1);
++    uint32_t tokens[DISPLAY_TRACE_SLOTS];
++    for (uint32_t index = 0; index < DISPLAY_TRACE_SLOTS; index++) {
++        tokens[index] = display_trace_begin(&trace, 0, index, 99);
++        assert(tokens[index]);
++    }
++    assert(!display_trace_begin(&trace, 0, 99, 99) && trace.dropped == 1);
++    snapshot = display_trace_snapshot(&trace);
++    assert(snapshot.selector == 0 && snapshot.phase == 1);
++    display_trace_step(&trace, 0, 4, 0);
++    display_trace_step(&trace, DISPLAY_TRACE_SLOTS + 1, 4, 0);
++    for (uint32_t index = 0; index < DISPLAY_TRACE_SLOTS; index++)
++        display_trace_step(&trace, tokens[index], 4, 0);
++    assert(trace.methods == trace.method_returns + trace.dropped);
++    puts("PASS: bounded method/notification trace, retained oldest wait, return phases and nonblocking overflow");
++    return 0;
++}
+--- a/scripts/build-fairlady-display.py
++++ b/scripts/build-fairlady-display.py
+@@ -220,7 +220,7 @@
+     archive = OUTPUT / 'libNativeLegacyDisplay.late.a'
+     archive.unlink(missing_ok=True)
+     run(['xcrun', 'ar', 'rcs', archive, late, OUTPUT / 'original-bindings.o', OUTPUT / 'FairladyDisplay.o'])
+-    sources = [ROOT / name for name in ('drivers/Display/LegacyABI.template.h',
++    sources = [ROOT / name for name in ('drivers/Display/LegacyABI.template.h', 'drivers/Display/DisplayTrace.h',
+                'drivers/Display/FairladyDisplay.cpp', 'drivers/GopFramebuffer/NativeLegacyDisplay.cpp',
+                'drivers/GopFramebuffer/NativeLegacyRequest.h', 'scripts/build-fairlady-display.py')]
+     report = {
+--- /dev/null
++++ b/scripts/test-fairlady-display-trace.py
+@@ -0,0 +1,116 @@
++#!/usr/bin/env python3
++"""Exercise the actual XNU dispatch wrapper and owned display filter on the host."""
++import argparse
++from pathlib import Path
++import subprocess
++import tempfile
++
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++def function(source, name, prefix):
++    start = source.index(prefix + name + '(')
++    brace = source.index('{', start)
++    depth, end = 1, brace + 1
++    while depth:
++        depth += (source[end] == '{') - (source[end] == '}')
++        end += 1
++    return source[start:end]
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--xnu-source', required=True, type=Path)
++    args = parser.parse_args()
++    source = (args.xnu_source / 'iokit/Kernel/IOUserClient.cpp').read_text()
++    adapter = (ROOT / 'drivers/Display/FairladyDisplay.cpp').read_text()
++    wrapper = function(source, 'IOUserClient::callExternalMethod', 'IOReturn\n')
++    enter = function(adapter, 'native_legacy_userclient_enter', 'extern "C" uint32_t ')
++    step = function(adapter, 'native_legacy_userclient_step', 'extern "C" void ')
++    fixture = r'''
++#include <cassert>
++#include <cstring>
++#include "DisplayTrace.h"
++using IOReturn = int;
++enum { kIPCLockNone, kIPCLockRead, kIPCLockWrite };
++struct IOExternalMethodArguments { unsigned marker; };
++struct IOExternalMethodArgumentsOpaque {};
++static DisplayTrace clientTrace;
++static bool matched;
++static int proc_selfpid() { return 77; }
++static void expectPhase(unsigned phase) {
++    if (XNU_NATIVE_LEGACY_TRACE && matched)
++        assert(display_trace_snapshot(&clientTrace).phase == phase);
++}
++class IOService {
++public:
++    bool display = false;
++    void *metaCast(const char *name) {
++        assert(!strcmp(name, "NativeLegacyDisplay")); return display ? this : nullptr;
++    }
++};
++class IOUserClient {
++public:
++    bool defaultLocking = true, defaultLockingSingleThreadExternalMethod = false, uc2022 = false;
++    IOService *provider = nullptr;
++    unsigned enters = 0, exits = 0, calls = 0;
++    IOService *getProvider() { return provider; }
++    void ipcEnter(int lock) { assert(lock == (defaultLocking ? kIPCLockRead : kIPCLockNone)); enters++; expectPhase(1); }
++    void ipcExit(int lock) { assert(lock == (defaultLocking ? kIPCLockRead : kIPCLockNone)); exits++; expectPhase(3); }
++    IOReturn externalMethod(uint32_t selector, IOExternalMethodArguments *args) {
++        assert(selector == 6 && args->marker == 42); calls++; expectPhase(2);
++        args->marker = 43; return (int)0xe00002d5U;
++    }
++    IOReturn callExternalMethod(uint32_t, IOExternalMethodArguments *);
++};
++class IOUserClient2022 : public IOUserClient {
++public:
++    IOReturn externalMethod(uint32_t selector, IOExternalMethodArgumentsOpaque *opaque) {
++        return IOUserClient::externalMethod(selector, reinterpret_cast<IOExternalMethodArguments *>(opaque));
++    }
++};
++'''
++    fixture += '\n'.join((enter, step, wrapper))
++    fixture += r'''
++int main() {
++    IOService display, unrelated;
++    display.display = true;
++    IOUserClient2022 client;
++    for (unsigned mode = 0; mode < 4; mode++) {
++        client.provider = mode ? &display : &unrelated;
++        matched = mode != 0;
++        client.defaultLocking = mode != 2;
++        client.uc2022 = mode == 3;
++        IOExternalMethodArguments args = {42};
++        assert(client.callExternalMethod(6, &args) == (int)0xe00002d5U);
++        assert(args.marker == 43 && client.enters == mode + 1 && client.exits == mode + 1 && client.calls == mode + 1);
++        assert(clientTrace.methods == (XNU_NATIVE_LEGACY_TRACE ? mode : 0));
++        if (XNU_NATIVE_LEGACY_TRACE && matched) {
++            DisplayTraceEntry record = display_trace_snapshot(&clientTrace);
++            assert(record.phase == 4 && record.status == (int)0xe00002d5U && record.pid == 77 && record.selector == 6);
++            assert(clientTrace.method_returns == clientTrace.methods);
++        }
++    }
++    client.provider = nullptr;
++    assert(!native_legacy_userclient_enter(&client, 0, 6));
++    assert(!native_legacy_userclient_enter(nullptr, 0, 6));
++}
++'''
++    with tempfile.TemporaryDirectory(prefix='fairlady-display-trace-') as directory:
++        directory = Path(directory)
++        path = directory / 'dispatch.cpp'
++        path.write_text(fixture)
++        for enabled in (0, 1):
++            output = directory / f'dispatch-{enabled}'
++            subprocess.run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror',
++                            '-fsanitize=address,undefined', '-DDEVELOPMENT=1',
++                            '-DXNU_NATIVE_LEGACY_DISPLAY=1', f'-DXNU_NATIVE_LEGACY_TRACE={enabled}',
++                            '-I', str(ROOT / 'drivers/Display'),
++                            str(path), '-o', str(output)], check=True)
++            subprocess.run([output], check=True)
++    print('PASS: actual XNU dispatch, owned provider filter, lock/dispatch/return phases, unchanged errors/outputs and disabled guard')
++
++
++if __name__ == '__main__':
++    main()

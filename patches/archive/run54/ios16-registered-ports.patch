@@ -1,0 +1,113 @@
+--- a/osfmk/mach/Makefile
++++ b/osfmk/mach/Makefile
+@@ -6,6 +6,8 @@
+ include $(MakeInc_cmd)
+ include $(MakeInc_def)
+ 
++MIGFLAGS += $(XNU_TASK_MIGFLAGS)
++
+ INSTINC_SUBDIRS = machine
+ INSTINC_SUBDIRS_X86_64 = i386
+ INSTINC_SUBDIRS_X86_64H = i386
+--- a/osfmk/mach/task.defs
++++ b/osfmk/mach/task.defs
+@@ -132,7 +132,7 @@
+  *	Stash a handful of ports for the target task; child
+  *	tasks inherit this stash at task_create time.
+  */
+-#if LIBSYSCALL_INTERFACE
++#if LIBSYSCALL_INTERFACE || XNU_IOS16_REGISTERED_PORTS
+ routine	mach_ports_register(
+ 		target_task	: task_t;
+ 		init_port_set	: mach_port_array_t =
+@@ -148,7 +148,7 @@
+ /*
+  *	Retrieve the stashed ports for the target task.
+  */
+-#if LIBSYSCALL_INTERFACE
++#if LIBSYSCALL_INTERFACE || XNU_IOS16_REGISTERED_PORTS
+ routine	mach_ports_lookup(
+ 		target_task	: task_t;
+ 	out	init_port_set	: mach_port_array_t =
+@@ -602,4 +602,3 @@
+ 	out	kcd_size	:mach_vm_size_t);
+ 
+ /* vim: set ft=c : */
+-
+--- a/osfmk/kern/task.h
++++ b/osfmk/kern/task.h
+@@ -1316,6 +1316,12 @@
+ 	mach_port_t             port2,
+ 	mach_port_t             port3);
+ 
++extern kern_return_t _kernelrpc_mach_ports_lookup3(
++	task_t                  task,
++	ipc_port_t             *port1,
++	ipc_port_t             *port2,
++	ipc_port_t             *port3);
++
+ /* Kernel side prototypes for MIG routines */
+ extern kern_return_t task_get_exception_ports(
+ 	task_t                          task,
+--- a/osfmk/kern/ipc_tt.c
++++ b/osfmk/kern/ipc_tt.c
+@@ -2396,6 +2396,59 @@
+ 	return KERN_SUCCESS;
+ }
+ 
++#if XNU_IOS16_REGISTERED_PORTS
++kern_return_t
++mach_ports_register(
++	task_t                  task,
++	mach_port_array_t       memory,
++	mach_msg_type_number_t  ports_count)
++{
++	mach_port_t ports[TASK_PORT_REGISTER_MAX] = { IP_NULL };
++	kern_return_t result;
++
++	if (ports_count > TASK_PORT_REGISTER_MAX ||
++	    (ports_count != 0 && memory == NULL)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++	for (mach_msg_type_number_t port_index = 0; port_index < ports_count; port_index++) {
++		ports[port_index] = memory[port_index].port;
++	}
++	result = _kernelrpc_mach_ports_register3(task, ports[0], ports[1], ports[2]);
++	if (result == KERN_SUCCESS && ports_count != 0) {
++		mach_port_array_free(memory, ports_count);
++	}
++	return result;
++}
++
++kern_return_t
++mach_ports_lookup(
++	task_t                  task,
++	mach_port_array_t       *memory,
++	mach_msg_type_number_t  *ports_count)
++{
++	mach_port_array_t ports;
++	ipc_port_t rights[TASK_PORT_REGISTER_MAX];
++	kern_return_t result;
++
++	if (task == TASK_NULL) {
++		return KERN_INVALID_ARGUMENT;
++	}
++	ports = mach_port_array_alloc(TASK_PORT_REGISTER_MAX,
++	    Z_WAITOK | Z_ZERO | Z_NOFAIL);
++	result = _kernelrpc_mach_ports_lookup3(task, &rights[0], &rights[1], &rights[2]);
++	if (result != KERN_SUCCESS) {
++		mach_port_array_free(ports, TASK_PORT_REGISTER_MAX);
++		return result;
++	}
++	for (mach_msg_type_number_t port_index = 0; port_index < TASK_PORT_REGISTER_MAX; port_index++) {
++		ports[port_index].port = rights[port_index];
++	}
++	*memory = ports;
++	*ports_count = TASK_PORT_REGISTER_MAX;
++	return KERN_SUCCESS;
++}
++#endif
++
+ static kern_return_t
+ task_conversion_eval_internal(
+ 	task_t             caller,

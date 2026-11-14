@@ -1,0 +1,22 @@
+{
+  "date": "2026-11-05",
+  "run": 153,
+  "image_sha256": "483872accd7c171a5b0a3ab1d9d2b34f4635a97f19ce72a68e3576c48a3728cc",
+  "photo": "/home/osilvfe/Downloads/2026-11-05-13-05-07-488.jpg",
+  "photo_sha256": "c3940da8af0cce93c378c88cada3a5f39e201780388a6c11dfc9e47104ef1589",
+  "user_feedback": "仍然",
+  "same_symptom_reported": true,
+  "usb_mode_not_explicit_in_latest_message": true,
+  "followup_user_confirmation": "再次进入 900e",
+  "edl900e_confirmed": true,
+  "visible": {
+    "build": "RUN153 / 21H461",
+    "alive_hex": "4",
+    "ram_mib": [4096, 4096],
+    "checkpoint": "GPUX live s=26 W=3d02054 v=1"
+  },
+  "not_proven": ["fault PC", "SQE or WPTR store completion", "NOTIFY or CP fence completion", "ZAP or GPU rendering"],
+  "phone_operated": false,
+  "new_dump_collected": false,
+  "crash_root_cause_proven": false
+}

@@ -1,0 +1,323 @@
+diff --git a/scripts/build-xnu-4k-baseline.sh b/scripts/build-xnu-4k-baseline.sh
+index 7c49d9d..7a4a81c 100755
+--- a/scripts/build-xnu-4k-baseline.sh
++++ b/scripts/build-xnu-4k-baseline.sh
+@@ -37,7 +37,16 @@ if [ -z "${UNIXNU_PATCH_LIST:-}" ]; then
+ # Remove them first so earlier independent patches retain their idempotent checks.
+ # The same holds for the boot-time GPU addon mount and the staged system apps copy (zzy), which edit the owner Data mount function
+ # inside the systemos patch. Reverse newest first; the loop below re-applies them in name order.
+-for LATE_PATCH in "$ROOT/patches/xnu/zzz-boot-progress.patch" "$ROOT/patches/xnu/zzy-staged-system-apps.patch" \
++for LATE_PATCH in "$ROOT/patches/xnu/native-watchdog-compat.patch" \
++    "$ROOT/patches/xnu/zzzzz-root-panic-progress.patch" "$ROOT/patches/xnu/zzzz-early-boot-progress.patch" \
++    "$ROOT/patches/xnu/zzzz0-sheng-boot-policy-scope.patch" \
++    "$ROOT/patches/xnu/zzzh-owner-data-timezone.patch" \
++    "$ROOT/patches/xnu/zzzg-owner-data-skeleton.patch" \
++    "$ROOT/patches/xnu/zzzf-keybag-reboot-observer.patch" \
++    "$ROOT/patches/xnu/zzze-cache-discovery-state.patch" "$ROOT/patches/xnu/zzzd-init-cache-trace.patch" \
++    "$ROOT/patches/xnu/zzzc-owner-volume-identities.patch" \
++    "$ROOT/patches/xnu/zzzb-owner-init-exec-policy.patch" \
++    "$ROOT/patches/xnu/zzz-boot-progress.patch" "$ROOT/patches/xnu/zzy-staged-system-apps.patch" \
+     "$ROOT/patches/xnu/zzy-native-gpu-addon-mount.patch"; do
+   if git -C .cache/xnu-work apply --reverse --check "$LATE_PATCH" >/dev/null 2>&1; then
+     git -C .cache/xnu-work apply --reverse "$LATE_PATCH"
+@@ -71,30 +80,41 @@ if [ "$BOOTSTRAP" != 0 ] && [ "$BOOTSTRAP" != 1 ]; then
+   exit 1
+ fi
+ BOOT_PROGRESS=${XNU_BOOT_PROGRESS:-0}
++EARLY_BOOT_PROGRESS=${XNU_EARLY_BOOT_PROGRESS:-0}
++if [ "$EARLY_BOOT_PROGRESS" != 0 ] && [ "$EARLY_BOOT_PROGRESS" != 1 ]; then
++  echo 'XNU_EARLY_BOOT_PROGRESS must be 0 or 1' >&2
++  exit 1
++fi
++if [ "$EARLY_BOOT_PROGRESS" = 1 ] && { [ "$BOOT_PROGRESS" != 1 ] || [ "${XNU_ARMCPU:-0}" != 1 ] || [ "${XNU_ARM_DT_PLATFORM:-0}" != 1 ]; }; then
++  echo 'Early boot progress requires BOOT_PROGRESS, ArmCpu and ArmDTPlatform' >&2
++  exit 1
++fi
+ if [ "$BOOT_PROGRESS" != 0 ] && [ "$BOOT_PROGRESS" != 1 ]; then
+   echo 'XNU_BOOT_PROGRESS must be 0 or 1' >&2
+   exit 1
+ fi
+ if [ "$BOOT_PROGRESS" = 1 ]; then
+-  if [ "${XNU_NATIVE_UFS:-0}" != 1 ] || [ "${XNU_OWNER_ROOT_AUDIT:-0}" != 1 ] || \
+-     [ "${XNU_NATIVE_VIRTIO_BLOCK:-0}" != 1 ] || [ "${XNU_SOURCE_CORECRYPTO14:-0}" != 1 ]; then
+-    echo 'Boot progress requires the audited UFS/owner-root, Virtio and source-corecrypto build' >&2
++  if [ "$EARLY_BOOT_PROGRESS" != 1 ] && { [ "${XNU_NATIVE_UFS:-0}" != 1 ] || [ "${XNU_OWNER_ROOT_AUDIT:-0}" != 1 ] || \
++     { [ "${XNU_NATIVE_VIRTIO_BLOCK:-0}" != 1 ] && [ "${XNU_UFS_VERIFIED_BLOCK:-0}" != 1 ]; } || \
++     [ "${XNU_SOURCE_CORECRYPTO14:-0}" != 1 ]; }; then
++    echo 'Boot progress requires the audited UFS/owner-root, a verified block backend and source-corecrypto' >&2
+     exit 1
+   fi
+   python3 scripts/build-boot-progress.py
+ fi
+-python3 - "$BOOT_PROGRESS" <<'PY'
++python3 - "$BOOT_PROGRESS" "$EARLY_BOOT_PROGRESS" <<'PY'
+ from pathlib import Path
+ import hashlib, sys
+ mode = sys.argv[1]
+ out = Path('build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837')
+ stamp = out / '.boot-progress-mode'
+-identity = mode + ':' + (hashlib.sha256(Path('build/boot-progress/libBootProgress.a').read_bytes()).hexdigest() if mode == '1' else 'disabled')
++identity = mode + ':' + sys.argv[2] + ':' + (hashlib.sha256(Path('build/boot-progress/libBootProgress.a').read_bytes()).hexdigest() if mode == '1' else 'disabled')
+ if not stamp.exists() or stamp.read_text() != identity:
+-    for directory, names in [('osfmk', ['arm_init','startup','video_console','serial_console','sleh']),
++    for directory, names in [('osfmk', ['start','arm_init','startup','video_console','serial_console','sleh','debug','printf']),
+                              ('bsd', ['bsd_init','kern_exec','kern_exit']), ('pexpert', ['pe_kprintf'])]:
+         for name in names:
+             (out / directory / 'DEVELOPMENT' / (name + '.o')).unlink(missing_ok=True)
++    (out / 'iokit/DEVELOPMENT/IOKitBSDInit.cpo').unlink(missing_ok=True)
+     (out / 'mach.development.bcm2837.unstripped.noctf').unlink(missing_ok=True)
+     out.mkdir(parents=True, exist_ok=True)
+     stamp.write_text(identity)
+@@ -219,6 +239,14 @@ fi
+ if [ "$NATIVE_VIRTIO_CONSOLE" = 1 ]; then
+   PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_NATIVE_VIRTIO_CONSOLE=1"
+ fi
++NATIVE_WATCHDOG_COMPAT=${XNU_NATIVE_WATCHDOG_COMPAT:-0}
++if [ "$NATIVE_WATCHDOG_COMPAT" != 0 ] && [ "$NATIVE_WATCHDOG_COMPAT" != 1 ]; then
++  echo 'XNU_NATIVE_WATCHDOG_COMPAT must be 0 or 1' >&2
++  exit 1
++fi
++if [ "$NATIVE_WATCHDOG_COMPAT" = 1 ]; then
++  PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_NATIVE_WATCHDOG_COMPAT=1"
++fi
+ EXTRA_MAKE_ARGS+=("KernelConfigTables.cpo_CFLAGS_ADD=$PERSONALITY_CFLAGS")
+ TRUST_CACHE_MODE=${XNU_TRUST_CACHE_RUNTIME:-0}
+ if [ "$TRUST_CACHE_MODE" != 0 ] && [ "$TRUST_CACHE_MODE" != 1 ]; then
+@@ -285,8 +313,18 @@ if [ "$OWNER_ROOT_TRUST" != 0 ] && [ "$OWNER_ROOT_TRUST" != 1 ]; then
+   echo 'XNU_OWNER_ROOT_TRUST must be 0 or 1' >&2
+   exit 1
+ fi
+-if [ "$OWNER_ROOT_TRUST" = 1 ] && { [ "$OWNER_ROOT_AUDIT" != 1 ] || [ "${XNU_NATIVE_VIRTIO_BLOCK:-0}" != 1 ]; }; then
+-  echo 'Owner root acceptance requires actual mounted-media binding and verified block storage' >&2
++UFS_VERIFIED_BLOCK=${XNU_UFS_VERIFIED_BLOCK:-0}
++if [ "$UFS_VERIFIED_BLOCK" != 0 ] && [ "$UFS_VERIFIED_BLOCK" != 1 ]; then
++  echo 'XNU_UFS_VERIFIED_BLOCK must be 0 or 1' >&2
++  exit 1
++fi
++if [ "$UFS_VERIFIED_BLOCK" = 1 ] && { [ "${XNU_NATIVE_UFS:-0}" != 1 ] || [ "$OWNER_ROOT_PROBE" != 1 ]; }; then
++  echo 'The UFS verified-block backend requires NativeUfs and the owner crypto probe' >&2
++  exit 1
++fi
++if [ "$OWNER_ROOT_TRUST" = 1 ] && { [ "$OWNER_ROOT_AUDIT" != 1 ] || \
++   { [ "${XNU_NATIVE_VIRTIO_BLOCK:-0}" != 1 ] && [ "$UFS_VERIFIED_BLOCK" != 1 ]; }; }; then
++  echo 'Owner root acceptance requires actual mounted-media binding and a verified block backend' >&2
+   exit 1
+ fi
+ ADRENO_FIRMWARE_PROBE=${XNU_ADRENO_FIRMWARE_PROBE:-0}
+@@ -359,7 +397,7 @@ if [ "$NATIVE_LEGACY_DISPLAY" != 0 ] && [ "$NATIVE_LEGACY_DISPLAY" != 1 ]; then
+   echo 'XNU_NATIVE_LEGACY_DISPLAY must be 0 or 1' >&2
+   exit 1
+ fi
+-EXTRA_MAKE_ARGS+=("IOUserClient.cpo_CFLAGS_ADD=-DXNU_NATIVE_MOBILE_DISPLAY=$NATIVE_MOBILE_DISPLAY -DXNU_NATIVE_LEGACY_DISPLAY=$NATIVE_LEGACY_DISPLAY")
++EXTRA_MAKE_ARGS+=("IOUserClient.cpo_CFLAGS_ADD=-DXNU_NATIVE_WATCHDOG_COMPAT=$NATIVE_WATCHDOG_COMPAT -DXNU_NATIVE_MOBILE_DISPLAY=$NATIVE_MOBILE_DISPLAY -DXNU_NATIVE_LEGACY_DISPLAY=$NATIVE_LEGACY_DISPLAY")
+ MOBILE_DISPLAY_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.native-mobile-display-mode
+ if [ "$(cat "$MOBILE_DISPLAY_STAMP" 2>/dev/null || echo 0)" != "$NATIVE_MOBILE_DISPLAY:$NATIVE_LEGACY_DISPLAY" ]; then
+   rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOUserClient.cpo"
+@@ -388,6 +426,15 @@ if [ "$OWNER_CACHE_STARTUP" = 1 ] && [ "$OWNER_CACHE_MOUNT" != 1 ]; then
+   echo 'Owner dyld startup selection requires authenticated actual cache mounting' >&2
+   exit 1
+ fi
++OWNER_INIT_EXEC_POLICY=${XNU_OWNER_INIT_EXEC_POLICY:-0}
++if [ "$OWNER_INIT_EXEC_POLICY" != 0 ] && [ "$OWNER_INIT_EXEC_POLICY" != 1 ]; then
++  echo 'XNU_OWNER_INIT_EXEC_POLICY must be 0 or 1' >&2
++  exit 1
++fi
++if [ "$OWNER_INIT_EXEC_POLICY" = 1 ] && { [ "$OWNER_CACHE_STARTUP" != 1 ] || [ "$OWNER_ROOT_TRUST" != 1 ] || [ "$BOOT_PROGRESS" != 1 ]; }; then
++  echo 'Owner init exec policy requires authenticated owner startup and boot progress' >&2
++  exit 1
++fi
+ OWNER_BOOT_MANIFEST=${XNU_OWNER_BOOT_MANIFEST:-0}
+ if [ "$OWNER_BOOT_MANIFEST" != 0 ] && [ "$OWNER_BOOT_MANIFEST" != 1 ]; then
+   echo 'XNU_OWNER_BOOT_MANIFEST must be 0 or 1' >&2
+@@ -405,6 +452,20 @@ if [ "$(cat "$OWNER_MANIFEST_STAMP" 2>/dev/null || echo 0)" != "$OWNER_BOOT_MANI
+   printf '%s\n' "$OWNER_BOOT_MANIFEST" > "$OWNER_MANIFEST_STAMP"
+ fi
+ OWNER_DATA_MOUNT=${XNU_OWNER_DATA_MOUNT:-0}
++OWNER_DATA_SKELETON=${XNU_OWNER_DATA_SKELETON:-0}
++SHENG_BOOT_POLICY=${XNU_SHENG_BOOT_POLICY:-1}
++if [ "$SHENG_BOOT_POLICY" != 0 ] && [ "$SHENG_BOOT_POLICY" != 1 ]; then
++  echo 'XNU_SHENG_BOOT_POLICY must be 0 or 1' >&2
++  exit 1
++fi
++if [ "$OWNER_DATA_SKELETON" != 0 ] && [ "$OWNER_DATA_SKELETON" != 1 ]; then
++  echo 'XNU_OWNER_DATA_SKELETON must be 0 or 1' >&2
++  exit 1
++fi
++if [ "$OWNER_DATA_SKELETON" = 1 ] && { [ "$OWNER_DATA_MOUNT" != 1 ] || [ "$NATIVE_RAM_BLOCK" != 1 ]; }; then
++  echo 'Directory skeleton requires the explicit RAM Data mount' >&2
++  exit 1
++fi
+ if [ "$OWNER_DATA_MOUNT" != 0 ] && [ "$OWNER_DATA_MOUNT" != 1 ]; then
+   echo 'XNU_OWNER_DATA_MOUNT must be 0 or 1' >&2
+   exit 1
+@@ -414,7 +475,8 @@ if [ "$OWNER_DATA_MOUNT" = 1 ] && [ "$OWNER_BOOT_MANIFEST" != 1 ]; then
+   exit 1
+ fi
+ OWNER_DATA_HEADER=$ROOT/build/xnu/owner-data-volume.h
+-python3 - "$OWNER_DATA_HEADER" "$OWNER_DATA_MOUNT" "$NATIVE_RAM_BLOCK" "${XNU_OWNER_DATA_VOLUME_UUID:-}" "${XNU_OWNER_CACHE_VOLUME_UUID:-}" <<'PY_DATA_UUID'
++python3 - "$OWNER_DATA_HEADER" "$OWNER_DATA_MOUNT" "$NATIVE_RAM_BLOCK" "${XNU_OWNER_DATA_VOLUME_UUID:-}" \
++  "${XNU_OWNER_CACHE_VOLUME_UUID:-}" "${XNU_OWNER_ROOT_VOLUME_UUID:-}" <<'PY_DATA_UUID'
+ from pathlib import Path
+ import sys
+ import uuid
+@@ -434,14 +496,21 @@ if len(sys.argv) > 5 and sys.argv[5]:
+     except ValueError:
+         raise SystemExit('Set XNU_OWNER_CACHE_VOLUME_UUID to the SystemOS volume UUID of the signed policy')
+ text += '#define XNU_OWNER_CACHE_VOLUME_UUID "' + cache + '"\n'
++root = '04769D26-2CA0-4825-B443-E2E5F88300F2'
++if len(sys.argv) > 6 and sys.argv[6]:
++    try:
++        root = str(uuid.UUID(sys.argv[6])).upper()
++    except ValueError:
++        raise SystemExit('Set XNU_OWNER_ROOT_VOLUME_UUID to the OS volume UUID of the signed policy')
++text += '#define XNU_OWNER_ROOT_VOLUME_UUID "' + root + '"\n'
+ path.parent.mkdir(parents=True, exist_ok=True)
+ if not path.exists() or path.read_text() != text:
+     path.write_text(text)
+ PY_DATA_UUID
+ OWNER_DATA_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.owner-data-mount-mode
+-if [ "$(cat "$OWNER_DATA_STAMP" 2>/dev/null || echo 0)" != "$OWNER_DATA_MOUNT:$NATIVE_RAM_BLOCK:${XNU_OWNER_CACHE_VOLUME_UUID:-}" ]; then
++if [ "$(cat "$OWNER_DATA_STAMP" 2>/dev/null || echo 0)" != "$OWNER_DATA_MOUNT:$NATIVE_RAM_BLOCK:${XNU_OWNER_CACHE_VOLUME_UUID:-}:${XNU_OWNER_ROOT_VOLUME_UUID:-}:$OWNER_DATA_SKELETON:$SHENG_BOOT_POLICY" ]; then
+   rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/kern_exec.o"
+-  printf '%s\n' "$OWNER_DATA_MOUNT:$NATIVE_RAM_BLOCK:${XNU_OWNER_CACHE_VOLUME_UUID:-}" > "$OWNER_DATA_STAMP"
++  printf '%s\n' "$OWNER_DATA_MOUNT:$NATIVE_RAM_BLOCK:${XNU_OWNER_CACHE_VOLUME_UUID:-}:${XNU_OWNER_ROOT_VOLUME_UUID:-}:$OWNER_DATA_SKELETON:$SHENG_BOOT_POLICY" > "$OWNER_DATA_STAMP"
+ fi
+ OWNER_CRYPTEX_FILES=${XNU_OWNER_CRYPTEX_FILES:-0}
+ if [ "$OWNER_CRYPTEX_FILES" != 0 ] && [ "$OWNER_CRYPTEX_FILES" != 1 ]; then
+@@ -485,11 +554,11 @@ if [ "$(cat "$NATIVE_AIR_STAMP" 2>/dev/null || echo 0)" != "$NATIVE_AIR_INIT" ];
+   rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/kern_exec.o"
+   printf '%s\n' "$NATIVE_AIR_INIT" > "$NATIVE_AIR_STAMP"
+ fi
+-EXTRA_MAKE_ARGS+=("kern_exec.o_CFLAGS_ADD=-DXNU_NATIVE_AIR_INIT=$NATIVE_AIR_INIT -DXNU_OWNER_CACHE_MOUNT=$OWNER_CACHE_MOUNT -DXNU_OWNER_CACHE_STARTUP=$OWNER_CACHE_STARTUP -DXNU_OWNER_BOOT_MANIFEST=$OWNER_BOOT_MANIFEST -DXNU_OWNER_DATA_MOUNT=$OWNER_DATA_MOUNT -DXNU_NATIVE_RAM_BLOCK=$NATIVE_RAM_BLOCK -DXNU_OWNER_CRYPTEX_FILES=$OWNER_CRYPTEX_FILES -DXNU_OWNER_UNION_SYSTEMOS=$OWNER_UNION_SYSTEMOS -include $OWNER_DATA_HEADER")
++EXTRA_MAKE_ARGS+=("kern_exec.o_CFLAGS_ADD=-DXNU_NATIVE_AIR_INIT=$NATIVE_AIR_INIT -DXNU_OWNER_CACHE_MOUNT=$OWNER_CACHE_MOUNT -DXNU_OWNER_CACHE_STARTUP=$OWNER_CACHE_STARTUP -DXNU_OWNER_INIT_EXEC_POLICY=$OWNER_INIT_EXEC_POLICY -DXNU_OWNER_BOOT_MANIFEST=$OWNER_BOOT_MANIFEST -DXNU_OWNER_DATA_MOUNT=$OWNER_DATA_MOUNT -DXNU_OWNER_DATA_SKELETON=$OWNER_DATA_SKELETON -DXNU_SHENG_BOOT_POLICY=$SHENG_BOOT_POLICY -DXNU_NATIVE_RAM_BLOCK=$NATIVE_RAM_BLOCK -DXNU_OWNER_CRYPTEX_FILES=$OWNER_CRYPTEX_FILES -DXNU_OWNER_UNION_SYSTEMOS=$OWNER_UNION_SYSTEMOS -include $OWNER_DATA_HEADER")
+ OWNER_CACHE_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.owner-cache-mount-mode
+-if [ "$(cat "$OWNER_CACHE_STAMP" 2>/dev/null || echo 0:0)" != "$OWNER_CACHE_MOUNT:$OWNER_CACHE_STARTUP" ]; then
++if [ "$(cat "$OWNER_CACHE_STAMP" 2>/dev/null || echo 0:0:0)" != "$OWNER_CACHE_MOUNT:$OWNER_CACHE_STARTUP:$OWNER_INIT_EXEC_POLICY" ]; then
+   rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/kern_exec.o"
+-  printf '%s\n' "$OWNER_CACHE_MOUNT:$OWNER_CACHE_STARTUP" > "$OWNER_CACHE_STAMP"
++  printf '%s\n' "$OWNER_CACHE_MOUNT:$OWNER_CACHE_STARTUP:$OWNER_INIT_EXEC_POLICY" > "$OWNER_CACHE_STAMP"
+ fi
+ OWNER_CACHE_CARRIER=${XNU_OWNER_CACHE_CARRIER:-0}
+ OWNER_CACHE_CARRIER_WRONG_UUID=${XNU_OWNER_CACHE_CARRIER_WRONG_UUID:-0}
+@@ -503,11 +572,11 @@ if { [ "$OWNER_CACHE_CARRIER" = 1 ] && [ "$OWNER_CACHE_STARTUP" != 1 ]; } ||
+   echo 'Owner carrier policy requires authenticated owner startup; wrong UUID is an isolated negative control' >&2
+   exit 1
+ fi
+-EXTRA_MAKE_ARGS+=("vm_unix.o_CFLAGS_ADD=-DXNU_OWNER_CACHE_CARRIER=$OWNER_CACHE_CARRIER -DXNU_OWNER_CACHE_CARRIER_WRONG_UUID=$OWNER_CACHE_CARRIER_WRONG_UUID")
++EXTRA_MAKE_ARGS+=("vm_unix.o_CFLAGS_ADD=-DXNU_OWNER_CACHE_CARRIER=$OWNER_CACHE_CARRIER -DXNU_OWNER_CACHE_CARRIER_WRONG_UUID=$OWNER_CACHE_CARRIER_WRONG_UUID -include $OWNER_DATA_HEADER")
+ OWNER_CARRIER_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.owner-cache-carrier-mode
+-if [ "$(cat "$OWNER_CARRIER_STAMP" 2>/dev/null || echo 0:0)" != "$OWNER_CACHE_CARRIER:$OWNER_CACHE_CARRIER_WRONG_UUID" ]; then
++if [ "$(cat "$OWNER_CARRIER_STAMP" 2>/dev/null || echo 0:0)" != "$OWNER_CACHE_CARRIER:$OWNER_CACHE_CARRIER_WRONG_UUID:${XNU_OWNER_ROOT_VOLUME_UUID:-}:${XNU_OWNER_CACHE_VOLUME_UUID:-}" ]; then
+   rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/vm_unix.o"
+-  printf '%s\n' "$OWNER_CACHE_CARRIER:$OWNER_CACHE_CARRIER_WRONG_UUID" > "$OWNER_CARRIER_STAMP"
++  printf '%s\n' "$OWNER_CACHE_CARRIER:$OWNER_CACHE_CARRIER_WRONG_UUID:${XNU_OWNER_ROOT_VOLUME_UUID:-}:${XNU_OWNER_CACHE_VOLUME_UUID:-}" > "$OWNER_CARRIER_STAMP"
+ fi
+ DT_PANIC_REGION=${XNU_DT_PANIC_REGION:-0}
+ if [ "$DT_PANIC_REGION" != 0 ] && [ "$DT_PANIC_REGION" != 1 ]; then
+@@ -540,10 +609,12 @@ if [ "$NATIVE_ARCH_TIMER" = 1 ] && [ "${XNU_ARMCPU:-0}" != 1 ]; then
+   echo 'Architectural timer entry requires the actual ArmCpu interrupt provider' >&2
+   exit 1
+ fi
+-EXTRA_MAKE_ARGS+=("start.o_SFLAGS_ADD=-DXNU_NATIVE_ARCH_TIMER=$NATIVE_ARCH_TIMER")
++EXTRA_MAKE_ARGS+=("start.o_SFLAGS_ADD=-DXNU_NATIVE_ARCH_TIMER=$NATIVE_ARCH_TIMER -DXNU_EARLY_BOOT_PROGRESS=$EARLY_BOOT_PROGRESS")
++EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_NATIVE_ARCH_TIMER=$NATIVE_ARCH_TIMER"
+ NATIVE_TIMER_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.native-arch-timer-mode
+ if [ "$(cat "$NATIVE_TIMER_STAMP" 2>/dev/null || echo 0)" != "$NATIVE_ARCH_TIMER" ]; then
+   rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/osfmk/DEVELOPMENT/start.o"
++  rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/pexpert/DEVELOPMENT/pe_identify_machine.o"
+   printf '%s\n' "$NATIVE_ARCH_TIMER" > "$NATIVE_TIMER_STAMP"
+ fi
+ NATIVE_PAN=${XNU_NATIVE_PAN:-0}
+@@ -612,7 +683,7 @@ if [ "${XNU_SOURCE_CORECRYPTO14:-0}" = 1 ] && [ "$BOOTSTRAP" = 0 ]; then
+     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $ARMCPU_ARCHIVE"
+   fi
+   if [ "${XNU_NATIVE_UFS:-0}" = 1 ]; then
+-    UFS_ARCHIVE=$ROOT/build/sheng-ufs/libShengUfs.a
++    UFS_ARCHIVE=$ROOT/build/native-ufs/libNativeUfs.a
+     test -f "$UFS_ARCHIVE"
+     KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$UFS_ARCHIVE"
+     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $UFS_ARCHIVE"
+@@ -720,6 +791,12 @@ PY_BINDINGS
+     fi
+     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $RAM_BLOCK_ARCHIVE"
+   fi
++  if [ "$NATIVE_WATCHDOG_COMPAT" = 1 ]; then
++    WATCHDOG_COMPAT_ARCHIVE=$ROOT/build/watchdog-compat/libWatchdogCompat.a
++    test -f "$WATCHDOG_COMPAT_ARCHIVE"
++    KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$WATCHDOG_COMPAT_ARCHIVE"
++    KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $WATCHDOG_COMPAT_ARCHIVE"
++  fi
+   if [ "${XNU_SOURCE_PTHREAD:-0}" = 1 ]; then
+     PTHREAD_ARCHIVE=$ROOT/build/libpthread-kernel/libpthread_kernel.a
+     PTHREAD_BOOTSTRAP=$ROOT/build/libpthread-kernel/source_pthread_bootstrap.o
+@@ -759,6 +836,7 @@ python3 - "${XNU_NATIVE_AES:-0}" "${XNU_NATIVE_AES_ARCHIVE:-$ROOT/build/software
+   "${XNU_NATIVE_VIRTIO_BLOCK:-0}" "${XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE:-$ROOT/build/virtio-mmio-block/libVirtioMmioBlock.a}" \
+   "$OWNER_ROOT_PROBE" "${XNU_VERIFIED_ROOT_ARCHIVE:-$ROOT/build/verified-root-xnu/libVerifiedRootProbe.a}" \
+   "$NATIVE_RAM_BLOCK" "$ROOT/build/ram-block/libRamBlock.a" \
++  "$NATIVE_WATCHDOG_COMPAT" "$ROOT/build/watchdog-compat/libWatchdogCompat.a" \
+   "$ADRENO_FIRMWARE_PROBE" "$ROOT/build/adreno-firmware-probe/libAdrenoFirmwareProbe.a" \
+   "$ADRENO_PM4_PROBE" "$ROOT/build/adreno-pm4-probe/libAdrenoPM4Probe.a" \
+   "$SMMU4K_PROBE" "$ROOT/build/smmu4k-probe/libArmSmmu4KProbe.a" \
+@@ -787,12 +865,60 @@ if not stamp.exists() or stamp.read_text() != identity:
+     # Make does not track selection of an older alternative external archive.
+     # Rebuild the conditional personality and relink when this input changes.
+     for relative in ('mach.development.bcm2837.unstripped.noctf',
+-                     'iokit/DEVELOPMENT/KernelConfigTables.cpo'):
++                     'iokit/DEVELOPMENT/KernelConfigTables.cpo',
++                     'iokit/DEVELOPMENT/IOService.cpo',
++                     'iokit/DEVELOPMENT/IOUserClient.cpo'):
+         (directory / relative).unlink(missing_ok=True)
+     directory.mkdir(parents=True, exist_ok=True)
+     stamp.write_text(identity)
+ PY
+-EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_BOOT_PROGRESS=$BOOT_PROGRESS"
++EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_BOOT_PROGRESS=$BOOT_PROGRESS -DXNU_EARLY_BOOT_PROGRESS=$EARLY_BOOT_PROGRESS"
++IOS16_REGISTERED_PORTS=${XNU_IOS16_REGISTERED_PORTS:-0}
++if [ "$IOS16_REGISTERED_PORTS" != 0 ] && [ "$IOS16_REGISTERED_PORTS" != 1 ]; then
++  echo 'XNU_IOS16_REGISTERED_PORTS must be 0 or 1' >&2
++  exit 1
++fi
++EXTRA_MAKE_ARGS+=("XNU_TASK_MIGFLAGS=-DXNU_IOS16_REGISTERED_PORTS=$IOS16_REGISTERED_PORTS")
++EXTRA_MAKE_ARGS+=("ipc_tt.o_CFLAGS_ADD=-DXNU_IOS16_REGISTERED_PORTS=$IOS16_REGISTERED_PORTS")
++python3 - "$IOS16_REGISTERED_PORTS" <<'PY'
++from pathlib import Path
++import sys
++directory = Path('build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837')
++stamp = directory / '.ios16-registered-ports-mode'
++mode = sys.argv[1]
++if not stamp.exists() or stamp.read_text() != mode:
++    for relative in ('osfmk/DEVELOPMENT/ipc_tt.o', 'osfmk/DEVELOPMENT/task_server.o',
++                     'osfmk/DEVELOPMENT/mach/task_server.c', 'osfmk/DEVELOPMENT/mach/task_server.h',
++                     'osfmk/mach/task.h', 'mach.development.bcm2837.unstripped.noctf'):
++        (directory / relative).unlink(missing_ok=True)
++    (directory.parent / 'EXPORT_HDRS/osfmk/mach/task.h').unlink(missing_ok=True)
++    directory.mkdir(parents=True, exist_ok=True)
++    stamp.write_text(mode)
++PY
++INIT_CACHE_TRACE=${XNU_INIT_CACHE_TRACE:-0}
++if [ "$INIT_CACHE_TRACE" != 0 ] && [ "$INIT_CACHE_TRACE" != 1 ]; then
++  echo 'XNU_INIT_CACHE_TRACE must be 0 or 1' >&2
++  exit 1
++fi
++EXTRA_MAKE_ARGS+=("systemcalls.o_CFLAGS_ADD=-DXNU_INIT_CACHE_TRACE=$INIT_CACHE_TRACE")
++EXTRA_MAKE_ARGS+=("kern_xxx.o_CFLAGS_ADD=-DXNU_INIT_CACHE_TRACE=$INIT_CACHE_TRACE")
++INIT_CACHE_TRACE_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.init-cache-trace-mode
++if [ "$(cat "$INIT_CACHE_TRACE_STAMP" 2>/dev/null || echo 0:0)" != "$INIT_CACHE_TRACE:$BOOT_PROGRESS:2" ]; then
++  rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/systemcalls.o"
++  rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/kern_xxx.o"
++  printf '%s\n' "$INIT_CACHE_TRACE:$BOOT_PROGRESS:2" > "$INIT_CACHE_TRACE_STAMP"
++fi
++VNODE_REF_TRACE=${XNU_VNODE_REF_TRACE:-0}
++if [ "$VNODE_REF_TRACE" != 0 ] && [ "$VNODE_REF_TRACE" != 1 ]; then
++  echo 'XNU_VNODE_REF_TRACE must be 0 or 1' >&2
++  exit 1
++fi
++EXTRA_MAKE_ARGS+=("vfs_subr.o_CFLAGS_ADD=-DXNU_VNODE_REF_TRACE=$VNODE_REF_TRACE")
++VNODE_REF_TRACE_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.vnode-ref-trace-mode
++if [ "$(cat "$VNODE_REF_TRACE_STAMP" 2>/dev/null || echo 0:0)" != "$VNODE_REF_TRACE:$BOOT_PROGRESS" ]; then
++  rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/vfs_subr.o"
++  printf '%s\n' "$VNODE_REF_TRACE:$BOOT_PROGRESS" > "$VNODE_REF_TRACE_STAMP"
++fi
+ make -C .cache/xnu-work "${XNU_BUILD_TARGET:-build}" SDKROOT="${XNU_SDKROOT:-iphoneos}" ARCH_CONFIGS=ARM64 \
+   MACHINE_CONFIGS=BCM2837 KERNEL_CONFIGS=DEVELOPMENT \
+   ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG=arm64 LARGE_MEMORY_DEFINE=-UARM_LARGE_MEMORY \

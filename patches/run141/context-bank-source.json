@@ -1,0 +1,16 @@
+{
+  "upstream": "https://github.com/UniXNU/ArmSmmu4K",
+  "revision": "8bb168ad058c28d5c04f179ba407875eacba7ef3",
+  "url": "https://raw.githubusercontent.com/UniXNU/ArmSmmu4K/8bb168ad058c28d5c04f179ba407875eacba7ef3/ArmSmmu4KProgram.c",
+  "file": "reference/ArmSmmu4KProgram.c",
+  "sha256": "3b1d4911b0a48f90b09c721ffd2eb95dbfc02e96165009b23f8c98841f36e2b0",
+  "license": "MIT",
+  "fetched_and_compared_to_local_checkout": true,
+  "compiled": false,
+  "applied_semantics": [
+    "Reject enabled context banks by SCTLR.M, not by SCTLR != 0",
+    "Write SCTLR=0 before programming a disabled owned context",
+    "Verify zero SCTLR before enabling translation; retain buffers on uncertain cleanup"
+  ],
+  "qualification": "Bank selection remains restricted to GPU SMMU banks with no valid translating stream route; no global SMMU reset. Hardware result pending."
+}

@@ -1,0 +1,32 @@
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -122,6 +122,8 @@
+ extern void fairlady_input_progress_line(char *, size_t);
+ extern void fairlady_gpu_start(void) __attribute__((weak));
+ extern void fairlady_gpu_status_line(char *, size_t) __attribute__((weak));
++extern int fairlady_gpu_present_draw(void *, unsigned, unsigned, unsigned, unsigned, unsigned,
++    const volatile unsigned *) __attribute__((weak));
+ extern unsigned long cs_native4k_full_blocks __attribute__((weak));
+ extern unsigned long cs_native4k_ready_blobs __attribute__((weak));
+ extern uint64_t native_init_cache_syscalls __attribute__((weak));
+@@ -163,6 +165,7 @@
+ enum { HUD_ROWS = XNU_FAIRLADY_GPU_PROBE ? 6 : 4 };
+ _Alignas(8) static unsigned hud_dirty;
+ static char hud_lines[HUD_ROWS][96];
++static unsigned gpu_present_repaint;
+ static void scanout_overlay(void);
+ #endif
+ static char display_lines[3][96];
+@@ -1218,6 +1221,12 @@
+         }
+         copy_line(hud_lines[line], sizeof(hud_lines[line]), message);
+     }
++    if (fairlady_gpu_present_draw) {
++        int result = fairlady_gpu_present_draw((void *)(uintptr_t)framebuffer, width, height, stride,
++            4 * LINE + HUD_ROWS * HUD_LINE, hud_dirty || gpu_present_repaint, &panic_state);
++        gpu_present_repaint = result < 0;
++        if (result > 0) drawn++;
++    }
+     hud_dirty = 0;
+     if (drawn) barrier();
+     busy = 0;

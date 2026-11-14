@@ -1,0 +1,41 @@
+{
+  "photo": "/home/osilvfe/Downloads/2026-11-04-18-35-43-044.jpg",
+  "round": "run142",
+  "observed": {
+    "alive": "0x9",
+    "gpu_phase": "gpu-exec-fail",
+    "firmware_inventory": "4/4",
+    "gmu_memory": {
+      "error": 3,
+      "regions": 19,
+      "pages": 4263,
+      "bank": 20,
+      "tested": 4263,
+      "total": 4263,
+      "sid": 5,
+      "attached": 1
+    },
+    "gpu_execution": {
+      "phase": 23,
+      "result": 104,
+      "hfi_result": 0,
+      "hfi_data": 0,
+      "hfi_status": 0,
+      "cp_status": 0,
+      "smmu_fsr": "0x400",
+      "unqualified_far": "0x1fcc9c8f027cd",
+      "gmu_reset": 1
+    }
+  },
+  "conclusions": [
+    "GPU MMU activation and HFI vote phases were passed; CP initialization was not entered.",
+    "The old failure HUD omitted OOB ACK and GX status, so the photograph cannot distinguish timeout from the false post-ACK power gate.",
+    "Matching Canoe source identifies GPUCC+0x905c as GPU_CC_GX_BCR; using bit31 as POWER_ON was a confirmed software defect.",
+    "FSR 0x400 contains FORMAT only and no fault bits in 0xc00001fe; FAR is not a valid fault address here.",
+    "A separate actual adapter audit found high GX writes at words0x4000..0xdbff were silently discarded before hardware reached configuration."
+  ],
+  "cp_executed": false,
+  "gpu_renderer_qualified": false,
+  "long_term_health_qualified": false,
+  "phone_operated_by_agent": false
+}

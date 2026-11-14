@@ -1,0 +1,34 @@
+{
+  "run": 137,
+  "source": "/home/osilvfe/Downloads/2026-11-04-14-37-53-528.jpg",
+  "observed_at": "2026-11-04 14:37 Asia/Shanghai",
+  "observation": "User-provided photograph, not a new phone operation.",
+  "screen": {
+    "build": "RUN137 / 21H461",
+    "alive": "7",
+    "gpu": "A840 gmu-bootfail fw=4/4",
+    "gmum": "E=3 n=11 pg=167 cb=20 hw=167/167 sid=5 on=1",
+    "gmub": "s=6/83 fw=100 h=1 ack=1 d=ffffffff e=8 rst=1 at=60015350 v=1040c"
+  },
+  "decoded": {
+    "firmware_ready": true,
+    "hfi_controller_ready": true,
+    "correlated_ack_received": true,
+    "reply_data": "0xffffffff",
+    "gmu_error": 8,
+    "gmu_error_name": "GMU_ERROR_NO_ENTRY",
+    "request_id": 12,
+    "request_type": 109,
+    "reset_after_failure": true,
+    "smmu_privileged_fix_validated_at_firmware_execution": true
+  },
+  "limitations": [
+    "Negative ACK is not full HFI initialization success.",
+    "NO_ENTRY is confirmed; unsupported query vs not-yet-initialized state is not distinguished by the photograph.",
+    "No PERF/BW table upload, CORE_FW_START, CP submission or GPU acceleration demonstrated."
+  ],
+  "release_unchanged": {
+    "image_sha256": "bac7e73abb1862210c23232212143ec170e0a31feccf583fe125ea2670b0ed79",
+    "snapshot_sha256": "d687719af1672496a2d6817a647328826cc8a1f7576a6a5ef53d54db2cfff320"
+  }
+}

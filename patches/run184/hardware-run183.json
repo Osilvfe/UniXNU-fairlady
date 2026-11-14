@@ -1,0 +1,20 @@
+{
+  "observed_run": 183,
+  "photo": "out/current/run184/analysis/run183-20261107-1231.jpg",
+  "photo_sha256": "e40f65c7f86439db2d9e3f8baa4bf159cbaa4fd1d3b4c6a40494e882b0c33520",
+  "boot_sha256": "65910f3cf3b9ac0044e877d4bc7a7cd86d2b76f69bd4db738fa7f9627c65182c",
+  "alive_hex": "51",
+  "alive_seconds": 81,
+  "gpuusr": "s=4/0 c=1 n=8/8 i=0/0 ok=0 p=0 e=0 u=12/1 r=0 x=4/0",
+  "gmu_pages": "4263/4263",
+  "display": "copy=0/ffffffff retire=0 sample=?:0 n=0",
+  "data_stage_status": "4/0",
+  "physical_writes": "OFF",
+  "private_bo_fills_and_reads_passed": 8,
+  "first_makeSurface_returned_null": true,
+  "dictionary_number_and_iosurface_failure_not_distinguishable_in_run183": true,
+  "u12_status1_is_probe_index_not_ioreturn": true,
+  "iosurface_import_reached": false,
+  "sandbox_denial_confirmed_by_this_photo": false,
+  "display_regression_confirmed_by_this_photo": false
+}

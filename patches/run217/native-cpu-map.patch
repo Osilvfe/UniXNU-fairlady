@@ -1,0 +1,24 @@
+--- a/IOUserClient.cpp
++++ b/IOUserClient.cpp
+@@ -4775,7 +4775,8 @@
+ 	IOStatisticsClientCall();
+ 
+ 	client->ipcEnter(client->defaultLocking ? kIPCLockWrite : kIPCLockNone);
+-	map = client->mapClientMemory64( memory_type, into_task, flags, *address );
++	err = fairlady_gpu_native_cpu_map_policy(client, into_task, flags, *address);
++	map = err ? nullptr : client->mapClientMemory64( memory_type, into_task, flags, *address );
+ 
+ 	if (map) {
+ 		*address = map->getAddress();
+@@ -4804,9 +4805,10 @@
+ 			map->release();
+ 		}
+ 		err = kIOReturnSuccess;
+-	} else {
++	} else if (!err) {
+ 		err = kIOReturnBadArgument;
+ 	}
++	fairlady_gpu_native_cpu_map_observed(client, err);
+ 
+ 	client->ipcExit(client->defaultLocking ? kIPCLockWrite : kIPCLockNone);
+ 

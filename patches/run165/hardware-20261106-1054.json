@@ -1,0 +1,16 @@
+{
+  "run": 165,
+  "image": "2026-11-06-10-54-31-998.jpg",
+  "image_sha256": "77132915458ecd883cd0632cdd87283863683907c691649b4a54be0133fce2eb",
+  "boot_sha256": "cfad85a87b5bba969e8b42052fa25c7c12b4613aa09c8471ef67766b73768eed",
+  "alive_visible_hex": "4",
+  "last_checkpoint": "GPUX live s=26 W=3d7e650 v=1 B=2",
+  "outcome": "900e",
+  "outcome_evidence": "User explicitly answered 900e to the Run165 outcome question.",
+  "checkpoint": {"phase": 26, "operation": "W", "address": "0x03d7e650", "value": 1, "ap_bus_groups": 2},
+  "qualification": "The checkpoint precedes the HFI doorbell store. No store-return, RAW ACK, CP idle, PAS authentication or GPU fence is visible. The checkpoint is not the fault PC.",
+  "trusted_csw_change_did_not_eliminate_failure": true,
+  "cp_execution_proven": false,
+  "zap_authenticated_proven": false,
+  "gpu_rendering_qualified": false
+}

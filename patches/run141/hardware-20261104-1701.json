@@ -1,0 +1,28 @@
+{
+  "run": 141,
+  "source": "/home/osilvfe/Downloads/2026-11-04-17-01-20-935.jpg",
+  "observation": "User-provided photo; no phone operation by agent.",
+  "screen": {
+    "alive": "b",
+    "gpu": "A840 gmu-start-ready fw=4/4",
+    "gmum": "E=3 n=19 pg=4263 cb=20 hw=4263/4263 sid=5 on=1",
+    "gmub": "s=12/0 fw=100 ack=6 mem=5/80K cn=0 rst=0"
+  },
+  "decoded": {
+    "h2f_start_accepted": true,
+    "successful_correlated_acks": 6,
+    "ram_allocations": 5,
+    "allocated_bytes": 81920,
+    "counter_unavailable_replies_observed": 0,
+    "reset_after_sequence": false
+  },
+  "limits": [
+    "The five kinds and flags are not visible in this photograph.",
+    "No active GPU context, GPU boot, command execution or rendering was enabled in Run141.",
+    "A short photograph does not prove long-term health."
+  ],
+  "release_unchanged": {
+    "image_sha256": "e075c990b5a29f428dfa8c82ef79c497e74e4b2d127b01db39b9a538e13e2e64",
+    "snapshot_sha256": "ce2307ad6ae1a7badd67818e91287c1f6e7800a20e05019fe72c1eaac58ec758"
+  }
+}

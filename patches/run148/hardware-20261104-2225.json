@@ -1,0 +1,33 @@
+{
+  "round": "run148",
+  "photo": "/home/osilvfe/Downloads/2026-11-04-22-25-27-272.jpg",
+  "photo_sha256": "960216183b220669ba57e2a80c87a973b34a046274cd4fc437f609b2fe6b5fa6",
+  "observed": {
+    "alive": "0x9",
+    "ram_megabytes": "4096/4096",
+    "data": "4/0",
+    "initial_var_items": 208,
+    "persistent_write": "OFF",
+    "gpu_status": "A840 gmu-bootfail fw4/4",
+    "memory": "E3 n19 pg4263 cb20 hw4263/4263 sid5 on1",
+    "boot": "s11/90 ack6 mem7 k5 fl1007 sz13f000 dd00b14 rst1",
+    "kind": 5,
+    "flags": "0x1007",
+    "size": "0x13f000",
+    "size_kib": 1276,
+    "request_header": "0x00d00b14",
+    "alignment": null,
+    "allocation_handle": null
+  },
+  "interpretation": "Run147 nonsecure kind4 request passed, total allocations advanced6 to7. Next request is explicitly protected GPU memory: CSW_PRIV_SECURE with GFX_SECURE bit12. Refusal is intentional, not another ordinary-RAM allowlist omission. CP not entered.",
+  "evidence_limits": [
+    "No full protected-memory backend exists in this port; never reinterpret secure RAM as nonsecure.",
+    "AQE-off impact on these requests is not yet hardware-verified.",
+    "This START stop does not establish whether the earlier CP 900e is fixed.",
+    "No new dump or device operation."
+  ],
+  "image_sha256": "49dc5bd3cd46fd139a3c3c72a090cc82a50dc9c777a7b36c11d6b5a5b58c5371",
+  "original_source_snapshot_sha256": "eaf2d230210b72829448bfe499938747980dff29d4849291444c9bc4e7b4853c",
+  "gpu_renderer_qualified": false,
+  "phone_booted_or_flashed_by_agent": false
+}

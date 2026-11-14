@@ -1,0 +1,39 @@
+--- a/FairladyTouch.cpp
++++ b/FairladyTouch.cpp
+@@ -308,6 +308,7 @@
+     {
+         auto device = static_cast<FairladyTouch *>(object);
+         if (!device->active) return;
++        unsigned delay = 8;
+         if (fairlady_touch_bound != 31) device->bindEvents();
+         if (!(TouchWindow::read(&device->pins[5], 4) & 1U)) {
+             s3910_frame frame = {};
+@@ -319,22 +320,23 @@
+                 for (unsigned index = 0; index < S3910_CONTACTS; index++) if (frame.contact[index].active) mask |= 1U << index;
+                 phase("report", mask);
+                 fairlady_touch_result = device->send(frame);
++            } else if (result == -74 && device->controller.version == 1 && device->controller.code == 0xfe) {
++                device->releaseContacts();
++                phase("recover", device->controller.detail);
++                fairlady_touch_result = result;
++                delay = s3910_recovery_delay_ms(&device->controller);
+             } else if (result < 0) {
+                 device->releaseContacts();
+                 phase(device->controller.stage, device->controller.detail);
+                 fairlady_touch_result = result;
+                 device->active = false;
+                 return;
+-            } else if (device->controller.code == 0xfe) {
+-                device->releaseContacts();
+-                phase("corrupt", device->controller.detail);
+-                fairlady_touch_result = -74;
+             }
+         } else if (!fairlady_touch_reports) {
+             phase("ATTN", 1);
+             fairlady_touch_result = device->bindEvents();
+         }
+-        device->timer->setTimeoutMS(8);
++        device->timer->setTimeoutMS(delay);
+     }
+ public:
+     IOWorkLoop *getWorkLoop() const override {return loop;}

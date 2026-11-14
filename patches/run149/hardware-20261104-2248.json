@@ -1,0 +1,30 @@
+{
+  "round": "run149",
+  "photo": "/home/osilvfe/Downloads/2026-11-04-22-48-06-168.jpg",
+  "photo_sha256": "a9d1d9e98df80644bc532717bd2a04ebfd3f02a439b08950e9651baff63fc381",
+  "user_report": "Crashed again; this photograph is the last displayed frame. Requests inspection of reference security handling.",
+  "observed": {
+    "alive": "0x4",
+    "ram_megabytes": "4096/4096",
+    "data": "4/0",
+    "initial_var_items": 208,
+    "persistent_write": "OFF",
+    "gpu_status": "A840 power fw4/4",
+    "last_checkpoint": "GPUX live s=26 W=3d7e650 v=1",
+    "ack_count_not_displayed": true,
+    "crash_pc": null
+  },
+  "inferred_from_production_gates": [
+    "The worker passed explicit AQE-off negotiation, START and profile admission before stage26.",
+    "A840 SQE/AQE0 bases and preceding software checks were traversed; this is not hardware proof of DMA/XPU permissions."
+  ],
+  "evidence_limits": [
+    "W is displayed before the doorbell store and is not a fault address.",
+    "No recorded RAW ACK, CP completion, PAS13 authentication or secure-mode switch completion.",
+    "No proof that missing protected-memory backend caused this CP-stage crash.",
+    "No new dump or device operation; no claim the current image is safe to repeat."
+  ],
+  "image_sha256": "3340f8f10fbe2307c646d52e9fb52273f1917a360a9658645adac88fd2134da2",
+  "original_source_snapshot_sha256": "4089c76b82e3d558dab884cd6fc5f9ecdaa162c10f8ceabae4868970f53f5c7d",
+  "phone_booted_or_flashed_by_agent": false
+}

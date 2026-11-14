@@ -1,0 +1,21 @@
+{
+  "date": "2026-11-05",
+  "run": 157,
+  "photo": "/home/osilvfe/Downloads/2026-11-05-18-10-20-120.jpg",
+  "photo_sha256": "ecc69a5aba8bcde5e8c0b845cdc3748476c5f926ff4be626e6ac2768ded660bd",
+  "alive_hex": "4",
+  "last_line": "GPUX live s=33 W=3d02054 v=3 B=2",
+  "user_confirmed_900e": true,
+  "sqe_return_marker_seen": false,
+  "halt_readback_seen": false,
+  "hold_seen": false,
+  "ap_bus_groups_completed": 2,
+  "nonzero_wptr_submitted_by_this_run": false,
+  "cp_init_submitted_by_this_run": false,
+  "zap_reached": false,
+  "root_cause_proven": false,
+  "last_repaint_is_fault_pc": false,
+  "conclusion": "Confirmed 900e in the HALT=3 control, with no local CP_INIT/nonzero WPTR or SQE-RET/readback marker. The last repaint does not prove store completion, a fault PC, or that any SQE write is necessary. Run158 removes all SQE stores while retaining the preceding preparation.",
+  "phone_operated": false,
+  "dump_collected": false
+}

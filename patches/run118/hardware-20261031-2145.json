@@ -1,0 +1,29 @@
+{
+  "source": "/home/osilvfe/Downloads/2026-10-31-21-45-27-351.jpg",
+  "bytes": 3797501,
+  "sha256": "fa516d44a7b18b87ca2c4962472a288f8cb8f08184b53e99fdb1e5d12efd40d5",
+  "image": "UniXNU-fairlady-run117-panic-repaint-boot.img",
+  "observed": {
+    "panic_rendered_fully": true,
+    "panic_progress_cells_and_complete_block_visible": true,
+    "panic_text": "UFS ROOT FAILURE: root window read failed",
+    "panic_stage": "media publication",
+    "panic_result": "e00002c2",
+    "command_ocs": "0f",
+    "transport_polls": 28,
+    "doorbell_seen": 1,
+    "interrupt_seen": 0,
+    "ufs_reads": 433882,
+    "ufs_failures": 1,
+    "display_copy": 371,
+    "swap_validation": "372/372",
+    "ram_mib": "4096/4096",
+    "data_stage": 4,
+    "init": 208,
+    "gpu": "need-fw fw=0/4",
+    "hello_seen": true
+  },
+  "interpretation": "panic renderer fixed; UFS doorbell timeout surfaced as kIOReturnBadArgument because !gHost.ready shares the argument-check return and doAsyncReadWrite overwrites the first transport result",
+  "hardware_tested": false,
+  "phone_operated": false
+}

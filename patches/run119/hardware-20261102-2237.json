@@ -1,0 +1,33 @@
+{
+  "round": "run119",
+  "image": "artifacts/current/run119/UniXNU-fairlady-run119-gmu-ddr-test-boot.img",
+  "image_sha256": "86376d71a2665225ec59306433fd191a5bd0c4a91839a4262fef17d4014dc753",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-02-22-37-25-899.jpg",
+    "sha256": "040cce2ce7d6fec61d3430af0345737ab894226120810b3b755e4ce58e1bc9a0"
+  },
+  "observed": {
+    "alive_hex": "9",
+    "gpu": "GPU A840 gmu-memfail fw=4/4",
+    "memory": "GMUM FAIL s=4/1 r=e00002bc id=4c017e18/40000015/5511 cl=1 at=0 off=0",
+    "tcm": "GMUL it=127 dt=16 sk=1 m=3 v=50030030 p=50000124 h=20070001"
+  },
+  "findings": {
+    "gpu_smmu_clock_enabled": true,
+    "smmu_register_window_readable": true,
+    "id0": "0x4c017e18",
+    "id1": "0x40000015",
+    "id2": "0x5511",
+    "stage1_and_native_4k_supported": true,
+    "nonsecure_standard_atos_unavailable": true,
+    "context_banks": 21,
+    "stream_match_slots": 24,
+    "physical_address_bits": 36,
+    "virtual_address_bits": 48,
+    "context_programming_attempted": false,
+    "hardware_translations_attempted": 0
+  },
+  "interpretation": "The standard ATS test is incompatible with this v500 SMMU (ID0.ATOSNS=1). off=0 is an initial value from the early return, not failed cleanup. SCR0 was not printed and remains a separate unchecked prerequisite.",
+  "next": "Use the upstream Qcom TBU ECATS interface with a temporarily bound exact SID5 route; report SCR0 and TBU status if it stops.",
+  "hardware_tested": true
+}

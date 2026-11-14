@@ -1,0 +1,96 @@
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -4328,4 +4328,10 @@
+ /* Routine io_service_set_authorization_id */
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++extern "C" uint32_t native_legacy_userclient_enter(IOUserClient *, uint32_t, uint32_t);
++extern "C" void native_legacy_userclient_step(uint32_t, uint32_t, IOReturn);
++extern "C" void native_legacy_open_observed(IOService *, IOReturn);
++#endif
++
+ kern_return_t
+ is_io_service_set_authorization_id(
+ 	io_object_t _service,
+@@ -4602,6 +4608,9 @@
+ 	}while (false);
+ 
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_open_observed(service, res);
++#endif
+ 	*connection = client;
+ 	*result = res;
+ 
+ 	return err;
+@@ -4670,10 +4679,22 @@
+ 	IOStatisticsClientCall();
+ 
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	uint32_t trace = native_legacy_userclient_enter(client, 1, notification_type);
++#endif
+ 	client->ipcEnter(kIPCLockWrite);
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_userclient_step(trace, 2, -1);
++#endif
+ 	ret = client->registerNotificationPort( port, notification_type,
+ 	    (io_user_reference_t) reference );
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_userclient_step(trace, 3, ret);
++#endif
+ 	client->ipcExit(kIPCLockWrite);
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_userclient_step(trace, 4, ret);
++#endif
+ 
+ 	return ret;
+ }
+ 
+@@ -4691,10 +4711,22 @@
+ 	IOStatisticsClientCall();
+ 
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	uint32_t trace = native_legacy_userclient_enter(client, 1, notification_type);
++#endif
+ 	client->ipcEnter(kIPCLockWrite);
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_userclient_step(trace, 2, -1);
++#endif
+ 	ret = client->registerNotificationPort( port, notification_type,
+ 	    reference );
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_userclient_step(trace, 3, ret);
++#endif
+ 	client->ipcExit(kIPCLockWrite);
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_userclient_step(trace, 4, ret);
++#endif
+ 
+ 	return ret;
+ }
+ 
+@@ -6474,14 +6506,26 @@
+ 	IOReturn ret;
+ 
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	uint32_t trace = native_legacy_userclient_enter(this, 0, selector);
++#endif
+ 	ipcEnter(defaultLocking ? (defaultLockingSingleThreadExternalMethod ? kIPCLockWrite : kIPCLockRead) : kIPCLockNone);
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_userclient_step(trace, 2, -1);
++#endif
+ 	if (uc2022) {
+ 		ret = ((IOUserClient2022 *) this)->externalMethod(selector, (IOExternalMethodArgumentsOpaque *) args);
+ 	} else {
+ 		ret = externalMethod(selector, args);
+ 	}
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_userclient_step(trace, 3, ret);
++#endif
+ 	ipcExit(defaultLocking ? (defaultLockingSingleThreadExternalMethod ? kIPCLockWrite : kIPCLockRead) : kIPCLockNone);
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_userclient_step(trace, 4, ret);
++#endif
+ 
+ 	return ret;
+ }
+ 
+ MIG_SERVER_ROUTINE IOReturn

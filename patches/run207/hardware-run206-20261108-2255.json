@@ -1,0 +1,19 @@
+{
+  "tested_round": "run206",
+  "source_photo": "/home/osilvfe/Downloads/2026-11-08-22-55-14-083.jpg",
+  "archived_photo": "out/current/run207/analysis/hardware/run206-20261108-2255.jpg",
+  "photo_sha256": "02fdda8333b2b1b0a2b4bb454582a56e405d6c98d9f5fe2876857886bc1cba0f",
+  "GPUR": "M=6501 E=0 b=709b0002 op=5/e00002c7 q=0/0 r=0 cm=5/5/0 kg=3",
+  "memory": "GMUM E=3 n=19 pg=4263 cb=20 hw=4263/4263 sid=5 on=1",
+  "touch": "report r=0 v=0 n=25 f=25 c=24 b=1f e=1 x=183 y=3537",
+  "interpretation": [
+    "kg3 confirms actual map2863 KERN_DENIED was handled by the exact-owner exception; cm5/5/0 confirms five successful completed standard IOKit maps.",
+    "Method5 is submit; e00002c7 is kIOReturnUnsupported, not a GPU hardware timeout.",
+    "709b0002 is the canonical packet7 header for A7xx+ CP_BV_BR_COUNT_OPS (opcode0x1b), two payload words.",
+    "The production command snapshot rejects it before FairladyGpuNativeExecute; q0/0 confirms no accepted/completed Native submit.",
+    "E0 is not terminal success while M6501 and b nonzero; this photo does not establish what happens after capture.",
+    "Run207 covers this control plus immediately following CP_SET_AMBLE recursion and reference retirement, with typed CCHE-invalidate and tracked-register forms."
+  ],
+  "candidate_round": "run207",
+  "candidate_hardware_tested": false
+}

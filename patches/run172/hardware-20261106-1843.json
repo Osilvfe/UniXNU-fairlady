@@ -1,0 +1,27 @@
+{
+  "run": 172,
+  "image": "2026-11-06-18-43-42-056.jpg",
+  "image_sha256": "452fdd5182015e6ca125eae3fee10560f8bd1abd214e8af418a805d625584aad",
+  "boot_sha256": "0df8936df0a992ce17e582004f78b4ecf058e684ac8669a987f548288fe2d6c6",
+  "alive_visible_hex": "13",
+  "alive_visible_seconds": 19,
+  "last_status": "GPUX s=30/0 cb=0 hw=378/378 cp=1 zap=1 fence=47505538",
+  "gmu_status": "GMUM E=3 n=19 pg=4263 cb=20 hw=4263/4263 sid=5 on=1",
+  "outcome": "cp-execution-and-device-writeback-passed",
+  "followup": "User confirms alive continues increasing and no 900e after the requested approximate 20-second observation; no later exact alive value supplied.",
+  "source_sequence_gates": [
+    "Initial CP RAW command and idle completed",
+    "Signed ZAP authentication completed",
+    "Switch-to-unsecure command and GMEM protection completed",
+    "Owned fence initially zero, CP_MEM_WRITE result equals 0x47505538",
+    "Final GPU health check completed before publishing phase30"
+  ],
+  "combined_change": "Run172 adds dedicated SID1/CB1 fetch routing and NSH S2CR attributes together; this observation does not independently identify either one as the sole 900e cause.",
+  "cp_execution_proven": true,
+  "gpu_device_writeback_proven": true,
+  "zap_path_passed": true,
+  "secure_csw_dma_independently_proven": false,
+  "gpu_2d_or_3d_rendering_proven": false,
+  "userland_acceleration_qualified": false,
+  "long_term_stability_qualified": false
+}

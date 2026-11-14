@@ -1,0 +1,10 @@
+--- a/S3910.h
++++ b/S3910.h
+@@ -32,6 +32,7 @@
+ int s3910_start(struct s3910 *);
+ // 1 = complete frame, 0 = other report/idle, negative = protocol/transport failure.
+ int s3910_poll(struct s3910 *, struct s3910_frame *);
++unsigned s3910_recovery_delay_ms(const struct s3910 *);
+ int s3910_decode(const uint8_t *, size_t, uint16_t, uint16_t, struct s3910_frame *);
+ void s3910_hid_report(const struct s3910_frame *, const struct s3910_frame *, uint8_t report[62]);
+ #ifdef __cplusplus

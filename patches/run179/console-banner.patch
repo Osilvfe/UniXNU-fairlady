@@ -1,0 +1,148 @@
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -148,6 +148,7 @@
+ static thread_call_t poll_call;
+ static int busy; // shortcut: single-core observer, add SMP synchronization before enabling more CPUs.
+ enum { SCALE = 3, CELL = 6 * SCALE, LINE = 14 * SCALE, LOG_TOP = 6 };
++enum { PANIC_FIRST_ROW = 5, PANIC_CELLS = 12, PANIC_CELL = 14, PANIC_CELL_ROWS = 12 };
+ enum { UI_PROCESS_ROWS = 9, UI_EXIT_TARGETS = 3, UI_ROWS = UI_PROCESS_ROWS + UI_EXIT_TARGETS };
+ enum { HISTORY = 8, STAGE_BYTES = 80 };
+ static char stages[HISTORY][STAGE_BYTES], root_stage[STAGE_BYTES], root_detail[192];
+@@ -292,7 +293,15 @@
+ 
+ static void clear_line(unsigned y)
+ {
+-    if (panic_capture) return;
++    if (panic_capture) {
++        const unsigned columns = width / CELL, first = y / LINE;
++        if (columns && first >= PANIC_FIRST_ROW) {
++            const size_t offset = (size_t)(first - PANIC_FIRST_ROW) * columns;
++            for (unsigned index = 0; index < columns && offset + index < sizeof(panic_report); index++)
++                panic_report[offset + index] = ' ';
++        }
++        return;
++    }
+     if (!framebuffer || y + LINE > height) return;
+     for (unsigned dy = 0; dy < LINE; dy++) {
+         volatile uint32_t *pixels = (volatile uint32_t *)framebuffer + (y + dy) * stride;
+@@ -330,12 +339,15 @@
+         if (panic_state && row >= panic_limit) { panic_clipped = 1; return; }
+         if ((row + 1) * LINE > height) row = log_top;
+         clear_line(row * LINE);
+-        if (panic_capture && panic_report_length + 1 < sizeof(panic_report))
+-            panic_report[panic_report_length++] = '\n';
+         if (c == '\n') return;
+     }
+-    if (panic_capture && panic_report_length + 1 < sizeof(panic_report))
+-        panic_report[panic_report_length++] = c;
++    if (panic_capture && row >= PANIC_FIRST_ROW) {
++        const size_t offset = (size_t)(row - PANIC_FIRST_ROW) * (width / CELL) + column;
++        if (offset < sizeof(panic_report)) {
++            panic_report[offset] = c;
++            if (offset + 1 > panic_report_length) panic_report_length = (unsigned)offset + 1;
++        } else panic_clipped = 1;
++    }
+     glyph((unsigned char)c, column++ * CELL, row * LINE, 0xffffffff);
+ }
+ 
+@@ -646,8 +658,6 @@
+ #endif
+ }
+ 
+-enum { PANIC_FIRST_ROW = 5, PANIC_CELLS = 12, PANIC_CELL = 14, PANIC_CELL_ROWS = 12 };
+-
+ // Markers live inside the colour bar, i.e. the first rows panic_open proved
+ // writable. Each completed repaint lights one more cell; a full white block at
+ // the right end means the last pass reached the end of the report.
+@@ -677,16 +687,13 @@
+     if (!framebuffer || !panic_report_length) return;
+     unsigned capture = panic_capture;
+     panic_capture = 0;
+-    unsigned paint_row = PANIC_FIRST_ROW, paint_column = 0;
+-    for (unsigned index = 0; index < panic_report_length; index++) {
+-        char value = panic_report[index];
+-        if (value == '\n' || (paint_column + 1) * CELL > width) {
+-            paint_row++; paint_column = 0;
+-            if (value == '\n') continue;
+-        }
++    const unsigned columns = width / CELL;
++    if (columns) for (unsigned index = 0; index < panic_report_length; index++) {
++        const unsigned paint_row = PANIC_FIRST_ROW + index / columns, paint_column = index % columns;
++        const char value = panic_report[index] ? panic_report[index] : ' ';
+         if (paint_row >= panic_limit || (paint_row + 1) * LINE > height) break;
+         if (!paint_column && clear_rows) clear_line(paint_row * LINE);
+-        glyph((unsigned char)value, paint_column++ * CELL, paint_row * LINE, 0xffffffff);
++        glyph((unsigned char)value, paint_column * CELL, paint_row * LINE, 0xffffffff);
+         if (paint_row + 1 > panic_content_rows) panic_content_rows = paint_row + 1;
+     }
+     if (complete) panic_paint_pass++;
+@@ -723,17 +730,21 @@
+             pixels[x] = x < width / 3 ? 0xffff4040 : x < 2 * width / 3 ? 0xff40ff40 : 0xff4080ff;
+     }
+     row = 4; column = 0; text_raw(title); putc_raw('\n'); barrier();
+-    panic_report_length = 0; panic_paint_pass = 0; panic_capture = 1;
++    for (unsigned index = 0; index < sizeof(panic_report); index++) panic_report[index] = ' ';
++    panic_report_length = 0; panic_paint_pass = 0; panic_content_rows = 0; panic_capture = 1;
+ }
+ 
+ static void panic_footer(const char *status)
+ {
+     if (!panic_content_rows) panic_content_rows = row;
++    const unsigned capture = panic_capture;
++    panic_capture = 0;
+     unsigned clipped = panic_clipped;
+     panic_limit = height / LINE;
+     row = panic_limit - 2; column = 0; clear_line(row * LINE); clear_line((row + 1) * LINE);
+     text_raw(clipped ? "DETAILS SHORTENED\n" : "\n");
+     text_raw(status); barrier();
++    panic_capture = capture;
+ }
+ 
+ void boot_progress_panic(const char *format, va_list *args, unsigned long caller,
+@@ -745,7 +756,7 @@
+         panic_capture = 0;
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN178 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN179 / 21H461");
+     value_raw("caller", caller);
+     format_raw("fb=%llx/%llx %ux%u s%u\n", (unsigned long long)framebuffer,
+                (unsigned long long)framebuffer_pa, width, height, stride);
+@@ -770,6 +781,10 @@
+     row = message_row; column = 0; text_raw("MESSAGE\n");
+     unsigned message_lines = row < panic_limit ? (panic_limit - row) / 4 : 1;
+     limited_text_raw(boot_progress_panic_text, message_lines > 12 ? 12 : message_lines);
++    if (fault_valid) {
++        value_raw("ESR", fault_esr); value_raw("PC", fault_pc);
++        value_raw("FAR", fault_far); value_raw("PSR", fault_psr);
++    }
+     process_exit_state_raw();
+     user_trap_state_raw();
+     watchdog_compat_state_raw();
+@@ -862,7 +877,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN178 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN179 / 21H461"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -928,7 +943,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN178 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN179 / 21H461");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -1077,7 +1092,7 @@
+         else {
+             char gpu[40] = {0};
+             if (fairlady_gpu_status_line) fairlady_gpu_status_line(gpu, sizeof(gpu));
+-            snprintf(buffer, capacity, "RUN178 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF%s%s",
++            snprintf(buffer, capacity, "RUN179 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF%s%s",
+                      (unsigned long long)(handoff_memory_size >> 20),
+                      (unsigned long long)((&mem_size ? mem_size : 0) >> 20),
+                      native_owner_data_stage, native_owner_data_status, native_owner_initial_var_entries,

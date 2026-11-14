@@ -1,0 +1,58 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -2210,3 +2210,5 @@
++#include "GpuProbeLaunch.h"
++
+ static int
+ exec_activate_image(struct image_params *imgp)
+ {
+@@ -2238,6 +2240,15 @@ exec_activate_image(struct image_params *imgp)
+ 		goto bad_notrans;
+ 	}
+ 
++	const char *owner_probe = fairlady_gpu_probe_target(excpath, imgp);
++	if (owner_probe) {
++		exec_reset_save_path(imgp);
++		error = exec_save_path(imgp, CAST_USER_ADDR_T(owner_probe), UIO_SYSSPACE, &excpath);
++		if (error) {
++			goto bad_notrans;
++		}
++	}
++
+ 	/* Use excpath, which contains the copyin-ed exec path */
+ 	DTRACE_PROC1(exec, uintptr_t, excpath);
+ 
+@@ -2385,6 +2396,7 @@ bad:
+ 	proc_transend(p, 0);
+ 
+ bad_notrans:
++	fairlady_gpu_probe_exec_status(imgp, 1, error);
+ 	if (imgp->ip_strings) {
+ 		execargs_free(imgp);
+ 	}
+@@ -8670,9 +8682,16 @@ process_signature(proc_t p, struct image_params *imgp)
+ 		goto done;
+ 	}
+ 
++	if ((error = fairlady_gpu_probe_launch_policy(imgp)) != 0) {
++		signature_failure_reason = os_reason_create(OS_REASON_EXEC, EXEC_EXIT_REASON_SECURITY_POLICY);
++		goto done;
++	}
++
+ 	/* call the launch constraints hook */
+ 	os_reason_t launch_constraint_reason;
+-	if ((error = mac_proc_check_launch_constraints(p, imgp, &launch_constraint_reason)) != 0) {
++	error = mac_proc_check_launch_constraints(p, imgp, &launch_constraint_reason);
++	fairlady_gpu_probe_exec_status(imgp, 3, error);
++	if (error != 0) {
+ 		signature_failure_reason = launch_constraint_reason;
+ 		goto done;
+ 	}
+@@ -8837,6 +8857,7 @@ done:
+ 		}
+ 	}
+ 
++	fairlady_gpu_probe_exec_status(imgp, 4, error);
+ 	if (0 == error) {
+ 		/* The process's code signature related properties are
+ 		 * fully set up, so this is an opportune moment to log

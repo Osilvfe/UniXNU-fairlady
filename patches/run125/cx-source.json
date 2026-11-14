@@ -1,0 +1,67 @@
+{
+  "compiled": false,
+  "repositories": [
+    {
+      "repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+      "branch": "oneplus/sm8850_b_16.0_oneplus_15t",
+      "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+      "prefix": "vendor/qcom/opensource/graphics-kernel/",
+      "files": ["adreno_gen8.c", "adreno_gen8_gmu.c", "kgsl_util.c", "kgsl_util.h"]
+    },
+    {
+      "repository": "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850",
+      "revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+      "paths": {
+        "qcom_scm.c": "drivers/firmware/qcom/qcom_scm.c",
+        "qcom_scm-smc.c": "drivers/firmware/qcom/qcom_scm-smc.c",
+        "qcom_scm.h": "drivers/firmware/qcom/qcom_scm.h",
+        "pinctrl-spmi-gpio.c": "drivers/pinctrl/qcom/pinctrl-spmi-gpio.c"
+      }
+    }
+  ],
+  "files": {
+    "reference/adreno_gen8.c": "cd5bb122956c2bee3803d54aa1bdad54aabb4d46f7be6ba113b810ddf6132b05",
+    "reference/adreno_gen8_gmu.c": "8d829f6b5af080b59ba603d7d8b9ab3a69b41fa96c8de54ff36b4391a09e7bc1",
+    "reference/kgsl_util.c": "b3c709b3175c63e97959e2c3baa0ef736a7afe2d74af1a0e8a12606b622711c0",
+    "reference/kgsl_util.h": "771416bccef12fb84f5d2134a407cf760727e50363d09f5f24bb2089bd9a3aa4",
+    "reference/qcom_scm.c": "91a45793c72dbc39c0c3eaf95ab375e6b30a49c4353d61675c80df19432c9ff8",
+    "reference/qcom_scm-smc.c": "7c4effb5139e3e88f75570a114d2171c34bbf24f29f401531f99a56aeb68e64e",
+    "reference/qcom_scm.h": "afa180602981c90b67cf09ed00582560273605c0641cdab7dee76dc818fac26d",
+    "reference/pinctrl-spmi-gpio.c": "1d3f93a1fe605eaa7db9099ecb3c8ec53cdbef9935da75fadb92b4499addab27"
+  },
+  "scm": {
+    "convention": "SMCCC standard64 SiP, not fastcall",
+    "query_function": "0x42000601",
+    "query_argument": "0x02002801",
+    "init_function": "0x42002801",
+    "arginfo": 1,
+    "init_argument": 9,
+    "flags": ["ALWAYS bit0", "TSENSE bit3"],
+    "interrupted_resume_function": 1,
+    "preserve_firmware_x6": true,
+    "maximum_calls_per_request": 32,
+    "busy_and_waitqueue_not_emulated": true
+  },
+  "timer": {
+    "gmu_window": "0x03d37000/0x68000",
+    "low_offset": "0x67200",
+    "high_offset": "0x67204",
+    "vendor_latency_samples": 16,
+    "cpu_counter": "CNTPCT_EL0",
+    "frequency": "CNTFRQ_EL0",
+    "verify_counter_advances": true,
+    "restore_original_interrupt_state": true
+  },
+  "touch": {
+    "observed_type_subtype": "0x1001",
+    "legacy_gpio_subtypes": [1, 9],
+    "gpioc_subtypes_rejected": [5, 13],
+    "legacy_mode_offset": "0x40",
+    "legacy_output_direction": "bit4",
+    "legacy_output_value": "bit0",
+    "modern_output_source_offset_not_written_for_legacy": "0x44"
+  },
+  "runtime": "After CX power and before firmware upload, request secure CX/TSENSE setup and seed/verify the CX timer. CM3 remains reset1. No HFI/firmware execution.",
+  "remaining": ["GMU and HUB rates/corner votes", "DDR bandwidth votes", "full Gen8 boot register sequence", "CM3 release and FW_INIT_RESULT", "HFI startup"],
+  "hardware_tested": false
+}

@@ -1,0 +1,44 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -78,6 +78,13 @@
+ extern int mach_trap_count;
+ #endif
+ 
++#ifndef XNU_FAIRLADY_LSD_TRACE
++#define XNU_FAIRLADY_LSD_TRACE 0
++#endif
++#if XNU_FAIRLADY_LSD_TRACE
++extern void boot_progress_lsd_syscall(unsigned, const uint64_t *, uint64_t, int);
++#endif
++
+ #if defined(XNU_INIT_CACHE_TRACE) && XNU_INIT_CACHE_TRACE && defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS
+ extern void boot_progress_cache_call(const char *);
+ extern void boot_progress_keybag_write(const char *, size_t, const char *, int);
+@@ -297,6 +304,14 @@
+ 
+ 	arm_prepare_syscall_return(callp, state, uthread, error);
+ 
++#if XNU_FAIRLADY_LSD_TRACE
++	if (is_saved_state64(state) && !strcmp(proc->p_name, "lsd") &&
++	    error != ERESTART && error != EJUSTRETURN) {
++		boot_progress_lsd_syscall(code, uthread->uu_arg, saved_state64(state)->x[0], error);
++	}
++#endif
++
+ #if defined(XNU_INIT_CACHE_TRACE) && XNU_INIT_CACHE_TRACE && defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS
+ 	if (is_saved_state64(state)) {
+ 		native_keybag_write_trace(proc, code, uthread->uu_arg, saved_state64(state)->x[0],
+@@ -367,6 +382,13 @@
+ 	 */
+ 	arm_prepare_syscall_return(callp, regs, uthread, error);
+ 
++#if XNU_FAIRLADY_LSD_TRACE
++	if (is_saved_state64(regs) && !strcmp(proc->p_name, "lsd") &&
++	    error != ERESTART && error != EJUSTRETURN) {
++		boot_progress_lsd_syscall(code, uthread->uu_arg, saved_state64(regs)->x[0], error);
++	}
++#endif
++
+ 	uthread->uu_flag &= ~UT_NOTCANCELPT;
+ 	uthread->syscall_code = 0;

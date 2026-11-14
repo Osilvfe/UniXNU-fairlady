@@ -1,0 +1,111 @@
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import subprocess
+
+
+DEVICE = Path(__file__).resolve().parents[2]
+PATCHES = Path(__file__).resolve().parent
+CURRENT = DEVICE / 'out/current/run183'
+ANALYSIS = CURRENT / 'analysis'
+FIXTURE = CURRENT / 'build/fairlady/gpu'
+
+
+def method(source, marker):
+    start = source.index(marker)
+    opening = source.index('{', start)
+    depth = 1
+    ending = opening + 1
+    while depth:
+        depth += (source[ending] == '{') - (source[ending] == '}')
+        ending += 1
+    return source[start:ending]
+
+
+def run(name, arguments):
+    result = subprocess.run(arguments, capture_output=True, text=True, timeout=180)
+    (ANALYSIS / (name + '.log')).write_text(result.stdout + result.stderr)
+    if result.returncode:
+        print(result.stdout + result.stderr, flush=True)
+        result.check_returncode()
+    return dict(command=arguments, stdout=result.stdout, stderr=result.stderr)
+
+
+def cache_symbols():
+    return runpy.run_path(str(PATCHES / 'audit-frameworks.py'))['main']()
+
+
+def main():
+    ANALYSIS.mkdir(parents=True, exist_ok=True)
+    implementation = (FIXTURE / 'GmuBoot.cpp').read_text()
+    memory = (FIXTURE / 'GmuMemory.cpp').read_text()
+    (ANALYSIS / 'SubmitPort.inc').write_text('\n'.join(method(implementation, marker) for marker in
+        ('bool gpuCommand(', 'bool gpuIdle()', 'void captureGpu(')) + '\n')
+    (ANALYSIS / 'SubmitApi.inc').write_text('\n'.join(method(implementation, marker) for marker in
+        ('IOReturn FairladyGpuSubmitNext(', 'IOReturn FairladyGpuBlitNext(', 'IOReturn FairladyGpuVmTest(')) + '\n')
+    start = implementation.index('namespace {\nstatic FairladyGpuExecReport userExecution;')
+    (ANALYSIS / 'UserApi.inc').write_text(implementation[start:])
+    (ANALYSIS / 'MemoryVmPort.inc').write_text(method(memory, 'static bool vmOwnedRoute(') + '\n' + method(memory, 'struct VmPort {') + ';\n')
+    (ANALYSIS / 'MemoryBoApi.inc').write_text(memory[memory.index('uint32_t FairladyGpuBoAllocate('):memory.index('bool FairladyGpuMemoryFault(')])
+    imported = (FIXTURE / 'GpuTaskImport.cpp').read_text()
+    (ANALYSIS / 'TaskImportApi.inc').write_text(imported[imported.index('bool FairladyGpuTaskImportSync('):])
+    flags = ['-g', '-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-fno-omit-frame-pointer']
+    cpp = ['/usr/bin/clang++', '-std=c++17', '-Wall', '-Wextra', '-Werror'] + flags + [
+        '-I' + str(FIXTURE), '-I' + str(FIXTURE / 'arm-smmu'), '-I' + str(ANALYSIS), '-I' + str(PATCHES),
+        '-I' + str(PATCHES / 'tests/include'), '-I' + str(DEVICE / 'patches/run162/tests/include')]
+    objects = []
+    for name, source in [('AdrenoPM4', FIXTURE / 'AdrenoPM4.c')] + [
+            (name, FIXTURE / 'arm-smmu' / (name + '.c')) for name in
+            ('ArmSmmu4K', 'ArmSmmu4KContext', 'ArmSmmu4KProgram', 'ArmSmmu4KLive', 'ArmSmmu4KAudit')]:
+        target = ANALYSIS / (name + '.o')
+        run(name + '-host-compile', ['/usr/bin/clang', '-std=c11'] + flags +
+            ['-I' + str(FIXTURE / 'arm-smmu'), '-c', str(source), '-o', str(target)])
+        objects.append(str(target))
+    vm_source = (DEVICE / 'patches/run180/vm-test.cpp').read_text()
+    marker = '    reset();\n    assert(!gpuVmAllocate'
+    assert marker in vm_source
+    vm_source = vm_source.replace(marker, '''    handle = reset();
+    auto *imported = gpuVmFind(gpuVm, handle);
+    for (unsigned index = 0; index < 4; index++) imported->external[index] = 0x800000 + index * 8192;
+    VmPort surfacePort;
+    assert(!gpuVmChange(surfacePort, gpuVm, handle, true));
+    assert(gpuVm.live.tables.leaf_pages == 5 && gpuVmAudit(gpuVm));
+    for (unsigned index = 0; index < 4; index++)
+        assert((lowerStorage[1024 + index] & UINT64_C(0x0000fffffffff000)) == imported->external[index]);
+    assert((lowerStorage[1028] & UINT64_C(0x0000fffffffff000)) == gpuVm.physical + 8192);
+    assert(!gpuVmChange(surfacePort, gpuVm, handle, false) && gpuVmAudit(gpuVm));
+    assert(synchronize[0] == 2 && synchronize[1] == 2 && gpuVmFree(gpuVm, handle));
+''' + marker)
+    vm_file = ANALYSIS / 'vm-test.cpp'
+    vm_file.write_text(vm_source)
+    vm_target = ANALYSIS / 'vm-test'
+    run('vm-host-compile', cpp + [str(vm_file)] + objects + ['-o', str(vm_target)])
+    vm_result = run('vm-host', [str(vm_target)])
+    print(vm_result['stdout'], end='', flush=True)
+    probe = ANALYSIS / 'gpu-probe-host.o'
+    run('probe-host-compile', ['/usr/bin/clang', '-std=c11'] + flags + ['-Dmain=fgpu_probe_main',
+        '-Dopen=probe_open', '-Dwrite=probe_write', '-Dclose=probe_close', '-Dusleep=probe_usleep',
+        '-I' + str(PATCHES), '-c', str(PATCHES / 'gpu-probe.c'), '-o', str(probe)])
+    target = ANALYSIS / 'submit-test'
+    run('submit-host-compile', cpp + [str(PATCHES / 'submit-test.cpp')] + objects + [str(probe), '-o', str(target)])
+    result = run('submit-host', [str(target)])
+    print(result['stdout'], end='', flush=True)
+    frameworks = cache_symbols()
+    report = dict(asan_ubsan_passed=True, actual_source_import_cache_fill_user_core_tested=True,
+        actual_userspace_probe_host_passed=True, original_bo_regressions_passed=True,
+        actual_vm_port_and_dual_context_tests_passed=True, noncontiguous_surface_pages_and_private_fence_tested=True,
+        separate_cpu_device_cache_views_tested=True, eight_surface_fault_modes_retain_pinned_resources=True,
+        cached_framework_symbols_qualified=frameworks, actual_apple_framework_executed_on_host=False,
+        expected_total_fills=16, expected_total_reads=16, expected_surface_imports=2, expected_surface_fills=8,
+        expected_direct_surface_pixel_checks=8192, expected_direct_surface_guard_checks=24576,
+        actual_target_hardware_qualified=False, hardware_tested=False, vm=vm_result, submit=result,
+        tested_source_sha256={str(path.relative_to(DEVICE)): hashlib.sha256(path.read_bytes()).hexdigest()
+                             for folder in (FIXTURE, PATCHES) for path in folder.rglob('*')
+                             if path.is_file() and path.suffix in ('.c', '.cpp', '.h', '.inc', '.py')})
+    (ANALYSIS / 'surface-tests.json').write_text(json.dumps(report, indent=2) + '\n')
+    print('IOSurface import host regression and original 21H461 framework-symbol audit passed', flush=True)
+
+
+if __name__ == '__main__':
+    main()

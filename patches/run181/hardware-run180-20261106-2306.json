@@ -1,0 +1,28 @@
+{
+  "observed_run": 180,
+  "candidate_run": 181,
+  "observed_boot_sha256": "bb7ee3ecdc40aafd5a093b6d23767139b45870d2ecffa12ba9c19fe55bf98fee",
+  "photos": [
+    {
+      "filename": "2026-11-06-23-05-02-731.jpg",
+      "sha256": "7aa8a530ea345037f2a8889f0598c52a3442bfb7f9f8f311ac2739703227d76f",
+      "alive_hex": "2b",
+      "display": "copy=0/ffffffff retire=0 sample=?:0 n=0"
+    },
+    {
+      "filename": "2026-11-06-23-06-09-183.jpg",
+      "sha256": "7052b5689bdb0524236dca575aa4eae3d302b7c067c0ea1ac0c63afebd4adad8",
+      "display": "copy=6/0 retire=5 sample=S:33508 n=6",
+      "original_cpu_rendered_status_bar_visible": true
+    }
+  ],
+  "gpuusr": "s=1/0 c=0 n=0/0 ok=0 p=0 e=0 u=3/e00002e2 r=0 x=4/0 m=5/0 a=4/0",
+  "exec_and_user_main_report_observed": true,
+  "io_service_open_status": "kIOReturnNotPermitted",
+  "exact_runtime_denying_iokit_gate_observed": false,
+  "gpu_userspace_connection_or_fill_observed": false,
+  "panic_visible_in_these_photos": false,
+  "user_reports_prior_panic_canvas_patch_hides_body": true,
+  "panic_cause_proven": false,
+  "candidate181_hardware_tested": false
+}

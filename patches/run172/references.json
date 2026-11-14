@@ -1,0 +1,20 @@
+{
+  "repository": "https://github.com/Shad0w23333/UniXNU-OnePlus13T",
+  "revision": "8c1829588f75490093c74d42143305d292c26114",
+  "consulted_files": {
+    "out/reference/unixnu-oneplus13t-shad0w/Adreno830/A830Cp.cpp": "e091686aa99de87b5db17c6544884a3120aaabf6733be99564a6d25b5400f06c",
+    "out/reference/unixnu-oneplus13t-shad0w/Adreno830/A830Smmu.cpp": "d3fb3c385b16fdb98eeab9165c5d479f50d255dbf1339e68ecb7811d1c3b5e99",
+    "out/reference/unixnu-oneplus13t-shad0w/Adreno830/A830Regs.h": "b940c61689f90b65a81e71b2cb9d3290240f37ddc64149e416778120cc20f2d4",
+    "out/reference/unixnu-oneplus13t-shad0w/Adreno830/README.md": "e6e56033c2858e4f92f2372b563c6c9c89dae6b538b08f8355956ffd5524a8d2",
+    "out/reference/unixnu-oneplus13t-shad0w/Adreno830/docs/ARCHITECTURE.md": "de3ae77e18b57c3cab0ac6755c59f52215fd4f279d45721fb800482f8e811184",
+    "out/reference/unixnu-oneplus13t-shad0w/Adreno830/docs/PROGRESS.md": "165c2160eed14e8179ab9bdd310fec0e64ccb762c47b139d852cf193c8c64a6b",
+    "patches/run161/reference/arm-smmu.c": "e73488bfdbf34213a4527952023c293f0541c68ac788397481e6d3ac5f93f3ae",
+    "patches/run161/reference/arm-smmu.h": "a92fb291df02c8e8b5024d657bfb74842ff633e1b79c8407a02db4f1c27981a9"
+  },
+  "reference_is_sm8750_a830_not_sm8850_a840v2": true,
+  "reference_lpac_start_dependency_documented": "Adreno830/docs/ARCHITECTURE.md section 4.5.5; A830Cp::startCp",
+  "vendor_nsh_contract": "arm-smmu_write_s2cr; ARM_SMMU_S2CR_SHCFG_NSH=3",
+  "native_context_policy": "SID0/CB0 and SID1/CB1, not the A830 shared-CB0 route",
+  "firmware_or_signed_security_bypass": false,
+  "hardware_tested": false
+}

@@ -1,0 +1,20 @@
+--- a/scripts/build-xnu-4k-baseline.sh
++++ b/scripts/build-xnu-4k-baseline.sh
+@@ -870,6 +870,17 @@
+   rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/systemcalls.o"
+   printf '%s\n' "$INIT_CACHE_TRACE:$BOOT_PROGRESS" > "$INIT_CACHE_TRACE_STAMP"
+ fi
++VNODE_REF_TRACE=${XNU_VNODE_REF_TRACE:-0}
++if [ "$VNODE_REF_TRACE" != 0 ] && [ "$VNODE_REF_TRACE" != 1 ]; then
++  echo 'XNU_VNODE_REF_TRACE must be 0 or 1' >&2
++  exit 1
++fi
++EXTRA_MAKE_ARGS+=("vfs_subr.o_CFLAGS_ADD=-DXNU_VNODE_REF_TRACE=$VNODE_REF_TRACE")
++VNODE_REF_TRACE_STAMP=$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/.vnode-ref-trace-mode
++if [ "$(cat "$VNODE_REF_TRACE_STAMP" 2>/dev/null || echo 0:0)" != "$VNODE_REF_TRACE:$BOOT_PROGRESS" ]; then
++  rm -f "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/vfs_subr.o"
++  printf '%s\n' "$VNODE_REF_TRACE:$BOOT_PROGRESS" > "$VNODE_REF_TRACE_STAMP"
++fi
+ make -C .cache/xnu-work "${XNU_BUILD_TARGET:-build}" SDKROOT="${XNU_SDKROOT:-iphoneos}" ARCH_CONFIGS=ARM64 \
+   MACHINE_CONFIGS=BCM2837 KERNEL_CONFIGS=DEVELOPMENT \
+   ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG=arm64 LARGE_MEMORY_DEFINE=-UARM_LARGE_MEMORY \

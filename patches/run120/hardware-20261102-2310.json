@@ -1,0 +1,29 @@
+{
+  "round": "run120",
+  "image": "artifacts/current/run120/UniXNU-fairlady-run120-gmu-ecats-boot.img",
+  "image_sha256": "0375836c9210e056491642d1d6fe89e6a19ff73445aef9ab882587e8034a1d52",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-02-23-10-24-779.jpg",
+    "sha256": "ce62a654f2e6e0b3d017563d7b3b95776b61e8ef73b388c19df046b55487d5df"
+  },
+  "observed": {
+    "alive_hex": "11",
+    "gpu": "GPU A840 gmu-memfail fw=4/4",
+    "memory": "GMUM FAIL s=4/3 r=e00002bc sc=240406 cb=ffffffff e=0 st=0 p=0 off=0",
+    "tcm": "GMUL it=127 dt=16 sk=1 m=3 v=50030030 p=50000124 h=20070001"
+  },
+  "findings": {
+    "scr0": "0x240406",
+    "clientpd_clear": true,
+    "context_bank_selected": false,
+    "context_programming_attempted": false,
+    "sid5_route_changed": false,
+    "ecats_attempted": false,
+    "hardware_translations_attempted": 0,
+    "tcm_readback_still_passes": true,
+    "context_sctlr_values_captured": false
+  },
+  "interpretation": "Failure is the unused-context-bank selection early return. off=0 is its initial value, not a cleanup failure. Source review found an overly strict SCTLR==0 filter; this photo does not distinguish nonzero disabled SCTLR from routed or enabled banks.",
+  "next": "Run121 follows upstream SCTLR.M selection and clear-before-programming; retain routed/enabled bank exclusions and report rejection counts if no bank qualifies.",
+  "hardware_tested": true
+}

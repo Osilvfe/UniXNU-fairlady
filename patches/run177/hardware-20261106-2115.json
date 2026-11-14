@@ -1,0 +1,20 @@
+{
+  "run": 177,
+  "image": "2026-11-06-21-15-26-360.jpg",
+  "image_sha256": "153a95578b2b2672ed4ce745c199ff30f77617b1168640fd195776b30090d0f9",
+  "expected_boot_sha256": "1adddedd421c242a28d9489d9f68d30df8c334896eb9475b36a88d7afcb3ea1b",
+  "alive_visible_hex": "9",
+  "alive_visible_seconds": 9,
+  "last_status": "GPUUSR s=1/0 c=0 n=0/0 ok=0 p=0 e=0 job=5/0 add=3/0",
+  "outcome": "gpu-ready-addon-installed-daemon-union-visible-user-confirmed-no-connection-progress",
+  "gpu_service_ready": true,
+  "ram_addon_files": 3,
+  "ram_addon_error": 0,
+  "daemon_union_validated": true,
+  "user_connections_observed": 0,
+  "userland_gpu_acceleration_qualified": false,
+  "failure_or_long_term_stall_proven": false,
+  "later_observation_requested": false,
+  "user_followup": "Observed that c/n/ok do not change; exact duration not supplied",
+  "long_term_stability_qualified": false
+}

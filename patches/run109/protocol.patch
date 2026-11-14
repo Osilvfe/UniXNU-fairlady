@@ -1,0 +1,67 @@
+--- a/S3910.c
++++ b/S3910.c
+@@ -111,6 +111,7 @@
+     }
+     s->version=1;
+     s->code = head[1]; s->length = le16(head+2);
++    unsigned extra=s->code==0x10?4:2u*s->crc+s->extra_rc+(s->crc || s->extra_rc);
+     if (s->length > S3910_PAYLOAD_MAX) {
+         // A queued HBP raw frame can precede DISABLE_REPORT's response after reset.
+         if (s->ready || s->code!=0x23) return -90;
+@@ -118,7 +119,7 @@
+         while (left) {
+             unsigned size=left>S3910_PAYLOAD_MAX?S3910_PAYLOAD_MAX:left;
+             s->stage="continued";s->detail=0;
+-            rc=s->bus.read(s->bus.context,body,size+2+(size==left?5:0));
++            rc=s->bus.read(s->bus.context,body,size+2+(size==left?1+extra:0));
+             if (rc) return rc;
+             s->detail=le32(body);
+             if (body[0]!=0xa5 || body[1]!=3) return -71;
+@@ -130,12 +131,17 @@
+     if (!s->length) return 0;
+     // The vendor detection reads EOM, optional CRC/RC and trailing EOM together.
+     s->stage="continued";s->detail=0;
+-    rc = s->bus.read(s->bus.context, body, s->length+7);
++    rc = s->bus.read(s->bus.context, body, s->length+3+extra);
+     if (rc) return rc;
+     s->detail=le32(body);
+     if (body[0] != 0xa5 || body[1] != 3) return -71;
+     if (body[s->length+2] != 0x5a) {s->stage="padding";s->detail=body[s->length+2];return -71;}
+-    if (s->code==0x10) s->crc=le16(body+s->length+3)!=0x5a5a;
++    if (s->code==0x10) {
++        s->crc=le16(body+s->length+3)!=0x5a5a;
++        s->extra_rc=body[s->length+5]!=0x5a;
++    } else if ((s->crc || s->extra_rc) && body[s->length+2+extra]!=0x5a) {
++        s->stage="trailer";s->detail=body[s->length+2+extra];return -71;
++    }
+     memcpy(s->payload, body+2, s->length);
+     return 0;
+ }
+@@ -177,6 +183,7 @@
+     if (!s || !s->bus.read || !s->bus.write || !s->bus.sleep_ms) return -22;
+     s->ready=0;s->max_write=0;s->max_read=0;s->crc=0;s->version=0;s->sequence=0;
+     s->command=0;s->mode=0;s->code=0;s->length=0;
++    s->extra_rc=0;s->consecutive_corrupt=0;s->corrupt_reports=0;
+     int rc=message(s);
+     if (rc) return rc;
+     if (s->code!=0x10) {rc=command(s,2,0,0); if (rc) return rc;}
+@@ -239,12 +246,19 @@
+     if (s->version==2) s->command=0x0a;
+     int rc=message(s); if (rc) return rc;
+     if (s->code==0x10) {s->ready=0;s->stage="restart"; return -104;}
++    if (s->version==1 && s->code==0xfe) {
++        s->corrupt_reports++;s->consecutive_corrupt++;
++        s->stage="corrupt";s->detail=s->code;
++        if (s->consecutive_corrupt<3) return 0;
++        s->ready=0;return -74;
++    }
+     if (s->code>=0xfe || (s->code>1 && s->code<0x10 && s->code!=4 && s->code!=7)) {
+         s->stage="reply";s->detail=s->code;return -5;
+     }
+     if (s->code!=0x11) return 0;
+     rc=s3910_decode(s->payload,s->length,s->max_x,s->max_y,out);
+     if (rc) {s->stage="contacts";s->detail=s->length;}
++    else s->consecutive_corrupt=0;
+     return rc?rc:1;
+ }
+ 

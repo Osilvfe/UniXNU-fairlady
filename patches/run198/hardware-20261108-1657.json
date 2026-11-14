@@ -1,0 +1,8 @@
+{
+  "round": "run198",
+  "photo": "out/current/run198/analysis/run198-20261108-1657.jpg",
+  "photo_sha256": "416500e27ec0ae1a231e69323a2d371434cb03fe6d38bcedf3ae769716425824",
+  "observed": {"frames": 100, "worker_ms": 10, "peak_ms": 348, "timings_ms": [0, 5, 4], "source_cache": [1, 3], "hfi_wraps": 0, "hold": 0},
+  "qualification": "System-surface GPU scanout and three-source cache hit; not measured UI FPS, Metal composition or HFI rollover qualification.",
+  "published_boot_and_frozen_source_archive_unchanged": true
+}

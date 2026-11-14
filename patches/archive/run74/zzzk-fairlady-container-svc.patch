@@ -1,0 +1,13 @@
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -2318,5 +2318,9 @@
+ syscall_trace(
+ 	struct arm_saved_state * regs __unused)
+ {
++#if defined(XNU_FAIRLADY_CONTAINER_PROBE) && XNU_FAIRLADY_CONTAINER_PROBE
++	extern void boot_progress_container_call(void *);
++	boot_progress_container_call(regs);
++#endif
+ 	/* kprintf("syscall: %d\n", saved_state64(regs)->x[16]);  */
+ }
+

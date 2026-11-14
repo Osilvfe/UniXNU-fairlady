@@ -1,0 +1,104 @@
+--- a/make-fairlady-adt.py
++++ b/make-fairlady-adt.py
+@@ -50,12 +50,24 @@
+     ]
+ 
+ 
+-def make_tree(memory_size, random_seed, ramdisk=False, packed_ramdisk=False, trust_cache=False, root_match_uuid=None, iphone_identity=False, ephemeral_data=False, legacy_iphone_identity=False):
++def platform_identity_properties(chip_id, unique_chip_id):
++    if chip_id is None and unique_chip_id is None:
++        return []
++    if type(chip_id) is not int or not 0 < chip_id < 1 << 32:
++        raise ValueError('Platform chip ID must be a nonzero 32-bit integer')
++    if type(unique_chip_id) is not int or not 0 < unique_chip_id < 1 << 64:
++        raise ValueError('Platform identity seed must be a nonzero 64-bit integer')
++    return [('chip-id', struct.pack('<I', chip_id)),
++            ('unique-chip-id', struct.pack('<Q', unique_chip_id))]
++
++
++def make_tree(memory_size, random_seed, ramdisk=False, packed_ramdisk=False, trust_cache=False, root_match_uuid=None, iphone_identity=False, ephemeral_data=False, legacy_iphone_identity=False, chip_id=None, unique_chip_id=None):
+     if len(random_seed) != 64:
+         raise ValueError('Random seed must be 64 bytes')
+     if ephemeral_data and not (ramdisk or packed_ramdisk):
+         raise ValueError('Ephemeral Data requires an actual RAM disk input')
+     software_identity = iphone_identity and not legacy_iphone_identity
++    identity_props = platform_identity_properties(chip_id, unique_chip_id)
+     memory_map_props = []
+     if ramdisk:
+         memory_map_props.append(('RAMDisk', bytes(16)))
+@@ -66,8 +78,8 @@
+ 
+     manifest_props = [
+         ('BORD', struct.pack('<I', 25821)),
+-        ('CHIP', struct.pack('<I', 0x8850)),
+-        ('ECID', struct.pack('<Q', 0x1570000000000001)),
++        ('CHIP', struct.pack('<I', chip_id if identity_props else 0x8850)),
++        ('ECID', struct.pack('<Q', unique_chip_id if identity_props else 0x1570000000000001)),
+         ('CPRO', struct.pack('<I', 1)),
+         ('CSEC', struct.pack('<I', 1)),
+         ('EPRO', struct.pack('<I', 1)),
+@@ -79,6 +91,7 @@
+ 
+     chosen_props = [
+         ('random-seed', random_seed),
++        *identity_props,
+         *empty_nvram_proxy(),
+         ('dram-base', bytes(8)),
+         ('dram-size', bytes(8)),
+@@ -227,9 +240,9 @@
+     parser.add_argument('--data-ramdisk', action='store_true', dest='ramdisk')
+     parser.add_argument('--packed-data-ramdisk', action='store_true')
+     parser.add_argument('--trust-cache', action='store_true')
+-    parser.add_argument('--chip-id', default=None)
++    parser.add_argument('--chip-id', type=lambda value: int(value, 16), default=None)
+     parser.add_argument('--root-match-volume-uuid', default=None)
+-    parser.add_argument('--unique-chip-id', default=None)
++    parser.add_argument('--unique-chip-id', type=lambda value: int(value, 16), default=None)
+     parser.add_argument('--ipad-identity', action='store_true')
+     parser.add_argument('--iphone-identity', action='store_true', default=True)
+     parser.add_argument('--psci-method', default=None)
+@@ -244,6 +257,8 @@
+         trust_cache=args.trust_cache,
+         root_match_uuid=args.root_match_volume_uuid,
+         iphone_identity=args.iphone_identity,
++        chip_id=args.chip_id,
++        unique_chip_id=args.unique_chip_id,
+     )
+     args.output.parent.mkdir(parents=True, exist_ok=True)
+     args.output.write_bytes(data)
+--- a/build-image.py
++++ b/build-image.py
+@@ -43,11 +43,13 @@
+     return result
+ 
+ 
+-def ipad_tree(random_seed, owned_memory_bytes=0x20000000, packed_ramdisk=False):
++def ipad_tree(random_seed, owned_memory_bytes=0x20000000, packed_ramdisk=False,
++              chip_id=None, unique_chip_id=None):
+     generator = runpy.run_path(str(DEVICE / 'scripts/make-fairlady-adt.py'))
+     raw = generator['make_tree'](owned_memory_bytes, random_seed, ramdisk=not packed_ramdisk,
+                                  packed_ramdisk=packed_ramdisk, trust_cache=True,
+-                                 root_match_uuid=OS_UUID, ephemeral_data=True)
++                                 root_match_uuid=OS_UUID, ephemeral_data=True,
++                                 chip_id=chip_id, unique_chip_id=unique_chip_id)
+     tree = decode_tree(raw)
+ 
+     def update(node, values):
+@@ -78,7 +80,7 @@
+ 
+ def main(OUTPUT=OUTPUT, ANALYSIS=ANALYSIS, BOOT_IMAGE=BOOT_IMAGE,
+          prelink_directory=None, image_directory=None, owned_memory_bytes=0x20000000,
+-         data_bytes=0x2000000, packed_ramdisk=False):
++         data_bytes=0x2000000, packed_ramdisk=False, platform_identity=None):
+     prelink_directory = prelink_directory or resolve_path('out/run92-prelink')
+     image_directory = image_directory or resolve_path('out/run92-image')
+     ANALYSIS.mkdir(exist_ok=True)
+@@ -148,7 +150,7 @@
+         original_tree = pack['read_fat_file'](baseline_fat, pack['ADT_PATH'])
+         generator = runpy.run_path(str(DEVICE / 'scripts/make-fairlady-adt.py'))
+         tree = ipad_tree(generator['chosen_properties'](original_tree)['random-seed'],
+-                         owned_memory_bytes, packed_ramdisk)
++                         owned_memory_bytes, packed_ramdisk, **(platform_identity or {}))
+         tree_file = image_directory / 'kernel.macho.adt'
+         tree_file.write_bytes(tree)
+         config_file = image_directory / 'unixnu.toml'

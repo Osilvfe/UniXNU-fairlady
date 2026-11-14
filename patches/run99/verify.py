@@ -1,0 +1,132 @@
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+
+
+DEVICE = Path(__file__).resolve().parents[2]
+CURRENT = DEVICE / 'out/current/run99'
+ANALYSIS = CURRENT / 'analysis'
+BOOT = DEVICE / 'artifacts/current/run99/UniXNU-fairlady-run99-platform-uuid-boot.img'
+PREVIOUS = DEVICE / 'out/current/run98'
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def file_digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def main():
+    unpack = runpy.run_path(str(DEVICE / 'patches/run93/verify.py'))['unpack']
+    template = runpy.run_path(str(DEVICE / 'scripts/build-run39-native4k.py'))
+    pack = runpy.run_path(str(DEVICE / 'scripts/build-run40-source-prelink.py'))
+    baseline, shim, firmware, _, dtb, signature = template['unpack_baseline'](DEVICE / 'artifacts/firmware/run36-boot.img')
+    raw, size, combined, actual_dtb = unpack(BOOT)
+    header = bytearray(raw[:4096]); header[8:12] = baseline[8:12]
+    assert header == baseline[:4096] and actual_dtb == dtb
+    end = pack['align'](4096 + size)
+    assert not any(raw[4096 + size:end]) and raw[end:] == signature
+    prefix = len(shim) + len(firmware)
+    assert combined[:prefix] == shim + firmware
+    previous_raw, _, previous_combined, previous_dtb = unpack(
+        DEVICE / 'artifacts/current/run98/UniXNU-fairlady-run98-network-chain-boot.img')
+    assert digest(previous_raw) == 'de2af16f6f307a0c770dc5f9686dbe8b968cbab408fa799d302f67114c113262'
+    assert previous_dtb == dtb
+    kernel = (CURRENT / 'prelink/kernel.prelinked.macho').read_bytes()
+    with tempfile.TemporaryDirectory(prefix='run99-verify-') as temporary:
+        previous = Path(temporary) / 'previous.fat'; previous.write_bytes(previous_combined[prefix:])
+        current = Path(temporary) / 'current.fat'; current.write_bytes(combined[prefix:])
+        assert current.stat().st_size == previous.stat().st_size == 180 * 1024**2
+        for name in (pack['TRUST_PATH'], pack['DATA_PATH'], pack['CONFIG_PATH']):
+            assert pack['read_fat_file'](previous, name) == pack['read_fat_file'](current, name), name
+        assert pack['read_fat_file'](current, pack['KERNEL_PATH']) == kernel
+        before_tree = pack['read_fat_file'](previous, pack['ADT_PATH'])
+        after_tree = pack['read_fat_file'](current, pack['ADT_PATH'])
+        assert after_tree == (CURRENT / 'image/kernel.macho.adt').read_bytes()
+        qualified = runpy.run_path(str(DEVICE / 'patches/run99/identity.py'))['qualify'](before_tree, after_tree)
+        (ANALYSIS / 'platform-identity-validation.json').write_text(json.dumps(qualified, indent=2) + '\n')
+    pack['check_darwinboot_kernel'](kernel)
+    assert b'RUN99 / 21H461' in kernel and b'RUN98 / 21H461' not in kernel
+    assert b'alive=%llx RAM=%llu/%lluM p=%x' in kernel
+    before = json.loads((PREVIOUS / 'prelink/kernel.prelinked.json').read_text())
+    after = json.loads((CURRENT / 'prelink/kernel.prelinked.json').read_text())
+    for name in ('components', 'early_security_initializers', 'original_executable_sha256'):
+        assert before[name] == after[name]
+    source = json.loads((ANALYSIS / 'source-build.json').read_text())
+    assert source['display_roles'] == ['profiled', 'nehelper', 'configd']
+    for name in ('console', 'probe'):
+        arguments = json.loads((ANALYSIS / (name + '-compile-command.json')).read_text())
+        assert '-DXNU_FAIRLADY_UI_NETWORK_CHAIN=1' in arguments and '-DXNU_FAIRLADY_UI_DISPLAY_CHAIN=1' in arguments
+    for name, expected in source['source_sha256'].items():
+        assert file_digest(DEVICE / name) == expected, name
+    for name, expected in json.loads((ANALYSIS / 'reused-link-inputs.json').read_text()).items():
+        assert file_digest(Path(name)) == expected, name
+    output = CURRENT / 'build/fairlady'
+    previous_output = PREVIOUS / 'build/fairlady'
+    assert (output / 'kernel/link.filelist').read_bytes() == (previous_output / 'kernel/link.filelist').read_bytes()
+    subprocess.run(['git', 'apply', '--recount', '--unidiff-zero', '--reverse', '--check',
+                    '--directory=' + str((output / 'boot-progress').relative_to(DEVICE)),
+                    str(DEVICE / 'patches/run99/console.patch')], cwd=DEVICE, check=True)
+    assert (output / 'display/UiProcessProbe.c').read_bytes() == (previous_output / 'display/UiProcessProbe.c').read_bytes()
+    for directory, reverse in ((ANALYSIS / 'previous-adt-source', []), (output / 'adt', ['--reverse'])):
+        subprocess.run(['git', 'apply', '--check', *reverse,
+                        '--directory=' + str(directory.relative_to(DEVICE)),
+                        str(DEVICE / 'patches/run99/platform-identity.patch')], cwd=DEVICE, check=True)
+    for header in (output / 'boot-progress').glob('*.h'):
+        assert header.read_bytes() == (previous_output / 'boot-progress' / header.name).read_bytes()
+    archiver = DEVICE / 'out/linux-toolchain/CommandLineTools/usr/bin/ar'
+    archive = output / 'boot-progress/libBootProgress.a'
+    previous_archive = previous_output / 'boot-progress/libBootProgress.a'
+    members = [name for name in subprocess.check_output([str(archiver), 't', archive], text=True).splitlines()
+               if not name.startswith('__.SYMDEF')]
+    assert members == ['BootProgress.o', 'Entry.o', 'LsdStorageProbe.o']
+    for name in ('Entry.o', 'LsdStorageProbe.o'):
+        assert subprocess.check_output([str(archiver), 'p', archive, name]) == subprocess.check_output(
+            [str(archiver), 'p', previous_archive, name])
+    display = output / 'display/libNativeLegacyDisplay.late.a'
+    previous_display = DEVICE / 'out/current/run98/build/fairlady/display/libNativeLegacyDisplay.late.a'
+    members = [name for name in subprocess.check_output([str(archiver), 't', display], text=True).splitlines()
+               if not name.startswith('__.SYMDEF')]
+    assert len(members) == len(set(members)) and members.count('UiProcessProbe.o') == 1
+    assert members == [name for name in subprocess.check_output([str(archiver), 't', previous_display], text=True).splitlines()
+                       if not name.startswith('__.SYMDEF')]
+    for name in members:
+        actual = subprocess.check_output([str(archiver), 'p', display, name])
+        if name == 'UiProcessProbe.o':
+            assert actual == (output / 'display/UiProcessProbe.o').read_bytes()
+        else:
+            assert actual == subprocess.check_output([str(archiver), 'p', previous_display, name]), name
+    for name in ('source', 'prelink'):
+        report = json.loads((ANALYSIS / ('early-' + name + '-alignment.json')).read_text())
+        assert report['entry_completed'] and not report['alignment_fault']
+    host = json.loads((ANALYSIS / 'host-tests.json').read_text())
+    assert host['expected_native_platform_uuid'] == qualified['expected_native_platform_uuid']
+    assert qualified['expected_native_platform_uuid'].encode() not in kernel
+    assert all(host[key] for key in ('coherent_snapshot_four_pages', 'blocked_probe_cannot_block_frontend',
+                                     'bounded_14_row_hud', 'panic_and_fault_priority', 'actual_ram_row_not_hardcoded',
+                                     'display_roles_selected_with_lsd_macros_enabled', 'data_space_and_io_visible',
+                                     'network_chain_mode_exercised', 'network_service_identity_isolated', 'native_platform_uuid_source_exercised'))
+    metadata = json.loads((CURRENT / 'image/boot.json').read_text())
+    assert metadata['image_sha256'] == digest(raw) and metadata['payload_kernel_sha256'] == digest(kernel)
+    assert metadata['owned_memory_bytes'] == 4 * 1024**3 and metadata['data']['bytes'] == 1024**3
+    assert metadata['physical_store_writes_disabled'] and metadata['unchanged_firmware_chain']
+    result = dict(image_sha256=digest(raw), image_bytes=len(raw), prelinked_sha256=digest(kernel),
+                  requested_owned_memory_bytes=4 * 1024**3, logical_ram_data_bytes=1024**3,
+                  firmware_and_android_container_preserved=True, trust_seed_config_identical_to_run98=True, only_adt_identity_pair_added=True,
+                  same_28_original_components=True, source_and_reused_hashes_verified=True,
+                  only_display_probe_member_changed=True, root_reflash_required=False,
+                  actual_early_arm64_alignment_passed=True, native_platform_uuid_inputs_verified=True,
+                  no_runtime_success_substitutions=True,
+                  phone_operated=False, hardware_tested=False)
+    (ANALYSIS / 'container-validation.json').write_text(json.dumps(result, indent=2) + '\n')
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == '__main__':
+    main()

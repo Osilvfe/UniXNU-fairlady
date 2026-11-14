@@ -1,0 +1,43 @@
+{
+  "run": 110,
+  "build": "21H461",
+  "evidence_kind": "single-photo-and-user-feedback",
+  "photos": [
+    {
+      "path": "/home/osilvfe/Downloads/2026-10-31-19-03-33-673.jpg",
+      "bytes": 3425313,
+      "sha256": "95471805f637c2e4941d53347047d09bf8fa90b4c9844c5569d5e43ccb2cb652",
+      "hud": {
+        "touch": "TOUCH T1/05 report r=0 v=0 n=25 f=25 b=1f e=2",
+        "run": "RUN110 RAM=4096/4096M DATA=4/0 init=208 W=OFF",
+        "display": "HUD copy=0/ffffffff retire=0 sample=?:0 n=0",
+        "keystore": "AKS RAM on=1 o=53 q7/17/35=52/112/3 last=17 rc=0"
+      },
+      "visible_ui": "HUD region reported; full UI state not established from this photo"
+    }
+  ],
+  "touch": {
+    "version": 1,
+    "last_command_hex": "05",
+    "phase": "report",
+    "result_hex": "0",
+    "sample": 0,
+    "successful_hid_reports": 25,
+    "decoded_contact_frames": 25,
+    "binding_hex": "1f",
+    "corrupted_packets": 2
+  },
+  "user_feedback": [
+    "即便我最开始点击，n/f/b/e都为零",
+    "重启后没能复现，你继续两线推进"
+  ],
+  "interpretation": [
+    "The zero counters were not reproduced after reboot; do not call the binding or hardware failed from that report.",
+    "n=f=25 and b=1f show at least one successful bind and successful HID report path in this boot.",
+    "e=2 is a cumulative corrupt-packet count; it does not establish the root cause or continuous touch usability.",
+    "copy=0/ffffffff at this moment is not by itself proof that scanout stopped; the photo covers the HUD only."
+  ],
+  "user_reported_hardware_evidence": true,
+  "continuous_touch_qualified": false,
+  "phone_operated_by_agent": false
+}

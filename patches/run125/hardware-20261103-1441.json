@@ -1,0 +1,36 @@
+{
+  "round": "run125",
+  "image": "artifacts/current/run125/UniXNU-fairlady-run125-gmu-cx-prereq-boot.img",
+  "image_sha256": "83469dba5a9522bef0602f915ddd8aadfb1b85e0c6aaab99bf4293a29e1bf2ba",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-03-14-41-36-372.jpg",
+    "sha256": "53b3c32863b6d0ebfef417a007b21292d468f64c594a43094d39f5bb3e34c0d5"
+  },
+  "observed": {
+    "alive_hex": "a",
+    "touch": "TOUCH T0/00 AVDD r=ffffffed v=115 n=0 f=0 c=0 b=0 e=0 x=0 y=0",
+    "gpu": "GPU A840 gmu-cxfail fw=4/4",
+    "power": "GPUP g=1 m=1 x=1 h=1 n=1 gm=88000003 a=8000000 cx=fa22f800 hw=82000202",
+    "cx": "GMUCX FAIL s=3/26 q=0/1 r=0/0 calls=2 irq=0 reset=1"
+  },
+  "findings": {
+    "secure_gpu_service_available": true,
+    "secure_cx_init9_transport_succeeded": true,
+    "scm_interrupted_resumptions": 0,
+    "cm3_reset": 1,
+    "timer_calibration_failed_software_monotonic_check": true,
+    "actual_physical_counter_instability_proven": false,
+    "firmware_upload_and_memory_prepare_reached_in_this_boot": false,
+    "gmu_firmware_executed": false,
+    "hfi_started": false,
+    "gpu_acceleration_enabled": false,
+    "touch_avdd_failed": true,
+    "actual_pmic_gpio_subtype_proven": false
+  },
+  "source_analysis": {
+    "gpu": "Mach-O AArch64 treats the semicolon in isb; mrs as a comment delimiter. The actual Run125 GmuCx.o contains no CNTPCT_EL0 MRS instruction, leaving the declared asm output undefined. Error26 does not prove a hardware counter fault.",
+    "touch": "Run124 v1001 and Run125 v0115 are inconsistent split identity reads. Earlier attribution to a physical legacy subtype1 is not established. Use a vendor-supported two-byte identity burst with consecutive-pair verification; keep invalid identities write-refused."
+  },
+  "next": "Use newline-separated ISB/MRS and audit real emitted instructions plus a negative Mach-O compiler probe. Pair TYPE/SUBTYPE in one SPMI read and require two identical pairs with a four-transaction bound. Preserve reset-held stage and all firmware/clock/bandwidth limits.",
+  "hardware_tested": true
+}

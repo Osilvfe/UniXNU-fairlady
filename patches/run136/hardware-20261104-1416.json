@@ -1,0 +1,44 @@
+{
+  "round": "run136",
+  "image": "artifacts/current/run136/UniXNU-fairlady-run136-gmu-vendor-order-boot.img",
+  "image_sha256": "e064db48556e345d35d00757e1515c45ca00e030b40f605d0632872e7ce72dee",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-04-14-16-51-718.jpg",
+    "sha256": "58ee05945ec53a1318247facde1d5fb0ca5de980cc34626ddb51d147133277cf"
+  },
+  "observed": {
+    "alive_hex": "a",
+    "gpu": "GPU A840 gmu-bootfail fw=4/4",
+    "memory": "GMUM E=3 n=11 pg=167 cb=20 hw=167/167 sid=5 on=1",
+    "boot": "GMUB s=4/75 fw=0 b=1141516 fs=408/0 va=4000 sy=70063 ao=0 rst=1"
+  },
+  "decoded": {
+    "firmware_mark_hex": "01141516",
+    "firmware_mark_history_hex": ["01", "14", "15", "16"],
+    "reset_entry_and_bootstrap_cache_operations_executed": true,
+    "smmu_context_fsr_hex": "408",
+    "smmu_global_fsr_hex": "0",
+    "permission_fault": true,
+    "translation_fault": false,
+    "fault_address_hex": "4000",
+    "fsynr0_hex": "70063",
+    "request_privileged_pnu_bit5": true,
+    "request_instruction_ind_bit6": true,
+    "request_write_wnr_bit4": false,
+    "permission_lookup_level": 3,
+    "ao_status_hex": "0",
+    "hfi_started": false,
+    "cm3_reasserted_after_capture": true
+  },
+  "findings": {
+    "clock_reorder_did_not_eliminate_fw_ready_timeout": true,
+    "firmware_execution_now_proven": true,
+    "privileged_instruction_permission_failure_at_first_ddr_firmware_page": true,
+    "old_data_ecats_did_not_test_instruction_permissions": true,
+    "vendor_gmu_kernel_block_iommu_priv_missing_from_host_ranges": true,
+    "firmware_execute_bits_already_present": true,
+    "mapping_privilege_fix_hardware_validated": false
+  },
+  "phone_operated_by_agent": false,
+  "hardware_tested_by_user": true
+}

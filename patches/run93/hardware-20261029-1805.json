@@ -1,0 +1,55 @@
+{
+  "run": 93,
+  "build": "21H461",
+  "manual_transcription": true,
+  "photo_directory": "out/current/run93/analysis/photos-1805",
+  "cache_slide": "0x1302c000",
+  "lsd_pid": 95,
+  "all_photos": {
+    "copy_count": 0,
+    "copy_status": "ffffffff",
+    "retire_count": 0,
+    "sample_count": 0,
+    "data_state": 4,
+    "data_error": 0,
+    "initial_var_entries": 205,
+    "physical_data_write": false,
+    "hard_error_samples": 0,
+    "installd_probe_absent": true,
+    "visible_panic": false
+  },
+  "photos": [
+    {"name": "2026-10-29-18-05-44-618.jpg", "alive_hex": "5", "pages_hex": "efbb", "pass": 1, "syscalls": 0, "warm_captures": 0, "dropped": 0, "live": 0, "rpc": 0, "selector": 0, "rc": "ffffffff", "act_generation": 0},
+    {"name": "2026-10-29-18-06-06-723.jpg", "alive_hex": "1a", "pages_hex": "cc4c", "pass": 5, "syscalls": 0, "warm_captures": 0, "dropped": 0, "live": 0, "rpc": 0, "selector": 0, "rc": "ffffffff", "act_generation": 0},
+    {"name": "2026-10-29-18-06-10-650.jpg", "alive_hex": "1e", "pages_hex": "b2e7", "pass": 6, "syscalls": 0, "warm_captures": 0, "dropped": 0, "live": 0, "rpc": 0, "selector": 0, "rc": "ffffffff", "act_generation": 0},
+    {"name": "2026-10-29-18-06-14-761.jpg", "alive_hex": "22", "pages_hex": "9ff6", "pass": 7, "syscalls": 36, "warm_captures": 36, "dropped": 0, "live": 0, "rpc": 0, "selector": 0, "rc": "ffffffff", "act_generation": 0, "fs": {"syscall": 338, "error": 0, "result": 0, "path_visible": "/priv ...9-51AD-49A7-BBD4-BB80F46DE5DA/Library/Caches"}},
+    {"name": "2026-10-29-18-06-26-270.jpg", "alive_hex": "2d", "pages_hex": "74c2", "pass": 9, "syscalls": 599, "warm_captures": 512, "dropped": 86, "live": 1, "rpc": 11, "selector": 74, "rc": "e00002c7", "act_generation": 1, "fs": {"syscall": 398, "error": 2, "result": 2, "path_visible": "/Syst ...ks/CoreServices.framework/en.lproj/ms.lproj"}},
+    {"name": "2026-10-29-18-06-36-480.jpg", "alive_hex": "37", "pages_hex": "5855", "pass": 11, "syscalls": 843, "warm_captures": 512, "dropped": 328, "live": 3, "rpc": 12, "selector": 8, "rc": "0", "act_generation": 1, "fs": {"syscall": 340, "error": 2, "result": 2, "path_visible": "/Applications/ClarityCamera.app/Settings.bundle"}},
+    {"name": "2026-10-29-18-06-51-863.jpg", "alive_hex": "46", "pages_hex": "410b", "pass": 15, "syscalls": 1059, "warm_captures": 512, "dropped": 542, "live": 5, "rpc": 18, "selector": 50, "rc": "e00002c7", "act_generation": 2, "fs": {"syscall": 398, "error": 0, "result": 4, "path_visible": "/Applications/ClarityCamera.app"}},
+    {"name": "2026-10-29-18-07-02-597.jpg", "alive_hex": "50", "pages_hex": "3709", "pass": 17, "syscalls": 1065, "warm_captures": 512, "dropped": 546, "live": 7, "rpc": 18, "selector": 50, "rc": "e00002c7", "act_generation": 3, "fs": {"syscall": 5, "error": 2, "result": 2, "path_visible": "/privat ...onfigurationProfiles/PublicInfo/MCMeta.plist"}},
+    {"name": "2026-10-29-18-07-13-245.jpg", "alive_hex": "5b", "pages_hex": "33c9", "pass": 19, "syscalls": 1065, "warm_captures": 512, "dropped": 546, "live": 7, "rpc": 18, "selector": 50, "rc": "e00002c7", "act_generation": 3, "fs": {"syscall": 5, "error": 2, "result": 2, "path_visible": "/privat ...onfigurationProfiles/PublicInfo/MCMeta.plist"}},
+    {"name": "2026-10-29-18-07-21-974.jpg", "alive_hex": "63", "pages_hex": "3427", "pass": 21, "syscalls": 1096, "warm_captures": 512, "dropped": 575, "live": 9, "rpc": 18, "selector": 50, "rc": "e00002c7", "act_generation": 4, "fs": {"syscall": 338, "error": 2, "result": 2, "path_visible": "/var/ ...onfigurationProfiles/PublicInfo/MCMeta.plist"}}
+  ],
+  "stack_pages": [
+    {"photo": "2026-10-29-18-06-26-270.jpg", "role": "ACT", "generation": 1, "captured_pass": 8, "syscall": 398, "error": 2, "frame_count": 16, "page": 4, "path_tail": "CoreServices.framework/en.lproj/ms.lproj", "addresses": ["19af450b0", "19af44cb0", "19af440d8", "19af45c08"]},
+    {"photo": "2026-10-29-18-06-36-480.jpg", "role": "ACT", "generation": 1, "captured_pass": 8, "syscall": 398, "error": 2, "frame_count": 16, "page": 12, "path_tail": "CoreServices.framework/en.lproj/ms.lproj", "addresses": ["19ad6433c", "19ad6950c", "19ad68650", "19ad68108"]},
+    {"photo": "2026-10-29-18-06-51-863.jpg", "role": "ACT", "generation": 2, "captured_pass": 12, "syscall": 5, "error": 2, "frame_count": 16, "page": 12, "path_tail": "/Applications/ClarityCamera.app/SystemExtensions", "addresses": ["1cb428e3c", "1cb4569c8", "1cb4167fc", "1cb415d4c"]},
+    {"photo": "2026-10-29-18-07-02-597.jpg", "role": "ACT", "generation": 3, "captured_pass": 16, "syscall": 5, "error": 2, "frame_count": 16, "page": 4, "path_tail": "Library/ConfigurationProfiles/PublicInfo/MCMeta.plist", "addresses": ["1a25e2cc0", "1a25c544c", "1b6276af4", "1b6276464"]},
+    {"photo": "2026-10-29-18-07-13-245.jpg", "role": "ACT", "generation": 3, "captured_pass": 16, "syscall": 5, "error": 2, "frame_count": 16, "page": 12, "path_tail": "Library/ConfigurationProfiles/PublicInfo/MCMeta.plist", "addresses": ["19ad21044", "19ad21fd8", "19aeeb36c", "19aeeb290"]},
+    {"photo": "2026-10-29-18-07-21-974.jpg", "role": "ACT", "generation": 4, "captured_pass": 20, "syscall": 338, "error": 2, "frame_count": 16, "page": 4, "path_tail": "Library/ConfigurationProfiles/PublicInfo/MCMeta.plist", "addresses": ["1b6276464", "1b62762c0", "19ace624c", "19ad22828"]},
+    {"photo": "2026-10-29-18-06-36-480.jpg", "role": "LW3", "frame_count": 16, "page": 12, "addresses": ["1cb430200", "1cb430670", "1cb41ed50", "1cb450940"]},
+    {"photo": "2026-10-29-18-06-51-863.jpg", "role": "LW4", "frame_count": 16, "page": 12, "addresses": ["1a25b7434", "1a25be77c", "1a25bf374", "1a25c8a34"]},
+    {"photo": "2026-10-29-18-07-02-597.jpg", "role": "LS", "syscall": 375, "frame_count": 9, "page": 4, "addresses": ["19adeaaa8", "1a25e2cc0", "1a25b40e4", "19add0bcc"]},
+    {"photo": "2026-10-29-18-07-02-597.jpg", "role": "LW5", "frame_count": 16, "page": 4, "addresses": ["1f069fdf0", "19af84e18", "19af84df0", "19af84cb0"]},
+    {"photo": "2026-10-29-18-07-21-974.jpg", "role": "LS", "syscall": 375, "frame_count": 9, "page": 4, "addresses": ["19adeaaa8", "1a25e2cc0", "1a25b40e4", "19add0bcc"]},
+    {"photo": "2026-10-29-18-07-21-974.jpg", "role": "LW1", "frame_count": 10, "page": 4, "addresses": ["1a25be8f8", "1a25bf374", "1a25c8a34", "1a25c8338"]}
+  ],
+  "limitations": [
+    "No complete ACT generation: pages 0 and 8 are missing; never merge different generations.",
+    "LS and LW snapshots from different passes are different thread samples, not one stack.",
+    "The current role probe samples lsd and installd, not SpringBoard/backboardd/runningboardd.",
+    "Hard error capture is bounded and selected-path only; zero is not a complete filesystem health audit.",
+    "The dyld image array first entry is not a stable executable identity; do not interpret changing b= as a process restart.",
+    "The user rebooted after this series; later tests start a fresh RAM Data and cache slide."
+  ]
+}

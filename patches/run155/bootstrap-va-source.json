@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-05",
+  "successful_device_revision": "d414fffd5b04eccae3610cbd7bedc760e45fcc45",
+  "successful_gpu_revision": "c61a603f7ced699439d20611d29c335757aa7f12",
+  "reference_file": "reference/pagani-GpuContext.h",
+  "reference_sha256": "b02e45430d199a5f424d0ab0544d3b8bb452a44277751d901f9486642fc2a4a5",
+  "latest_reference_checked": {
+    "IssacL04/Adreno740/main": "a9a2cbb43b89d672e2921e19721a6438b738b17f",
+    "zg7681/NativeAdreno-myron/a8xx": "5bbeb3b8d049a637a595090319835a49e58a8b56"
+  },
+  "new_matching_a840v2_hardware_fix_found": false,
+  "bootstrap_iovas": {
+    "sqe": "0x100000",
+    "aqe": "0x180000",
+    "pwrup": "0x301000",
+    "sentinel": "0x302000",
+    "ring": "0x200000",
+    "memptrs": "0x300000"
+  },
+  "shared_hfi_gpu_va_base_unchanged": "0x80000000",
+  "actual_backing_and_permissions_unchanged": true,
+  "boot_va_selected_before_gpu_table_commit": true,
+  "fixed_slots_bounded_and_collision_checked": true,
+  "gmu_sid5_and_idr2_ubs_gpu_geometry_unchanged": true,
+  "tsb_and_signed_pas13_unchanged": true,
+  "old_high_gpu_iovas_proven_invalid": false,
+  "hardware_tested": false,
+  "crash_root_cause_proven": false
+}

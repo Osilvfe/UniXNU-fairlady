@@ -1,0 +1,55 @@
+diff --git a/BootProgress.c b/BootProgress.c
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -1224,6 +1224,51 @@ static void scanout_overlay(void)
+     irq_restore(flags);
+ }
++
++void boot_progress_gpu_checkpoint(const char *message)
++{
++    enum { HUD_SCALE = 2, HUD_CELL = 12, HUD_LINE = 28, HUD_COLUMNS = 80 };
++    uint64_t flags = irq_save();
++    if (!XNU_FAIRLADY_GPU_PROBE || !message || panic_state || busy || !framebuffer ||
++        (!scanout_owned && !XNU_FAIRLADY_EARLY_HUD) || width < 2 * HUD_CELL ||
++        height < 4 * LINE + HUD_ROWS * HUD_LINE) { irq_restore(flags); return; }
++    unsigned expected = 0;
++    if (!__atomic_compare_exchange_n(&scanout_gate, &expected, 2, 0,
++                                     __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) { irq_restore(flags); return; }
++    busy = 1;
++    const unsigned line = HUD_ROWS - 1;
++    unsigned columns = (width - HUD_CELL) / HUD_CELL;
++    if (columns > HUD_COLUMNS) columns = HUD_COLUMNS;
++    unsigned ended = 0, previousEnded = 0, drawn = 0;
++    for (unsigned character = 0; character < columns; character++) {
++        unsigned char value = ended ? ' ' : (unsigned char)message[character];
++        unsigned char previous = previousEnded ? ' ' : (unsigned char)hud_lines[line][character];
++        if (!value) { ended = 1; value = ' '; }
++        if (!previous) { previousEnded = 1; previous = ' '; }
++        if (value < 32 || value > 126) value = '?';
++        if (previous < 32 || previous > 126) previous = '?';
++        if (!hud_dirty && value == previous) continue;
++        drawn++;
++        uint64_t bits = font[value - 32];
++        for (unsigned vertical = 0; vertical < HUD_LINE; vertical++) {
++            unsigned glyph_row = vertical / HUD_SCALE;
++            unsigned scan = glyph_row < 12 ?
++                (unsigned)((glyph_row < 6 ? bits >> 32 : bits & 0xffffffff) >> ((glyph_row % 6) * 5)) : 0;
++            volatile uint32_t *destination = (volatile uint32_t *)framebuffer +
++                (4 * LINE + line * HUD_LINE + vertical) * stride + HUD_CELL + character * HUD_CELL;
++            for (unsigned horizontal = 0; horizontal < HUD_CELL; horizontal++) {
++                unsigned glyph_column = horizontal / HUD_SCALE;
++                destination[horizontal] = glyph_column < 5 && ((scan >> glyph_column) & 1) ?
++                    0xffffffff : 0xff000000;
++            }
++        }
++    }
++    copy_line(hud_lines[line], sizeof(hud_lines[line]), message);
++    if (drawn) barrier();
++    busy = 0;
++    __atomic_store_n(&scanout_gate, 0, __ATOMIC_RELEASE);
++    irq_restore(flags);
++}
+ #endif
+ 
+ void boot_progress_scanout_complete(void)
+ {

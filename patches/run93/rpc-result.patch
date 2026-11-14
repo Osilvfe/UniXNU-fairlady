@@ -1,0 +1,36 @@
+diff --git a/IOUserClient.cpp b/IOUserClient.cpp
+--- a/IOUserClient.cpp
++++ b/IOUserClient.cpp
+@@ -5044,7 +5044,6 @@
+-#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
+-	native_legacy_rpc_observed(client, selector, ret);
+-#endif
+-
+ 	if (kIOReturnSuccess == ret) {
+ 		ret = client->callExternalMethod(selector, &args);
+ 	}
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_rpc_observed(client, selector, ret);
++#endif
+@@ -5169,7 +5168,6 @@
+-#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
+-	native_legacy_rpc_observed(client, selector, ret);
+-#endif
+-
+ 	if (kIOReturnSuccess == ret) {
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_rpc_observed(client, selector, ret);
++#endif
+@@ -5287,7 +5285,6 @@
+-#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
+-	native_legacy_rpc_observed(client, selector, ret);
+-#endif
+-
+ 	if (kIOReturnSuccess == ret) {
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}
++#if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
++	native_legacy_rpc_observed(client, selector, ret);
++#endif

@@ -1,0 +1,21 @@
+{
+  "round": "run200",
+  "photo": "out/current/run200/analysis/run200-20261108-1851.jpg",
+  "photo_sha256": "caaa468ff5881c03fc2385e95bb2e7e2ef465d5d14d5af5bc7500e3780bbf59b",
+  "observed": {
+    "alive_hex": "44",
+    "gpu_state": "gpu-user-ready",
+    "firmware": "4/4",
+    "init": 208,
+    "marker_hex": "6501",
+    "status_hex": "6501",
+    "bad": 0,
+    "last_method": 18,
+    "method_status": 0,
+    "submitted": 0,
+    "retired": 0,
+    "report_read_status": 0
+  },
+  "qualification": "Not a GMU memory failure. Metal runtime device creation failed before any Native GPU submission. Method18 success proves only the final Note connection, not that Turnip enumeration or VkDevice creation passed. Earlier RUN120 photo was withdrawn by user.",
+  "published_boot_and_frozen_source_archive_unchanged": true
+}

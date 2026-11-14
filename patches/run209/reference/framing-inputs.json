@@ -1,0 +1,6 @@
+{
+  "patches/run199/reference/upstream/native-adreno/NativeAdrenoRing.cpp": "436a5f46dc3c6d20dd3d94058c16f83e19bc5c81cbf5c131b90678ebc54a728e",
+  "patches/run199/reference/upstream/native-adreno/NativeAdrenoSubmit.cpp": "ea93ab72b7f2adba03e71cac7aaf38bff77e0fc575fe827d0fa7a13fb3439e03",
+  "out/build-support/run199/mesa/src/freedreno/vulkan/tu_cmd_buffer.cc": "021e60deae2a670d1978f66553d20daf0238cca638d37860a7b58b97571221ee",
+  "out/build-support/run199/mesa/src/freedreno/registers/adreno/adreno_pm4.xml": "f8137e5d31a3cfce27cba0a8bc269e460067dca9ccb95e620404b7fc752913fb"
+}

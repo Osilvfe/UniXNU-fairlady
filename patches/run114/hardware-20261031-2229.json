@@ -1,0 +1,33 @@
+{
+  "round": "run114",
+  "image": "artifacts/current/run114/UniXNU-fairlady-run114-gpucc-probe-boot.img",
+  "image_bytes": 90484736,
+  "image_sha256": "d0e2d38f4255faff5fb6adebf4cd1b011e3d70287823611e60f3418e3b3a34c6",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-10-31-22-29-08-629.jpg",
+    "bytes": 3659387,
+    "sha256": "05982b67cd060cf455008c6e32877f3c9715282ac2f1ab82bcc1d3e9ae083ee4"
+  },
+  "observed": {
+    "title": "source XNU / RUN114 / 21H461",
+    "alive_hex": "2c",
+    "hud": [
+      "HUD copy=0/ffffffff retire=0 sample=?:0 n=0",
+      "TOUCH T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0",
+      "RUN114 RAM=4096/4096M DATA=4/0 init=208 W=OFF GPU A840 need-power fw=4/4",
+      "AKS RAM on=1 o=34 q7/17/35=34/77/0 last=17 rc=0",
+      "GPUC cx=222f801 hw=2a00010a gx=0 ahb=8000000 n=14/900c"
+    ]
+  },
+  "findings": [
+    "four gen80200 assets embedded: firmware_present=4, preflight phase=need-power",
+    "GPUCC window 0x3d90000 readable from XNU with inhibit-cache mapping",
+    "cx GDSCR 0x0222f801: SW_COLLAPSE=1, RETAIN_FF=1, waits 0xf/0x2/0x2 exactly matching mainline gpucc-kaanapali/glymur",
+    "GDS_HW_CTRL 0x2a00010a: bit31 clear, so the CX domain is collapsed before power-on",
+    "GX GDSCR reads 0 and AHB branch enable bit is clear; nothing was written by Run114",
+    "n=14/900c counted registers with bit31 set, which is SW_COLLAPSE, not power-on: the counter label was wrong"
+  ],
+  "conclusion": "Offsets and field layout are confirmed for canoe; Run115 may clear SW_COLLAPSE and enable the four vendor branches.",
+  "phone_operated": true,
+  "hardware_tested": true
+}

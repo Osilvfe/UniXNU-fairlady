@@ -1,0 +1,53 @@
+--- a/bsd/vfs/vfs_subr.c
++++ b/bsd/vfs/vfs_subr.c
+@@ -122,6 +122,10 @@
+ #include <kern/sched_prim.h>
+ #include <kern/smr.h>
+ 
++#if XNU_VNODE_REF_TRACE && XNU_BOOT_PROGRESS
++#include <kern/backtrace.h>
++#endif
++
+ #include <miscfs/specfs/specdev.h>
+ 
+ #include <mach/mach_types.h>
+@@ -2651,6 +2655,29 @@
+ }
+ 
+ 
++#if XNU_VNODE_REF_TRACE && XNU_BOOT_PROGRESS
++__attribute__((noinline, noreturn))
++static void
++native_vnode_rele_failure(vnode_t vp, int32_t usecount, uintptr_t caller)
++{
++	uintptr_t frames[8] = {0};
++	backtrace_info_t info = BTI_NONE;
++	unsigned int count = backtrace(frames, 8, NULL, &info);
++	proc_t process = current_proc();
++	uthread_t uthread = current_uthread();
++	panic("vnode_rele_ext: vp %p usecount -ve : %d.  v_tag = %d, v_type = %d, v_flag = %x.\n"
++	    "VNODE CONTEXT %s[%d] sc=%d io=%u lflag=%x\n"
++	    "release=%p root=%p mount=%p\n"
++	    "BT count=%u flags=%x\n%p %p\n%p %p\n%p %p\n%p %p",
++	    vp, usecount, vp->v_tag, vp->v_type, vp->v_flag,
++	    process ? process->p_name : "<kernel>", process ? proc_getpid(process) : 0,
++	    uthread ? (int)uthread->syscall_code : -1, vp->v_iocount, vp->v_lflag,
++	    (void *)caller, rootvnode, vp->v_mount, count, (unsigned int)info,
++	    (void *)frames[0], (void *)frames[1], (void *)frames[2], (void *)frames[3],
++	    (void *)frames[4], (void *)frames[5], (void *)frames[6], (void *)frames[7]);
++}
++#endif
++
+ void
+ vnode_rele(vnode_t vp)
+ {
+@@ -2682,6 +2709,9 @@
+ 	/* Enable atomic ops on v_usecount without the vnode lock */
+ 	old_usecount = os_atomic_dec_orig(&vp->v_usecount, relaxed);
+ 	if (old_usecount < 1) {
++#if XNU_VNODE_REF_TRACE && XNU_BOOT_PROGRESS
++		native_vnode_rele_failure(vp, old_usecount - 1, (uintptr_t)__builtin_return_address(0));
++#endif
+ 		/*
+ 		 * Because we allow atomic ops on usecount (in lookup only, under
+ 		 * specific conditions of already having a usecount) it is

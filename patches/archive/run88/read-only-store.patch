@@ -1,0 +1,88 @@
+diff --git a/NativeUfs.cpp b/NativeUfs.cpp
+--- a/NativeUfs.cpp
++++ b/NativeUfs.cpp
+@@ -1,3 +1,7 @@
++#ifndef XNU_FAIRLADY_STORE_PROBE
++#define XNU_FAIRLADY_STORE_PROBE 0
++#endif
++
+ // SPDX-License-Identifier: BSD-2-Clause-Patent
+ // Native sheng SM8550 UFS bring-up. Default-off: no MMIO is touched unless
+ // native-ufs-probe=1 is present. This is a register probe, not a storage driver.
+@@ -1034,6 +1038,9 @@
+   if (cached < 0) {
+     uint32_t value = 0;
+     if (!PE_parse_boot_argn ("sheng-data-persist", &value, sizeof (value)) || value > 2) value = 0;
++#if XNU_FAIRLADY_STORE_PROBE
++    if (value != 1) value = 0;
++#endif
+     cached = static_cast<int> (value);
+   }
+   return static_cast<unsigned> (cached);
+@@ -1112,6 +1119,9 @@
+ // The board's log writer (kits/sheng BootLog.c) gets the last kLogReserveBlocks of userdata and the kExportBlocks below them, refused
+ // unless the partition holds them clear of the flashed root image plus a 4 MiB guard. Off without the boot argument.
+ static unsigned logMode (void)
+ {
++#if XNU_FAIRLADY_STORE_PROBE
++  return 0;
++#else
+   static int cached = -1;
+   if (cached < 0) {
+     uint32_t value = 0;
+@@ -1120,6 +1130,7 @@
+     cached = static_cast<int> (value);
+   }
+   return static_cast<unsigned> (cached);
++#endif
+ }
+@@ -1200,6 +1211,10 @@
+   return rootCrc32 (entries, gStoreGeometry.entryCount * 128) == gStoreGeometry.entriesCrc ? 0 : 5;
+ }
+ 
++#if XNU_FAIRLADY_STORE_PROBE
++#include "StoreProbeImpl.h"
++#endif
++
+ // One read-only window of the root image as a block device: 512-byte sectors on top of 4096-byte
+@@ -2022,6 +2037,9 @@
+   gStoreGeometry = { true, layout->userdataFirst, layout->userdataLast, layout->imageBytes, layout->gptEntriesLba,
+                      layout->gptHeaderCrc, layout->gptEntriesCrc, layout->gptEntryCount };
++#if XNU_FAIRLADY_STORE_PROBE
++  fairlady_store_probe_run(layout);
++#endif
+   const char *names[4] = {};
+diff --git a/RootCommands.h b/RootCommands.h
+--- a/RootCommands.h
++++ b/RootCommands.h
+@@ -301,6 +301,9 @@
+ // WRITE(10) of `blocks` 4096-byte blocks from src to lba on LUN 0; the range must lie inside one open window.
+ static IOReturn hostWrite4k (uint8_t lun, uint64_t lba, uint32_t blocks, const void *src, bool fua = false)
+ {
++#if XNU_FAIRLADY_STORE_PROBE
++  return kIOReturnUnsupported;
++#endif
+   if (!gHost.ready || !src || !blocks || blocks > kDataMax / 4096 || lun != 0 || !hostInWindow (lba, blocks)) {
+@@ -320,6 +323,9 @@
+ // SYNCHRONIZE CACHE(10) for the whole LUN: everything written so far is on the medium when this returns.
+ static IOReturn hostSyncCache (void)
+ {
++#if XNU_FAIRLADY_STORE_PROBE
++  return kIOReturnUnsupported;
++#endif
+   if (!gHost.ready || (!gStoreOpen && !gLogOpen)) return kIOReturnNotReady;
+diff --git a/RootLayout.h b/RootLayout.h
+--- a/RootLayout.h
++++ b/RootLayout.h
+@@ -10,6 +10,7 @@
+ };
+ 
+ struct RootLayout {
++  bool dedicatedUnixnu;
+   uint64_t userdataFirst, userdataLast;   // 4096-byte LBAs on LUN 0
+@@ -156,6 +157,7 @@
+       foundUserdata = true;
+     }
+   }
++  layout->dedicatedUnixnu = foundUnixnu;
+   if (foundUnixnu) {

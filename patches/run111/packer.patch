@@ -1,0 +1,11 @@
+--- a/build-image.py
++++ b/build-image.py
+@@ -136,6 +136,7 @@
+     assert not any(value.startswith(('sheng-log=', 'sheng-data-reset=', 'sheng-aks=')) for value in additions)
+     additions.append('sheng-aks=1')
+     additions.append('fairlady-input=1')
+     additions.append('fairlady-touch=1')
++    additions.append('fairlady-gpu=1')
+     image_directory.mkdir(exist_ok=True)
+     fat = image_directory / 'payload.fat'
+     output = BOOT_IMAGE

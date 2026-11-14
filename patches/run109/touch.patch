@@ -1,0 +1,80 @@
+--- a/FairladyTouch.cpp
++++ b/FairladyTouch.cpp
+@@ -18,6 +18,7 @@
+ #include "upstream/S3910.h"
+ volatile int32_t fairlady_touch_result = -1;
+ volatile uint32_t fairlady_touch_sample, fairlady_touch_reports, fairlady_touch_bound, fairlady_touch_header;
++volatile uint32_t fairlady_touch_frames, fairlady_touch_corrupt, fairlady_touch_version, fairlady_touch_command;
+ const char *volatile fairlady_touch_phase = "off";
+ }
+ 
+@@ -134,10 +135,20 @@
+         }
+         return result;
+     }
++    void releaseContacts()
++    {
++        bool held = false;
++        for (const auto &contact : previous.contact) held |= contact.active != 0;
++        if (!held) return;
++        s3910_frame release = {};
++        send(release);
++    }
+     int transfer(const uint8_t *transmit, uint8_t *receive, size_t bytes)
+     {
+         if (spi.use_dma) dmaExposed = true;
+         int result = geni_spi_transfer(&spi, transmit, receive, bytes, 0);
++        fairlady_touch_version = controller.version;
++        fairlady_touch_command = controller.command;
+         if (result) fairlady_touch_sample = spi.snap_irq;
+         else if (receive && !fairlady_touch_header) {
+             uint32_t header = 0;
+@@ -269,6 +280,8 @@
+         controller.bus = {this, readTouch, writeTouch, sleepTouch};
+         phase("TouchComm");
+         result = s3910_start(&controller);
++        fairlady_touch_version = controller.version;
++        fairlady_touch_command = controller.command;
+         phase(controller.stage, controller.detail);
+         return result;
+     }
+@@ -295,21 +308,27 @@
+     {
+         auto device = static_cast<FairladyTouch *>(object);
+         if (!device->active) return;
++        if (fairlady_touch_bound != 31) device->bindEvents();
+         if (!(TouchWindow::read(&device->pins[5], 4) & 1U)) {
+             s3910_frame frame = {};
+             int result = s3910_poll(&device->controller, &frame);
++            fairlady_touch_corrupt = device->controller.corrupt_reports;
+             if (result == 1) {
++                __atomic_fetch_add(&fairlady_touch_frames, 1U, __ATOMIC_RELAXED);
+                 unsigned mask = 0;
+                 for (unsigned index = 0; index < S3910_CONTACTS; index++) if (frame.contact[index].active) mask |= 1U << index;
+                 phase("report", mask);
+                 fairlady_touch_result = device->send(frame);
+             } else if (result < 0) {
+-                s3910_frame release = {};
+-                device->send(release);
++                device->releaseContacts();
+                 phase(device->controller.stage, device->controller.detail);
+                 fairlady_touch_result = result;
+                 device->active = false;
+                 return;
++            } else if (device->controller.code == 0xfe) {
++                device->releaseContacts();
++                phase("corrupt", device->controller.detail);
++                fairlady_touch_result = -74;
+             }
+         } else if (!fairlady_touch_reports) {
+             phase("ATTN", 1);
+@@ -370,8 +389,7 @@
+     {
+         active = false;
+         if (timer) timer->cancelTimeout();
+-        s3910_frame release = {};
+-        if (hidStarted) {send(release); IOHIDDevice::stop(provider); hidStarted = false;}
++        if (hidStarted) {releaseContacts(); IOHIDDevice::stop(provider); hidStarted = false;}
+         cleanup();
+     }
+     void free() override {cleanup(); IOHIDDevice::free();}

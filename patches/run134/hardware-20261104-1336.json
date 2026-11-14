@@ -1,0 +1,33 @@
+{
+  "round": "run134",
+  "image": "artifacts/current/run134/UniXNU-fairlady-run134-nc-word-access-boot.img",
+  "image_sha256": "3bcb63a0721a697eb513e7ad6532f54aa8ec9f56c6c1f9baea81f1ce921c172f",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-04-13-36-08-043.jpg",
+    "sha256": "829292bb7e635f17340c79be35aad6e001727fc79b9ed5caad800f7a52303326"
+  },
+  "observed": {
+    "alive_hex": "7",
+    "gpu": "GPU A840 gmu-bootfail fw=4/4",
+    "touch": "TOUCH T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0",
+    "memory": "GMUM E=3 n=11 pg=167 cb=20 hw=167/167 sid=5 on=1",
+    "boot": "GMUB s=2/74 fw=0 h=0 ack=0 d=0 e=0 rst=1 at=3d8ec18 v=7f"
+  },
+  "findings": {
+    "nc_arena_clear_copy_and_hfi_preparation_completed": true,
+    "all_167_page_translations_and_retained_sid5_passed": true,
+    "clock_memory_and_polling_gic_preconditions_passed": true,
+    "ao_mask_word": "0x23b06",
+    "ao_mask_physical": "0x03d8ec18",
+    "ao_mask_written": "0xffffffff",
+    "ao_mask_readback": "0x7f",
+    "run134_requires_reserved_bits_to_echo_full_write": true,
+    "false_full32_readback_refusal_before_cm3_release": true,
+    "cm3_released": false,
+    "fw_ready_confirmed": false,
+    "hfi_roundtrip_confirmed": false,
+    "new_panic_observed": false
+  },
+  "phone_operated_by_agent": false,
+  "hardware_tested_by_user": true
+}

@@ -1,0 +1,122 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -120,6 +120,7 @@
+ 
+ #include <libkern/libkern.h>
+ #include <libkern/crypto/sha2.h>
++#include "GpuProbeLaunch.h"
+ #include <security/audit/audit.h>
+ 
+ #include <ipc/ipc_types.h>
+@@ -1347,6 +1348,7 @@
+ 	boot_progress_process_stage(proc_getpid(p),p->p_name,"exec load_machfile enter");
+ 	lret = load_machfile(imgp, mach_header, thread, &map, &load_result);
+ 	boot_progress_process_stage(proc_getpid(p),p->p_name,"exec load_machfile returned");
++	fairlady_gpu_probe_exec_status(imgp, 17, load_return_to_errno(lret));
+ 	if (lret != LOAD_SUCCESS) {
+ 		error = load_return_to_errno(lret);
+ 
+@@ -2238,6 +2240,15 @@
+ 		goto bad_notrans;
+ 	}
+ 
++	const char *owner_probe = fairlady_gpu_probe_target(excpath, imgp);
++	if (owner_probe) {
++		exec_reset_save_path(imgp);
++		error = exec_save_path(imgp, CAST_USER_ADDR_T(owner_probe), UIO_SYSSPACE, &excpath);
++		if (error) {
++			goto bad_notrans;
++		}
++	}
++
+ 	/* Use excpath, which contains the copyin-ed exec path */
+ 	DTRACE_PROC1(exec, uintptr_t, excpath);
+ 
+@@ -2248,6 +2259,7 @@
+ 
+ again:
+ 	error = namei(ndp);
++	fairlady_gpu_probe_exec_status(imgp, 10, error);
+ 	if (error) {
+ 		if (error == ERESTART) {
+ 			error = EINTR;
+@@ -2277,6 +2289,7 @@
+ 	}
+ 
+ 	error = exec_check_permissions(imgp);
++	fairlady_gpu_probe_exec_status(imgp, 16, error);
+ 	if (error) {
+ 		goto bad;
+ 	}
+@@ -2308,6 +2321,7 @@
+ 	error = -1;
+ 	for (i = 0; error == -1 && execsw[i].ex_imgact != NULL; i++) {
+ 		error = (*execsw[i].ex_imgact)(imgp);
++		if (error >= 0) fairlady_gpu_probe_exec_status(imgp, 15, error);
+ 
+ 		switch (error) {
+ 		/* case -1: not claimed: continue */
+@@ -2384,6 +2398,7 @@
+ 	proc_transend(p, 0);
+ 
+ bad_notrans:
++	fairlady_gpu_probe_exec_status(imgp, 1, error);
+ 	if (imgp->ip_strings) {
+ 		execargs_free(imgp);
+ 	}
+@@ -6502,7 +6517,9 @@
+ 	VATTR_WANTED(vap, va_fsid64);
+ 	VATTR_WANTED(vap, va_fileid);
+ 	VATTR_WANTED(vap, va_data_size);
+-	if ((error = vnode_getattr(vp, vap, imgp->ip_vfs_context)) != 0) {
++	error = vnode_getattr(vp, vap, imgp->ip_vfs_context);
++	fairlady_gpu_probe_exec_status(imgp, 11, error);
++	if (error != 0) {
+ 		return error;
+ 	}
+ 
+@@ -6545,6 +6562,7 @@
+ 
+ #if CONFIG_MACF
+ 	error = mac_vnode_check_exec(imgp->ip_vfs_context, vp, imgp);
++	fairlady_gpu_probe_exec_status(imgp, 12, error);
+ 	if (error) {
+ 		return error;
+ 	}
+@@ -6556,7 +6574,9 @@
+ 	if (p->p_lflag & P_LTRACED) {
+ 		action |= KAUTH_VNODE_READ_DATA;
+ 	}
+-	if ((error = vnode_authorize(vp, NULL, action, imgp->ip_vfs_context)) != 0) {
++	error = vnode_authorize(vp, NULL, action, imgp->ip_vfs_context);
++	fairlady_gpu_probe_exec_status(imgp, 13, error);
++	if (error != 0) {
+ 		return error;
+ 	}
+ 
+@@ -8670,9 +8690,16 @@
+ 		goto done;
+ 	}
+ 
++	if ((error = fairlady_gpu_probe_launch_policy(imgp)) != 0) {
++		signature_failure_reason = os_reason_create(OS_REASON_EXEC, EXEC_EXIT_REASON_SECURITY_POLICY);
++		goto done;
++	}
++
+ 	/* call the launch constraints hook */
+ 	os_reason_t launch_constraint_reason;
+-	if ((error = mac_proc_check_launch_constraints(p, imgp, &launch_constraint_reason)) != 0) {
++	error = mac_proc_check_launch_constraints(p, imgp, &launch_constraint_reason);
++	fairlady_gpu_probe_exec_status(imgp, 3, error);
++	if (error != 0) {
+ 		signature_failure_reason = launch_constraint_reason;
+ 		goto done;
+ 	}
+@@ -8837,6 +8864,7 @@
+ 		}
+ 	}
+ 
++	fairlady_gpu_probe_exec_status(imgp, 4, error);
+ 	if (0 == error) {
+ 		/* The process's code signature related properties are
+ 		 * fully set up, so this is an opportune moment to log

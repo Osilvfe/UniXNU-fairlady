@@ -1,0 +1,212 @@
+diff --git a/NativeUfs.cpp b/NativeUfs.cpp
+index bdf3df5..882b900 100644
+--- a/NativeUfs.cpp
++++ b/NativeUfs.cpp
+@@ -29,6 +29,7 @@ extern const uint8_t verified_root_key[];
+ #include <libkern/libkern.h>
+ #include <pexpert/pexpert.h>
+ #include <kern/debug.h>
++extern "C" int fairlady_regression_enabled(void);
+ #include "GccUfs.h"
+ #include "RootDiagnostics.h"
+ #include "TransferPoll.h"
+@@ -281,7 +282,7 @@ static void zero32 (void *start, size_t length)
+ static void smmuBypassStream (uint16_t stream, OSSharedPtr<IOMemoryMap> &keep, uint32_t *report,
+                               uint64_t dma, uint64_t bytes)
+ {
+-  uintptr_t smmu = mapPhys (0x15000000ULL, 0xd0000, keep);
++  uintptr_t smmu = mapPhys (0x15000000ULL, 0x100000, keep);
+   if (!smmu) {
+     panic ("NATIVE_UFS smmu: map failed");
+   }
+@@ -755,14 +756,14 @@ void NativeUfs::inspectSmmu (void)
+ void NativeUfs::inspectContextBanks (void)
+ {
+   OSSharedPtr<IOMemoryMap> map;
+-  uintptr_t smmu = mapPhys (0x15000000ULL, 0xd0000, map);
++  uintptr_t smmu = mapPhys (0x15000000ULL, 0x100000, map);
+   if (!smmu) {
+     panic ("NATIVE_UFS cb: map failed");
+   }
+   uint32_t idr1 = read32 (smmu, 0x24);
+   unsigned numCb = idr1 & 0xff;
+   unsigned globalPages = 1U << (((idr1 >> 28) & 7) + 1);
+-  if (globalPages > 128 || numCb > 128 || (globalPages + numCb) * 0x1000 > 0xd0000) {
++  if (globalPages > 128 || numCb > 128 || (globalPages + numCb) * 0x1000 > 0x100000) {
+     panic ("NATIVE_UFS cb: unexpected geometry idr1=%08x", idr1);
+   }
+   unsigned cbarZero = 0, sctlrZero = 0, mSet = 0, bothZero = 0;
+@@ -1306,11 +1307,13 @@ bool NativeUfsBlock::configure (const char *name, uint64_t absoluteOffset, uint6
+ #endif
+ }
+ 
++volatile uint64_t native_ufs_read_ticks = 0;
++static inline uint64_t timerTicks (void) {uint64_t v; __asm__ volatile ("isb\n\tmrs %0, cntpct_el0" : "=r" (v)); return v;}
++
+ #if defined(NATIVE_VERIFIED_BLOCK) && NATIVE_VERIFIED_BLOCK
+ volatile uint64_t native_ufs_verified_blocks = 0;
+ // Time spent hashing/verifying and reading from the UFS transport, in generic-timer ticks (diagnostic only).
+-volatile uint64_t native_ufs_verify_ticks = 0, native_ufs_read_ticks = 0;
+-static inline uint64_t timerTicks (void) {uint64_t v; __asm__ volatile ("isb\n\tmrs %0, cntpct_el0" : "=r" (v)); return v;}
++volatile uint64_t native_ufs_verify_ticks = 0;
+ volatile uint32_t native_ufs_integrity_failures = 0;
+ 
+ bool NativeUfsBlock::configureVerification ()
+@@ -1876,7 +1879,8 @@ bool NativeUfs::startRoot (IOService *provider)
+                      layout->gptHeaderCrc, layout->gptEntriesCrc, layout->gptEntryCount };
+   const char *names[4] = {};
+   for (unsigned i = 0; i < layout->windows; ++i) names[i] = layout->window[i].name;
+-  if (!ufsBuildRootPlan (names, layout->windows, gPublicationPlan)) {
++  bool regression = fairlady_regression_enabled ();
++  if (!regression && !ufsBuildRootPlan (names, layout->windows, gPublicationPlan)) {
+     rootDiagnosticFailure ("root windows require distinct OS and SystemOS");
+     IOFree (layout, sizeof (RootLayout));
+     return false;
+@@ -1940,6 +1944,26 @@ bool NativeUfs::startRoot (IOService *provider)
+     }
+     void discard (unsigned index) { discardPendingWindow (index); }
+   } operations = { this, layout };
++  if (regression) {
++    for (unsigned index = 0; index < layout->windows; ++index) {
++      if (!operations.prepare (index)) {
++        ufsDiscardPrepared (operations, index + 1);
++        IOFree (layout, sizeof (RootLayout));
++        return false;
++      }
++    }
++    for (unsigned index = 0; index < layout->windows; ++index) {
++      if (!gPendingDevice[index]->start (this)) {
++        for (unsigned pending = index; pending < layout->windows; ++pending) operations.discard (pending);
++        IOFree (layout, sizeof (RootLayout));
++        return false;
++      }
++      ++native_ufs_blocks_published;
++      IOLog ("[RUN37] published read-only %s\n", layout->window[index].name);
++    }
++    IOFree (layout, sizeof (RootLayout));
++    return true;
++  }
+   UfsRootPublicationResult result = ufsPrepareRootWindows (operations, layout->windows);
+   IOFree (layout, sizeof (RootLayout));
+   if (result.phase != UfsRootPhase::Complete) {
+diff --git a/RootLayout.h b/RootLayout.h
+index 4a596c8..86a86af 100644
+--- a/RootLayout.h
++++ b/RootLayout.h
+@@ -103,8 +103,9 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+     *why = "GPT entries CRC";
+     return false;
+   }
+-  static const char wanted[] = "userdata";
+-  bool found = false;
++  static const char wantedUnixnu[] = "unixnu";
++  bool foundUnixnu = false;
++  uint64_t unixnuFirst = 0, unixnuLast = 0;
+   for (uint32_t index = 0; index < count; index++) {
+     const uint8_t *entry = gScratch + index * 128;
+     if (!rootEntryUsed (entry)) continue;
+@@ -120,25 +121,28 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+         return false;
+       }
+     }
+-    bool match = true;
+-    for (unsigned c = 0; c < sizeof (wanted); c++) {
+-      if (entry[56 + 2 * c] != static_cast<uint8_t> (wanted[c]) || entry[57 + 2 * c] != 0) {
+-        match = false;
++    bool matchUnixnu = true;
++    for (unsigned c = 0; c < sizeof (wantedUnixnu); c++) {
++      if (entry[56 + 2 * c] != static_cast<uint8_t> (wantedUnixnu[c]) || entry[57 + 2 * c] != 0) {
++        matchUnixnu = false;
+         break;
+       }
+     }
+-    if (match) {
+-      if (found) {
+-        *why = "duplicate userdata partition";
++    if (matchUnixnu) {
++      if (foundUnixnu) {
++        *why = "duplicate unixnu partition";
+         return false;
+       }
+-      layout->userdataFirst = le64 (entry + 32);
+-      layout->userdataLast = le64 (entry + 40);
+-      found = true;
++      unixnuFirst = entryFirst;
++      unixnuLast = entryLast;
++      foundUnixnu = true;
+     }
+   }
+-  if (!found || layout->userdataLast < layout->userdataFirst) {
+-    *why = "no userdata partition";
++  if (foundUnixnu) {
++    layout->userdataFirst = unixnuFirst;
++    layout->userdataLast = unixnuLast;
++  } else {
++    *why = "dedicated unixnu partition missing; refusing Android userdata";
+     return false;
+   }
+   gRootDiagnostic.first = layout->userdataFirst;
+diff --git a/SmmuTakeover.h b/SmmuTakeover.h
+index c30f5a9..66f6c0f 100644
+--- a/SmmuTakeover.h
++++ b/SmmuTakeover.h
+@@ -37,7 +37,7 @@ static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes
+   unsigned banks = idr1 & 255;
+   p.pages = 1U << (((idr1 >> 28) & 7) + 1);
+   if ((idr1 >> 31) || !count || p.pages > 128 || banks < 2 || banks > 128 ||
+-      (p.pages + banks) * 4096 > 0xd0000) {
++      (p.pages + banks) * 4096 > 0x100000) {
+     p.error = "unsupported SMMU geometry"; return p;
+   }
+   if (count > 128) count = 128; // Firmware's reliably accessible groups only.
+@@ -47,7 +47,7 @@ static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes
+   for (unsigned i = 0; i < count; ++i) {
+     uint32_t smr = read(0x800 + 4 * i);
+     if (!(smr & 0x80000000U)) {
+-      if (!p.reuse) p.slot = i;
++      if (!matches) p.slot = i;
+       continue;
+     }
+     uint32_t s2cr = read(0xc00 + 4 * i);
+@@ -56,11 +56,12 @@ static UfsSmmuPlan planUfsSmmuBank(uint16_t stream, uint64_t dma, uint64_t bytes
+     bool ourBank = ((s2cr >> 16) & 3) == 0 && (s2cr & 255) == p.bank;
+     if (match) {
+       ++matches;
+-      if (matches > 1 || mask || !ourBank) {
++      if (matches > 1 || mask) {
+         p.slot = i; p.smr = smr; p.s2cr = s2cr;
+         p.error = "conflicting UFS stream mapping"; return p;
+       }
+-      p.reuse = true; p.slot = i;
++      p.slot = i;
++      p.reuse = ourBank;
+     } else if (ourBank) {
+       p.slot = i; p.smr = smr; p.s2cr = s2cr;
+       p.error = "reserved context bank already used"; return p;
+diff --git a/tests/RootLayout.cpp b/tests/RootLayout.cpp
+index fde4ba0..b0ef702 100644
+--- a/tests/RootLayout.cpp
++++ b/tests/RootLayout.cpp
+@@ -39,7 +39,7 @@ static void fixture() {
+   put64(header+24,1);put64(header+32,511);put64(header+40,6);put64(header+48,506);
+   put64(header+72,2);put32(header+80,32);put32(header+84,128);
+   entries[0]=1; entries[16]=2;put64(entries+32,8);put64(entries+40,506);
+-  for(unsigned i=0;i<8;++i)entries[56+2*i]="userdata"[i];
++  for(unsigned i=0;i<6;++i)entries[56+2*i]="unixnu"[i];
+   memcpy(manifest,"SHNGROOT",8);put32(manifest+8,1);put32(manifest+12,2);put64(manifest+16,65536);
+   for(unsigned i=0;i<2;++i) {
+     uint8_t *e=manifest+24+i*128;strcpy(reinterpret_cast<char *>(e),i?"SystemOS":"OS");
+@@ -56,6 +56,13 @@ static void expect(const std::function<void()> &change,bool gpt,uint32_t status,
+ int main(int argc,char **argv) {
+   assert(rootCrc32(reinterpret_cast<const uint8_t *>("123456789"),9)==0xcbf43926);
+   expect([]{},true,0);
++  fixture();
++  memset(entries+56,0,72);
++  for(unsigned index=0;index<8;++index)entries[56+2*index]="userdata"[index];
++  checksums();
++  RootLayout protectedLayout; const char *protectedReason=nullptr;
++  assert(!findRootLayout(&protectedLayout,&protectedReason) && reads==2);
++  assert(strstr(protectedReason,"refusing Android userdata"));
+   expect([]{header[16]^=1;},false,0,false);
+   expect([]{entries[16]^=1;},false,0,false);
+   expect([]{put32(header+12,4097);},false,0);

@@ -1,0 +1,63 @@
+{
+  "run": 99,
+  "build": "21H461",
+  "manual_transcription": true,
+  "photo_directory": "out/current/run99/analysis/video-1514",
+  "video_path": "/home/osilvfe/Downloads/2026-10-30-15-14-40-420.mp4",
+  "video_duration_seconds": 123.191033,
+  "video_sha256": "eed7ab9b49253582646e667c43711d2d27042c29749e59239ba7b6798e179277",
+  "cache_slide": "0x1df58000",
+  "pids": {"PD": 131, "NE": 119, "CD": 37},
+  "photos": [
+    {"name": "frame-5.png", "video_second": 5, "alive_hex": "2b", "generation": 9},
+    {"name": "frame-45.png", "video_second": 45, "alive_hex": "51", "generation": 17},
+    {"name": "frame-50.png", "video_second": 50, "alive_hex": "56", "generation": 17},
+    {"name": "frame-55.png", "video_second": 55, "alive_hex": "5b", "generation": 17},
+    {"name": "frame-60.png", "video_second": 60, "alive_hex": "60", "generation": 17},
+    {"name": "frame-85.png", "video_second": 85, "alive_hex": "78", "generation": 25},
+    {"name": "frame-90.png", "video_second": 90, "alive_hex": "7d", "generation": 25},
+    {"name": "frame-95.png", "video_second": 95, "alive_hex": "82", "generation": 25},
+    {"name": "frame-100.png", "video_second": 100, "alive_hex": "87", "generation": 25},
+    {"name": "frame-120.png", "video_second": 120, "alive_hex": "9a", "generation": 29}
+  ],
+  "observations": {
+    "handoff_memory_mib": 4096, "kernel_memory_mib": 4096,
+    "copy_count": 0, "retire_count": 0, "sample_count": 0,
+    "data_state": 4, "data_error": 0, "initial_var_entries": 205,
+    "physical_data_write": false, "observed_lsd_io_failures": 0,
+    "visible_panic_in_indexed_frames": false,
+    "profiled_and_configd_main_loop_stacks_differ_from_previous_waits": true,
+    "configd_main_gethostuuid_not_observed_in_indexed_frames": true,
+    "platform_uuid_value_not_read_from_hardware": true,
+    "var_available_kib_at_second_120": 828164, "var_total_kib": 1048576,
+    "io_writes_at_second_120": 3838, "io_bytes_hex_at_second_120": "1e57e7c", "io_syncs_at_second_120": 25,
+    "abi17_rpc_hex_at_second_120": "18", "abi17_selector_hex": "50", "abi17_return_hex": "e00002c7"
+  },
+  "stack_pages": [
+    {"photo": "frame-45.png", "role": "PD", "generation": 17, "page": 0, "frame_count": 9, "syscall": -47, "unwind_error": 3, "addresses": ["1e96dc1b0", "1e96dbfb8", "1a5e19a6c", "1a5e190dc"]},
+    {"photo": "frame-50.png", "role": "PD", "generation": 17, "page": 4, "frame_count": 9, "syscall": -47, "unwind_error": 3, "addresses": ["1a5e187d0", "1a4e33368", "1a4e33254", "100f2b17c"]},
+    {"photo": "frame-55.png", "role": "PD", "generation": 17, "page": 8, "frame_count": 9, "syscall": -47, "unwind_error": 3, "addresses": ["1c73b6228"]},
+    {"photo": "frame-45.png", "role": "NE", "generation": 17, "page": 0, "frame_count": 9, "syscall": -47, "unwind_error": 3, "addresses": ["1e96dc1b0", "1e96dbfb8", "1a5e19a6c", "1a5e190dc"]},
+    {"photo": "frame-50.png", "role": "NE", "generation": 17, "page": 4, "frame_count": 9, "syscall": -47, "unwind_error": 3, "addresses": ["1a5e187d0", "1a4e33368", "1a4e33254", "1013d7194"]},
+    {"photo": "frame-55.png", "role": "NE", "generation": 17, "page": 8, "frame_count": 9, "syscall": -47, "unwind_error": 3, "addresses": ["1c73b6228"]},
+    {"photo": "frame-45.png", "role": "NW1", "generation": 17, "page": 0, "frame_count": 16, "syscall": -47, "addresses": ["1e96dc1b0", "1e96dbfb8", "1ad4e1538", "1ad4e18d4"]},
+    {"photo": "frame-50.png", "role": "NW1", "generation": 17, "page": 4, "frame_count": 16, "syscall": -47, "addresses": ["1fb5cbdf0", "1a4dd8d10", "1a4dd5528", "1a4e44b10"]},
+    {"photo": "frame-55.png", "role": "NW1", "generation": 17, "page": 8, "frame_count": 16, "syscall": -47, "addresses": ["1a4e447cc", "1a5c2bc44", "1a5be52d4", "1a5be4eb8"]},
+    {"photo": "frame-60.png", "role": "NW1", "generation": 17, "page": 12, "frame_count": 16, "syscall": -47, "addresses": ["1a5c7d3d0", "1a5c7d32c", "1a5c02f88", "1a5c02b8c"]},
+    {"photo": "frame-85.png", "role": "CD", "generation": 25, "page": 0, "frame_count": 8, "syscall": -47, "unwind_error": 3, "addresses": ["1e96dc1b0", "1e96dbfb8", "1a5e19a6c", "1a5e190dc"]},
+    {"photo": "frame-90.png", "role": "CD", "generation": 25, "page": 4, "frame_count": 8, "syscall": -47, "unwind_error": 3, "addresses": ["1a5e187d0", "1a5e82348", "100fac91c", "1c73b6228"]},
+    {"photo": "frame-85.png", "role": "PW1", "generation": 25, "page": 0, "frame_count": 12, "syscall": 29, "addresses": ["1fdd350b8", "1fdd35e5c", "1fdd38908", "100faa1b0"]},
+    {"photo": "frame-90.png", "role": "PW1", "generation": 25, "page": 4, "frame_count": 12, "syscall": 29, "addresses": ["1ad50dc9c", "1ad50ecc0", "1ad4ea8f8", "1ad4eb374"]},
+    {"photo": "frame-95.png", "role": "PW1", "generation": 25, "page": 8, "frame_count": 12, "syscall": 29, "addresses": ["1ad4f4a34", "1ad4f4338", "1fb57a534", "1fb577ccc"]},
+    {"photo": "frame-85.png", "role": "NW2", "generation": 25, "page": 0, "frame_count": 12, "syscall": 5, "addresses": ["1b03bb464", "1be7a4c1c", "1be774a0c", "1be7746fc"]},
+    {"photo": "frame-90.png", "role": "NW2", "generation": 25, "page": 4, "frame_count": 12, "syscall": 5, "addresses": ["1ad50dc9c", "1ad50ecc0", "1ad4ea8f8", "1ad4eb374"]},
+    {"photo": "frame-95.png", "role": "NW2", "generation": 25, "page": 8, "frame_count": 12, "syscall": 5, "addresses": ["1ad4f4a34", "1ad4f4338", "1fb57a534", "1fb577ccc"]}
+  ],
+  "limitations": [
+    "Main loops are not proof that every service worker or synchronous client request has completed.",
+    "The original UUID blockage and profiled main wait are not observed in these qualified stacks; the actual UUID value was not sampled.",
+    "SpringBoard/backboardd were not selected in Run99; their current wait is unknown.",
+    "Different roles are not sampled atomically; executable frames remain unresolved and nearest symbols do not verify function bounds.",
+    "No first frame, seeding completion or permanent deadlock has been demonstrated."
+  ]
+}

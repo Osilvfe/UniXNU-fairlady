@@ -1,0 +1,16 @@
+{
+  "tested_round": "run207",
+  "source_photo": "/home/osilvfe/Downloads/2026-11-08-23-20-56-821.jpg",
+  "archived_photo": "out/current/run208/analysis/hardware/run207-20261108-2320.jpg",
+  "photo_sha256": "49edc797f69e6d149b702086576e0dd0024217ac84d09d7cb9799e74fad415d9",
+  "GPUR": "M=6501 E=0 b=70d90001 op=5/e00002c7 q=0/0 r=0 cm=5/5/0 kg=3",
+  "interpretation": [
+    "The previous 709b0002 rejection is no longer the first rejection.",
+    "70d90001 is canonical CP_BARRIER opcode59 with one payload word; pinned A8xx query code emits exactly payload1 after WFI.",
+    "Method5 returns kIOReturnUnsupported before Native hardware submission; q0/0 does not qualify GPU execution.",
+    "Full pinned source audit also identified missing readonly A8xx pipeline counter range, 9-word memory arithmetic and other compute/render helpers.",
+    "Run208 adds explicit packet dispatch and whole-batch fail-closed error collection; full Vulkan/GPU execution remains hardware-pending."
+  ],
+  "candidate_round": "run208",
+  "candidate_hardware_tested": false
+}

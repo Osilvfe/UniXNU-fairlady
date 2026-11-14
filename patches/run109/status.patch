@@ -1,0 +1,21 @@
+--- a/TouchStart.cpp
++++ b/TouchStart.cpp
+@@ -9,6 +9,7 @@
+ extern volatile int native_owner_data_stage, native_owner_data_status;
+ extern volatile uint32_t fairlady_keys_stage, fairlady_touch_reports, fairlady_touch_sample;
+ extern volatile uint32_t fairlady_touch_bound, fairlady_touch_header;
++extern volatile uint32_t fairlady_touch_frames, fairlady_touch_corrupt, fairlady_touch_version, fairlady_touch_command;
+ extern volatile int32_t fairlady_touch_result;
+ extern const char *volatile fairlady_touch_phase;
+ IOService *fairlady_touch_allocate(void);
+@@ -55,7 +56,8 @@
+ 
+ extern "C" void fairlady_touch_progress_line(char *buffer, size_t capacity)
+ {
+-    snprintf(buffer, capacity, "TOUCH %s r=%x v=%x n=%u b=%x h=%x", fairlady_touch_phase,
++    snprintf(buffer, capacity, "TOUCH T%u/%02x %s r=%x v=%x n=%u f=%u b=%x e=%u",
++        fairlady_touch_version, fairlady_touch_command, fairlady_touch_phase,
+         (unsigned)fairlady_touch_result, fairlady_touch_sample, fairlady_touch_reports,
+-        fairlady_touch_bound, fairlady_touch_header);
++        fairlady_touch_frames, fairlady_touch_bound, fairlady_touch_corrupt);
+ }

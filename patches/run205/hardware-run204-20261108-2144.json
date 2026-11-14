@@ -1,0 +1,20 @@
+{
+  "tested_round": "run204",
+  "photo": "out/current/run205/analysis/hardware/run204-20261108-214406.jpg",
+  "photo_sha256": "6ab13da361bcfb4c7de900fb7d115166241ca2862c7849649091c6be8d50e4c3",
+  "photo_bytes": 5118527,
+  "gpue": "Vulkan(VkResultCode(-5))",
+  "gpur": "M=6501 E=6501 b=0 op=18/0 q=0/0 r=0 cm=0/0/0",
+  "confirmed": [
+    "Run204 shared-BO contract repair did not remove the observed Vulkan -5 failure",
+    "No completed map RPC was recorded by the instrumented IOKit entry",
+    "No Native shader submissions or retirements recorded"
+  ],
+  "not_claimed": [
+    "No map RPC was attempted",
+    "Which lease, IPC, VM, address or length check failed",
+    "Shared BO allocation itself was exercised or passed",
+    "Vulkan device or GPU rendering passed"
+  ],
+  "released_run204_image_sources_and_archive_modified": false
+}

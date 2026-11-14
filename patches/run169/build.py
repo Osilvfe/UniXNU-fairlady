@@ -1,0 +1,143 @@
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+
+
+DEVICE = Path(__file__).resolve().parents[2]
+PATCHES = Path(__file__).resolve().parent
+CURRENT = DEVICE / 'out/current/run169'
+ANALYSIS = CURRENT / 'analysis'
+OUTPUT = CURRENT / 'build/fairlady'
+PREVIOUS = DEVICE / 'out/current/run168'
+BOOT = DEVICE / 'artifacts/current/run169/UniXNU-fairlady-run169-async-fault-boot.img'
+SDK_OBJECTS = DEVICE / 'out/build-support/xnu-sdk/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837'
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def command(name, arguments, cwd=DEVICE):
+    (ANALYSIS / (name + '-command.json')).write_text(json.dumps(arguments, indent=2) + '\n')
+    with (ANALYSIS / (name + '.log')).open('wb') as stream:
+        subprocess.run(arguments, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, check=True)
+    print(name + ' passed', flush=True)
+
+
+def main():
+    if BOOT.exists() or (OUTPUT / 'kernel/kernel.macho').exists():
+        raise ValueError('Refuse to overwrite Run169 release')
+    os.environ.update(json.loads((DEVICE / 'out/build-support/run92/environment.json').read_text()))
+    os.environ['TMPDIR'] = str(CURRENT)
+    ANALYSIS.mkdir(parents=True, exist_ok=True)
+    (OUTPUT / 'kernel').mkdir(parents=True, exist_ok=True)
+    BOOT.parent.mkdir(parents=True, exist_ok=True)
+    before = json.loads((PREVIOUS / 'analysis/source-build.json').read_text())
+    assert digest(PREVIOUS / 'build/fairlady/kernel/kernel.macho') == before['source_kernel_sha256']
+    assert digest(DEVICE / 'artifacts/current/run168/UniXNU-fairlady-run168-raw-fault-watch-boot.img') == '6984554323d24bd36bc204f4cce0540264967196d49a2f9d40b10d8b2bfd76f6'
+    for filename, expected in before['source_sha256'].items():
+        assert digest(DEVICE / filename) == expected, filename
+    for folder in ('adt', 'owner-policy', 'data', 'initial-var', 'boot-progress', 'gpu'):
+        shutil.copytree(PREVIOUS / 'build/fairlady' / folder, OUTPUT / folder, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns('*.o', '*.a', '__pycache__'))
+    for folder, patch in (('boot-progress', 'console-banner.patch'),):
+        command(patch, ['git', 'apply', '--directory=' + str((OUTPUT / folder).relative_to(DEVICE)), str(PATCHES / patch)])
+    for source in PATCHES.iterdir():
+        if source.suffix in ('.h', '.cpp') and not source.name.endswith('-test.cpp'):
+            shutil.copy2(source, OUTPUT / 'gpu' / source.name)
+    for filename in ('GpuZap.o', 'GpuSecureMemory.o'):
+        shutil.copy2(PREVIOUS / 'build/fairlady/gpu' / filename, OUTPUT / 'gpu' / filename)
+    for name, filename, language, subsystem in (
+            ('gmu-memory', 'gpu/GmuMemory.cpp', '-xc++', 'iokit'),
+            ('gmu-boot', 'gpu/GmuBoot.cpp', '-xc++', 'iokit'),
+            ('gpu-start', 'gpu/GpuStart.cpp', '-xc++', 'iokit'),
+            ('console', 'boot-progress/BootProgress.c', '-xc', 'osfmk')):
+        recipe = next(DEVICE / 'out/current' / tag / 'analysis' / (name + '-compile-command.json')
+                      for tag in ('run168', 'run165', 'run164', 'run160')
+                      if (DEVICE / 'out/current' / tag / 'analysis' / (name + '-compile-command.json')).exists())
+        arguments = json.loads(recipe.read_text())
+        source = OUTPUT / filename
+        arguments[arguments.index(language) + 1] = str(source)
+        arguments[arguments.index('-o') + 1] = str(source.with_suffix('.o'))
+        arguments += ['-I' + str(OUTPUT / 'gpu'), '-I' + str(OUTPUT / 'boot-progress')]
+        command(name + '-compile', arguments, SDK_OBJECTS / subsystem / 'DEVELOPMENT')
+    for folder, archive, objects in (
+            ('gpu', 'libFairladyGpu.a', ('GmuMemory.o', 'GmuBoot.o', 'GpuStart.o')),
+            ('boot-progress', 'libBootProgress.a', ('BootProgress.o',))):
+        target = OUTPUT / folder / archive
+        shutil.copy2(PREVIOUS / 'build/fairlady' / folder / archive, target)
+        command(folder + '-archive', ['xcrun', 'ar', 'rcs', str(target)] + [str(OUTPUT / folder / name) for name in objects])
+    filelist = OUTPUT / 'kernel/link.filelist'
+    filelist.write_bytes((PREVIOUS / 'build/fairlady/kernel/link.filelist').read_bytes())
+    arguments = json.loads((PREVIOUS / 'analysis/kernel-link-command.json').read_text())
+    arguments[arguments.index('-filelist') + 1] = str(filelist)
+    arguments[arguments.index('-o') + 1] = str(OUTPUT / 'kernel/kernel.macho')
+    for folder, archive in (('gpu', 'libFairladyGpu.a'), ('boot-progress', 'libBootProgress.a')):
+        old = '-Wl,-force_load,' + str(PREVIOUS / 'build/fairlady' / folder / archive)
+        assert arguments.count(old) == 1
+        arguments[arguments.index(old)] = '-Wl,-force_load,' + str(OUTPUT / folder / archive)
+    reused = set(filelist.read_text().splitlines())
+    for argument in arguments:
+        if argument.startswith('-Wl,-force_load,'):
+            path = Path(argument.split('-Wl,-force_load,', 1)[1])
+            if OUTPUT not in path.parents:
+                reused.add(str(path))
+        elif argument.endswith(('.o', '.a')) and Path(argument).is_absolute():
+            reused.add(argument)
+    hashes = {name: digest(Path(name)) for name in sorted(reused)}
+    command('kernel-link', arguments, SDK_OBJECTS)
+    assert hashes == {name: digest(Path(name)) for name in hashes}
+    sources = {path for folder in (OUTPUT, PATCHES, DEVICE / 'patches/run163', DEVICE / 'patches/run162', DEVICE / 'patches/run161') for path in folder.rglob('*')
+               if path.is_file() and '__pycache__' not in path.parts and path.suffix in ('.c', '.cpp', '.h', '.py', '.S', '.patch')}
+    report = dict(full_source_kernel_relink=True, binary_patching=False, build='21H461',
+        changed_objects=['BootProgress.o', 'GmuMemory.o', 'GmuBoot.o', 'GpuStart.o'],
+        raw_notification_dmb_only=True, hfi_nc_shared_fences_dmb=True,
+        notification_checkpoint_defers_framebuffer_repaint=True, raw_wait_probes_sid0_sid2_sid5=True,
+        raw_pending_failure_never_resets_cm3=True, memory_policy_and_permissions_unchanged=True,
+        gpu_globals_in_ttbr1=True, gpu_wire_address_bits=49, gpu_global_base=0x1ff8000000000,
+        gpu_lower_empty_root=True, gpu_no_low_global_aliases=True,
+        gpu_virtual_alignment_independent_of_physical_arena_offset=True,
+        gpu_input_bits_limit=39, gpu_and_secure_geometry_shared=True, gmu_input_bits=32,
+        baseline_manifest='out/current/run168/analysis/source-build.json', baseline_manifest_sha256=digest(PREVIOUS / 'analysis/source-build.json'),
+        reused_gpu_archive_sha256=digest(PREVIOUS / 'build/fairlady/gpu/libFairladyGpu.a'),
+        gpu_secure_metadata_bridge_enabled=True, gpu_secure_ownership_calls_enabled=True,
+        gpu_secure_data_bytes=0x13f000, gpu_secure_data_owner='CP_PIXEL RW',
+        gpu_secure_table_owners=['HLOS RW', 'CP_PIXEL RO'], gpu_secure_sid=2,
+        gpu_secure_bank_selection='unused bank >=2 and no existing SID2 match',
+        gpu_secure_domain_activation_enabled=True, gpu_secure_fsr_fault_mask='0xc00001fe',
+        raw_async_cm3_fault_detection=True, raw_queue_wait_bounded=True, first_fault_immediate_immutable_publication=True,
+        gpu_secure_preflight_only=False, gpu_gmu_start_enabled=True, gpu_hfi_start_enabled=True,
+        gpu_hwsched_enabled=True, gpu_aqe_enabled=True, gpu_secure_csw_gpu_address=0xf0000000,
+        gpu_trusted_base=0xf0000000, gpu_trusted_bytes=0x10000000,
+        gpu_trusted_window_unchanged=True, gpu_trusted_readback_before_raw=True,
+        gpu_sqe_write_enabled=True, gpu_sqe_control_cpu_write_enabled=False, gpu_cp_start_enabled=True,
+        gpu_hfi_raw_commands_enabled=True, gpu_ap_ring_enabled=False, gpu_acceleration_enabled=False,
+        gpu_zap_authentication_enabled=True, gpu_zap_metadata_bridge_registered=False,
+        gpu_zap_metadata_noncacheable=True, gpu_signatures_bypassed=False,
+        gpu_secure_hfi_request_enabled=True, physical_disk_write_enabled=False,
+        cm3_held_in_reset=False, cpu_framebuffer_unchanged=True, touch_unchanged=True,
+        owned_memory_bytes=4 * 1024**3, ram_data_bytes=1024**3, initial_var_entries=208, hud_rows=6,
+        source_kernel_sha256=digest(OUTPUT / 'kernel/kernel.macho'),
+        source_sha256={str(path.relative_to(DEVICE)): digest(path) for path in sorted(sources)}, hardware_tested=False)
+    (ANALYSIS / 'source-build.json').write_text(json.dumps(report, indent=2) + '\n')
+    (ANALYSIS / 'reused-link-inputs.json').write_text(json.dumps(hashes, indent=2) + '\n')
+    namespace = {'__file__': str(DEVICE / 'patches/run92/build-image.py'), '__name__': 'run169_pack'}
+    packer = OUTPUT / 'adt/build-image.py'
+    exec(compile(packer.read_text(), str(packer), 'exec'), namespace)
+    identity = runpy.run_path(str(DEVICE / 'patches/run104/build.py'))['IDENTITY']
+    namespace['main'](OUTPUT=OUTPUT, ANALYSIS=ANALYSIS, BOOT_IMAGE=BOOT,
+        prelink_directory=CURRENT / 'prelink', image_directory=CURRENT / 'image',
+        owned_memory_bytes=4 * 1024**3, data_bytes=1024**3, packed_ramdisk=True, platform_identity=identity)
+    for name, expected in report['source_sha256'].items():
+        assert digest(DEVICE / name) == expected, name
+    BOOT.with_name(BOOT.name + '.sha256').write_text(digest(BOOT) + '  ' + BOOT.name + '\n')
+    print(str(BOOT), flush=True)
+
+
+if __name__ == '__main__':
+    main()

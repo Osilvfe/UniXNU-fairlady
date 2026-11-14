@@ -1,0 +1,144 @@
+--- a/UiProcessProbe.c
++++ b/UiProcessProbe.c
+@@ -56,11 +56,15 @@
+ #ifndef XNU_FAIRLADY_UI_MACH_PEER
+ #define XNU_FAIRLADY_UI_MACH_PEER 0
+ #endif
++#ifndef XNU_FAIRLADY_UI_REPLY_PEER
++#define XNU_FAIRLADY_UI_REPLY_PEER 0
++#endif
+ 
+ enum { UI_PROCESSES = XNU_FAIRLADY_UI_ROLE_PROBE ? 6 : 3,
+        UI_FRAMES = XNU_FAIRLADY_LSD_TRACE ? 16 : XNU_FAIRLADY_UI_ROLE_PROBE ? 12 : 8, UI_THREAD_LIMIT = 16 };
+ _Static_assert(!XNU_FAIRLADY_LSD_TRACE || XNU_FAIRLADY_UI_ROLE_PROBE, "LSD mode requires role slots");
+ _Static_assert(!XNU_FAIRLADY_UI_MACH_PEER || (XNU_FAIRLADY_UI_ROLE_PROBE && XNU_FAIRLADY_UI_DISPLAY_CHAIN), "Mach peers require paged role slots");
++_Static_assert(!XNU_FAIRLADY_UI_REPLY_PEER || XNU_FAIRLADY_UI_MACH_PEER, "Reply peers require Mach peers");
+ struct UiProcessState {
+     int pid, parent;
+     unsigned uid, sampled, state, slide, image_error, frame_count, frame_error;
+@@ -72,6 +76,9 @@
+     unsigned mach_remote, peer_error;
+     int peer;
+     char peer_name[16];
++#if XNU_FAIRLADY_UI_REPLY_PEER
++    unsigned mach_receive;
++#endif
+ #endif
+ };
+ 
+@@ -103,6 +110,9 @@
+ static vm_map_t uiMaps[UI_PROCESSES];
+ #if XNU_FAIRLADY_UI_MACH_PEER
+ static ipc_space_t uiSpaces[UI_PROCESSES];
++#if XNU_FAIRLADY_UI_REPLY_PEER
++static thread_t uiThreads[UI_PROCESSES];
++#endif
+ #endif
+ static uint64_t uiImages[UI_PROCESSES];
+ static unsigned uiStarted, uiPublishLock;
+@@ -186,6 +196,9 @@
+ #if XNU_FAIRLADY_UI_MACH_PEER
+             record->mach_options = get_saved_state_reg(registers, 1);
+             record->mach_remote = (unsigned)get_saved_state_reg(registers, 3);
++#if XNU_FAIRLADY_UI_REPLY_PEER
++            record->mach_receive = (unsigned)(get_saved_state_reg(registers, 5) >> 32);
++#endif
+ #endif
+         }
+         thread_unlock(thread);
+@@ -209,6 +222,10 @@
+     if (thread) thread_reference(thread);
+     proc_unlock(process);
+     if (!thread) return 0;
++#if XNU_FAIRLADY_UI_REPLY_PEER
++    uiThreads[index] = thread;
++    thread_reference(thread);
++#endif
+     native_ui_worker = 3;
+     uiCaptureThread(thread, record);
+     task_t task = get_threadtask(thread);
+@@ -250,6 +267,10 @@
+                 candidate.uid = record->uid; candidate.slide = record->slide;
+                 candidate.ordinal = ordinal + 1;
+                 uiDraft[selected] = candidate;
++#if XNU_FAIRLADY_UI_REPLY_PEER
++                uiThreads[selected] = workers[ordinal];
++                thread_reference(workers[ordinal]);
++#endif
+                 uiMaps[selected] = map;
+                 if (map) vm_map_reference(map);
+ #if XNU_FAIRLADY_UI_MACH_PEER
+@@ -271,6 +292,39 @@
+ }
+ 
+ #if XNU_FAIRLADY_UI_MACH_PEER
++#if XNU_FAIRLADY_UI_REPLY_PEER
++static int uiReadReplyPeer(struct UiProcessState *record, ipc_space_t space, thread_t thread)
++{
++    if (!space || !thread || !(record->mach_options & MACH_RCV_MSG) || !record->mach_receive) return 0;
++    ipc_port_t reply = IP_NULL, destination = IP_NULL;
++    if (ipc_port_translate_receive(space, record->mach_receive, &reply) != KERN_SUCCESS) return 0;
++    int pid = 0;
++    if (reply->ip_specialreply && reply->ip_messages.imq_srp_owner_thread == thread) {
++        pid = ipc_special_reply_get_pid_locked(reply);
++        if (pid <= 0 && reply->ip_sync_link_state == PORT_SYNC_LINK_PORT) {
++            destination = reply->ip_sync_inheritor_port;
++            if (IP_VALID(destination)) ip_reference(destination);
++        }
++    }
++    ip_mq_unlock(reply);
++    if (pid > 0) {
++        record->peer = pid;
++        record->peer_error = 6;
++        return 1;
++    }
++    if (IP_VALID(destination)) {
++        pid = ipc_port_get_receiver_task(destination, NULL);
++        ip_release(destination);
++        if (pid > 0) {
++            record->peer = pid;
++            record->peer_error = 7;
++            return 1;
++        }
++    }
++    return 0;
++}
++#endif
++
+ static void uiReadPeer(unsigned index)
+ {
+     struct UiProcessState *record = &uiDraft[index];
+@@ -279,6 +333,9 @@
+     record->peer_error = 1;
+     if (record->pc && record->trap == (uint64_t)-47) {
+         record->peer_error = 2;
++#if XNU_FAIRLADY_UI_REPLY_PEER
++        if (uiReadReplyPeer(record, space, uiThreads[index])) goto complete;
++#endif
+         if (record->mach_remote) {
+             record->peer_error = 3;
+             if (space) {
+@@ -287,12 +344,22 @@
+                 if (ipc_port_translate_send(space, record->mach_remote, &port) == KERN_SUCCESS) {
+                     record->peer = ipc_port_get_receiver_task_locked(port, NULL);
+                     record->peer_error = (record->mach_options & 1) ? 0 : 5;
++#if XNU_FAIRLADY_UI_REPLY_PEER
++                    if (record->peer_error == 5 &&
++                        (record->mach_options & (MACH_RCV_MSG | MACH_RCV_SYNC_WAIT)) == (MACH_RCV_MSG | MACH_RCV_SYNC_WAIT))
++                        record->peer_error = 8;
++#endif
+                     ip_mq_unlock(port);
+-                    if (record->peer > 0) proc_name(record->peer, record->peer_name, sizeof(record->peer_name));
+                 }
+             }
+         }
+     }
++#if XNU_FAIRLADY_UI_REPLY_PEER
++complete:
++    if (uiThreads[index]) thread_deallocate(uiThreads[index]);
++    uiThreads[index] = THREAD_NULL;
++#endif
++    if (record->peer > 0) proc_name(record->peer, record->peer_name, sizeof(record->peer_name));
+     if (space) is_release(space);
+     uiSpaces[index] = IS_NULL;
+ }

@@ -1,0 +1,241 @@
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import struct
+import subprocess
+import tempfile
+
+
+DEVICE = Path(__file__).resolve().parents[2]
+CURRENT = DEVICE / 'out/current/run122'
+PREVIOUS = DEVICE / 'out/current/run113'
+OUTPUT = CURRENT / 'build/fairlady'
+ANALYSIS = CURRENT / 'analysis'
+BOOT = DEVICE / 'artifacts/current/run122/UniXNU-fairlady-run122-gmu-qtb500-boot.img'
+ADRENO = DEVICE.parent / 'NativeAdreno-fairlady'
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def main():
+    os.environ.update(json.loads((DEVICE / 'out/build-support/run92/environment.json').read_text()))
+    unpack = runpy.run_path(str(DEVICE / 'patches/run93/verify.py'))['unpack']
+    template = runpy.run_path(str(DEVICE / 'scripts/build-run39-native4k.py'))
+    pack = runpy.run_path(str(DEVICE / 'scripts/build-run40-source-prelink.py'))
+    baseline, shim, firmware, _, dtb, signature = template['unpack_baseline'](DEVICE / 'artifacts/firmware/run36-boot.img')
+    raw, size, combined, actual_dtb = unpack(BOOT)
+    header = bytearray(raw[:4096]); header[8:12] = baseline[8:12]
+    assert header == baseline[:4096] and actual_dtb == dtb
+    end = pack['align'](4096 + size)
+    assert not any(raw[4096 + size:end]) and raw[end:] == signature
+    prefix = len(shim) + len(firmware)
+    assert combined[:prefix] == shim + firmware
+    old_raw, _, old_combined, _ = unpack(DEVICE / 'artifacts/current/run114/UniXNU-fairlady-run114-gpucc-probe-boot.img')
+    assert digest(old_raw) == 'd0e2d38f4255faff5fb6adebf4cd1b011e3d70287823611e60f3418e3b3a34c6'
+    kernel = (CURRENT / 'prelink/kernel.prelinked.macho').read_bytes()
+    with tempfile.TemporaryDirectory(prefix='run122-verify-') as temporary:
+        previous = Path(temporary) / 'previous.fat'; previous.write_bytes(old_combined[prefix:])
+        current = Path(temporary) / 'current.fat'; current.write_bytes(combined[prefix:])
+        assert current.stat().st_size == previous.stat().st_size == 180 * 1024**2
+        for name in (pack['TRUST_PATH'], pack['DATA_PATH'], pack['ADT_PATH']):
+            assert pack['read_fat_file'](previous, name) == pack['read_fat_file'](current, name), name
+        assert pack['read_fat_file'](current, pack['KERNEL_PATH']) == kernel
+        expected = pack['read_fat_file'](previous, pack['CONFIG_PATH'])
+        assert pack['read_fat_file'](current, pack['CONFIG_PATH']) == expected
+    before = json.loads((PREVIOUS / 'prelink/kernel.prelinked.json').read_text())
+    after = json.loads((CURRENT / 'prelink/kernel.prelinked.json').read_text())
+    for name in ('components', 'codeless_components', 'original_executable_sha256', 'early_security_initializers',
+                 'runtime_qualified', 'instruction_relocation_complete', 'abi_qualified', 'loadable', 'register_dataflow_qualified'):
+        assert before[name] == after[name], name
+    pack['check_darwinboot_kernel'](kernel)
+    assert b'RUN122 / 21H461' in kernel and b'RUN113 / 21H461' not in kernel
+    assert b'GMUM E=%u n=%u pg=%u cb=%u hw=%u/%u off=%u' in kernel
+    assert b'GMUM CB s=%u/%u sc=%x scan=%u/%u/%u ctl=%x' in kernel
+    source = json.loads((ANALYSIS / 'source-build.json').read_text())
+    for name, expected in source['source_sha256'].items(): assert digest((DEVICE / name).read_bytes()) == expected, name
+    for name in ('FairladyTouch.cpp', 'TouchStart.cpp', 'TouchPlatform.h'):
+        assert (OUTPUT / 'touch' / name).read_bytes() == Path(__file__).with_name(name).read_bytes(), name
+    for name in ('GeniSpi.c', 'GeniSpi.h', 'S3910.c', 'S3910.h', 'Reports.h', 'SmmuTakeover.h'):
+        assert (OUTPUT / 'touch/upstream' / name).read_bytes() == (Path(__file__).with_name('upstream') / name).read_bytes(), name
+    for name in ('NativeAdrenoChip.h', 'NativeAdrenoRing.h', 'NativeAdrenoRing.cpp', 'NativeAdrenoCpInit.h',
+                 'NativeAdrenoCpInit.cpp', 'NativeAdrenoIrq.h', 'NativeAdrenoIrq.cpp',
+                 'NativeAdrenoTimer.h', 'NativeAdrenoTimer.cpp'):
+        assert (OUTPUT / 'gpu' / name).read_bytes() == (ADRENO / name).read_bytes(), name
+    for name in ('FairladyGpuPreflight.h', 'FairladyGpuPreflight.cpp'):
+        assert (OUTPUT / 'gpu/fairlady' / name).read_bytes() == (ADRENO / 'fairlady' / name).read_bytes(), name
+    for name in ('AdrenoPM4.c', 'AdrenoPM4.h'):
+        assert (OUTPUT / 'gpu' / name).read_bytes() == (ADRENO / 'kits/AdrenoPM4' / name).read_bytes(), name
+    assert (OUTPUT / 'gpu/GpuStart.cpp').read_bytes() == Path(__file__).with_name('GpuStart.cpp').read_bytes()
+    for name in ('GpuProbe.cpp', 'GpuProbe.h', 'GpuPower.cpp', 'GpuPower.h', 'GpuPowerSeq.h',
+                 'GmuLoad.cpp', 'GmuLoad.h', 'GmuLoadSeq.h', 'GmuMemory.cpp', 'GmuMemory.h',
+                 'GmuMemoryPlan.h', 'GmuMemoryTestSeq.h', 'QcomQtb500.h'):
+        assert (OUTPUT / 'gpu' / name).read_bytes() == Path(__file__).with_name(name).read_bytes(), name
+    for path in Path(__file__).with_name('arm-smmu').iterdir():
+        assert (OUTPUT / 'gpu/arm-smmu' / path.name).read_bytes() == path.read_bytes(), path.name
+    pinned = json.loads(Path(__file__).with_name('arm-smmu-source.json').read_text())
+    for name, expected in pinned['files'].items():
+        assert digest((Path(__file__).with_name('arm-smmu') / name).read_bytes()) == expected
+    nativeufs = DEVICE.parent / 'NativeUfs-fairlady'
+    for path in (OUTPUT / 'native-ufs/source').iterdir():
+        if path.is_file() and path.suffix in ('.c', '.cpp', '.h'):
+            assert path.read_bytes() == (nativeufs / path.name).read_bytes(), path.name
+    firmware = runpy.run_path(str(Path(__file__).with_name('gpu-firmware.py')))
+    firmware_report, firmware_assets = firmware['inspect'](DEVICE / 'out/inputs/gpu-firmware/21H461')
+    assert firmware_report['provided'] and len(firmware_assets) == 4
+    build_report = json.loads((ANALYSIS / 'source-build.json').read_text())
+    assert build_report['gpu_firmware_embedded'] == len(firmware_assets) == 4
+    with tempfile.TemporaryDirectory(prefix='run122-firmware-') as generated:
+        target = Path(generated) / 'FirmwareBlobs.cpp'
+        firmware['generate'](firmware_assets, target)
+        assert target.read_bytes() == (OUTPUT / 'gpu/FirmwareBlobs.cpp').read_bytes()
+    assert 'fairlady_gpu_firmware_count __attribute__((used)) = 4;' in (OUTPUT / 'gpu/FirmwareBlobs.cpp').read_text()
+    for name, expected in json.loads((ANALYSIS / 'reused-link-inputs.json').read_text()).items():
+        with Path(name).open('rb') as stream: assert hashlib.file_digest(stream, 'sha256').hexdigest() == expected, name
+    assert (OUTPUT / 'kernel/link.filelist').read_bytes() == (PREVIOUS / 'build/fairlady/kernel/link.filelist').read_bytes()
+    arguments = json.loads((ANALYSIS / 'kernel-link-command.json').read_text())
+    expected_arguments = json.loads((PREVIOUS / 'analysis/kernel-link-command.json').read_text())
+    expected_arguments[expected_arguments.index('-filelist') + 1] = str(OUTPUT / 'kernel/link.filelist')
+    expected_arguments[expected_arguments.index('-o') + 1] = str(OUTPUT / 'kernel/kernel.macho')
+    old_console = '-Wl,-force_load,' + str(PREVIOUS / 'build/fairlady/boot-progress/libBootProgress.a')
+    expected_arguments[expected_arguments.index(old_console)] = '-Wl,-force_load,' + str(OUTPUT / 'boot-progress/libBootProgress.a')
+    old_touch = '-Wl,-force_load,' + str(PREVIOUS / 'build/fairlady/touch/libFairladyTouch.a')
+    expected_arguments[expected_arguments.index(old_touch)] = '-Wl,-force_load,' + str(OUTPUT / 'touch/libFairladyTouch.a')
+    expected_arguments[:] = [value for value in expected_arguments if 'libFairladyGpu.a' not in value]
+    expected_arguments.append('-Wl,-force_load,' + str(OUTPUT / 'gpu/libFairladyGpu.a'))
+    old_ufs = '-Wl,-force_load,' + str(DEVICE / 'out/current/run92/build/fairlady/native-ufs/libNativeUfs.a')
+    assert expected_arguments.count(old_ufs) == 1
+    expected_arguments[expected_arguments.index(old_ufs)] = '-Wl,-force_load,' + str(OUTPUT / 'native-ufs/libNativeUfs.a')
+    assert arguments == expected_arguments
+    inherited = DEVICE / 'out/current/run109/build/fairlady'
+    for filename, base_folder, folder in (
+            ('boot-progress.patch', PREVIOUS / 'build/fairlady', 'boot-progress'),
+            ('protocol.patch', inherited, 'touch/upstream'),
+            ('protocol-header.patch', inherited, 'touch/upstream')):
+        patch = Path(__file__).with_name(filename)
+        for base, reverse in ((base_folder / folder, []), (OUTPUT / folder, ['--reverse'])):
+            subprocess.run(['git', 'apply', '--check', *reverse, '--directory=' + str(base.relative_to(DEVICE)), str(patch)], cwd=DEVICE, check=True)
+    abi = runpy.run_path(str(DEVICE / 'patches/run107/hid-abi.py'))
+    _, qualified = abi['prepare'](reference=CURRENT / 'prelink/kernel.prelinked.macho', output=ANALYSIS / 'final-hid-abi')
+    assert (ANALYSIS / 'final-hid-abi/OriginalHidDeviceABI.h').read_bytes() == (OUTPUT / 'touch/OriginalHidDeviceABI.h').read_bytes()
+    layout = runpy.run_path(str(DEVICE / 'drivers/BootProgress/Test/early-alignment.py'))
+    native = (OUTPUT / 'kernel/kernel.macho').read_bytes()
+    _, symbols = layout['macho'](native)
+    native_image = qualified['macho'](native)
+
+    def read(address, length):
+        offset = qualified['backed_offset'](native_image['segments'], address, length, len(native))
+        return native[offset:offset + length]
+
+    table = struct.unpack('<207Q', read(symbols['__ZTV13FairladyTouch'] + 16, 207 * 8))
+    owned = set(json.loads((ANALYSIS / 'touch-hid-abi.json').read_text())['owned_slots'])
+    for index, address in enumerate(table):
+        if index not in owned: assert address == qualified['methods'][index], (index, hex(address))
+    original = (OUTPUT / 'touch/FairladyTouch.o').read_bytes()
+    late = (OUTPUT / 'touch/FairladyTouch.late.o').read_bytes()
+    codes = []
+    for blob in (original, late):
+        image = qualified['macho'](blob)
+        section = next(section for segment in image['segments'] for section in segment['sections'] if section['name'] == '__text')
+        codes.append(blob[section['fileoff']:section['fileoff'] + section['size']])
+    assert codes[0] == codes[1]
+    assert not any(section['name'] == '__mod_init_func' for segment in image['segments'] for section in segment['sections'])
+    host = json.loads((ANALYSIS / 'host-tests.json').read_text())
+    assert all(value for key, value in host.items() if key != 'hardware_tested')
+    assert host['actual_read_adapter_exercised'] and host['smmu_geometry_conflicts_and_owned_high_dma_exercised']
+    assert host['exact_v1_negotiated_trailer_lengths'] and host['old_fixed_length_overread_reproduced']
+    assert host['empty_failure_report_not_injected'] and host['panic_caller_and_raw_format_visible_before_formatter']
+    assert host['actual_timer_recovers_after_500_errors'] and host['backoff_capped_at_250_ms']
+    assert host['first_springboard_exit_reason_exercised']
+    assert host['gpu_preflight_status_row_composed']
+    assert host['gpu_preflight_asan_ubsan_passed']
+    assert host['nativeufs_host_tests_passed'] and host['ufs_first_error_and_end_preserved']
+    assert host['gpu_power_sequence_exercised'] and host['gmu_tcm_loader_exercised']
+    assert host['gmu_ddr_plan_copy_and_atos_exercised']
+    assert host['gmu_run120_nonzero_disabled_bank_rejection_reproduced']
+    assert host['gmu_disabled_nonzero_sctlr_and_clear_first_exercised']
+    assert host['gmu_routed_enabled_banks_preserved'] and host['gmu_no_bank_diagnostics_exercised']
+    assert host['qcom_ecats_142_pages_with_nonzero_disabled_sctlr_exercised']
+    assert host['qtb500_64bit_fence_input_done_and_full_pa_exercised']
+    assert host['qtb500_busy_timeout_fault_restore_exercised']
+    assert host['qtb500_legacy_arm_tbu_mmio_forbidden'] and host['run121_wrong_arm_tbu_layout_reproduced']
+    assert build_report['gpu_gmu_ddr_prealloc_regions'] == 7 and build_report['gpu_gmu_ddr_pages'] == 142
+    assert build_report['gpu_gmu_ddr_copy_bytes'] == 113288 and build_report['gpu_gmu_atos_test_enabled']
+    assert not build_report['gpu_gmu_sid5_attached']
+    assert build_report['gpu_gmu_sid5_temporary_route'] and build_report['gpu_gmu_atos_method'] == 'qcom-qtb500-ecats'
+    assert build_report['gpu_gmu_bank_selection'] == 'unrouted-and-sctlr-m-clear'
+    assert build_report['gpu_gmu_context_clear_before_programming']
+    assert build_report['native_ufs_rebuilt'] and build_report['ufs_first_error_preserved']
+    assert build_report['hud_rows'] == 6
+    ufs_report = json.loads((ANALYSIS / 'nativeufs-host-tests/report.json').read_text())
+    assert ufs_report['passed'] and all(value == dict(build_returncode=0, test_returncode=0)
+                                        for value in ufs_report['results'].values())
+    nativeadreno = json.loads((ANALYSIS / 'nativeadreno-host-tests/report.json').read_text())
+    assert nativeadreno['passed'] and nativeadreno['results']['preflight'] == dict(build_returncode=0, test_returncode=0)
+    audit = json.loads((ANALYSIS / 'hardware-audit.json').read_text())
+    assert audit['touchscreen']['avdd'] == 'PMH0110_D GPIO9 SID3 peripheral0x90'
+    gpu_audit = audit['gpu']
+    assert gpu_audit['gpucc_read_only_probe'] and gpu_audit['gpu_cx_power_sequence']
+    assert gpu_audit['gpu_mmio_writes'] == 'GPUCC/GMU reset, one GPU SMMU bank, temporary exact SID5 route and GPU TBU ECATS'
+    assert not gpu_audit['gpu_engine_register_window_touched'] and gpu_audit['gpu_gmu_window_touched']
+    assert gpu_audit['gpu_firmware_uploaded'] and gpu_audit['gpu_gmu_tcm_loaded']
+    assert gpu_audit['gpu_gmu_tcm_blocks'] == dict(itcm_words=127, dtcm_words=16, ddr_blocks=1, ddr_bytes=113288)
+    assert not gpu_audit['gpu_gmu_ddr_blocks_deferred'] and not gpu_audit['gpu_gmu_started']
+    assert gpu_audit['gpu_gmu_atos_test_enabled'] and not gpu_audit['gpu_gmu_sid5_attached']
+    assert gpu_audit['gpu_gmu_sid5_temporary_route'] and gpu_audit['gpu_gmu_atos_method'] == 'qcom-qtb500-ecats'
+    assert gpu_audit['gpu_gmu_bank_selection'] == 'unrouted-and-sctlr-m-clear'
+    assert gpu_audit['gpu_gmu_context_clear_before_programming']
+    context_source = json.loads(Path(__file__).with_name('context-bank-source.json').read_text())
+    assert gpu_audit['context_bank_upstream'] == context_source
+    assert digest((Path(__file__).parent / context_source['file']).read_bytes()) == context_source['sha256']
+    qtb_source = json.loads(Path(__file__).with_name('qtb500-source.json').read_text())
+    assert gpu_audit['qtb500_upstream'] == qtb_source and not gpu_audit['legacy_arm_tbu_interface_used']
+    assert digest((Path(__file__).parent / qtb_source['file']).read_bytes()) == qtb_source['sha256']
+    assert gpu_audit['gpu_power_enabled'] and not gpu_audit['gpu_gmu_started']
+    assert not gpu_audit['gpu_acceleration_enabled']
+    for name, expected in audit['source_evidence_sha256'].items(): assert digest((DEVICE / name).read_bytes()) == expected
+    gpu_reference = json.loads((ANALYSIS / 'gpu-reference-audit.json').read_text())
+    assert gpu_reference['revision'] == '5bbeb3b8d049a637a595090319835a49e58a8b56'
+    assert gpu_reference['a8xx_software_register_peer_tests_passed'] and gpu_reference['asan_ubsan']
+    assert gpu_reference['tested_components'] == ['ring', 'cpinit', 'irq', 'timer']
+    for name, expected in gpu_reference['source_sha256'].items():
+        assert digest((ANALYSIS / 'upstream/nativeadreno-myron-a8xx' / name).read_bytes()) == expected, name
+    for name, expected in gpu_reference['pm4_sha256'].items():
+        assert digest((ANALYSIS / 'upstream/nativeadreno-myron-a8xx/AdrenoPM4' / name).read_bytes()) == expected, name
+    for name in ('source', 'prelink'):
+        report = json.loads((ANALYSIS / ('early-' + name + '-alignment.json')).read_text())
+        assert report['entry_completed'] and not report['alignment_fault']
+    metadata = json.loads((CURRENT / 'image/boot.json').read_text())
+    assert metadata['image_sha256'] == digest(raw) and metadata['payload_kernel_sha256'] == digest(kernel)
+    assert metadata['physical_store_writes_disabled'] and metadata['unchanged_firmware_chain']
+    assert metadata['matched_userland_sha256'] == 'fd43ee7035ce185ce4215ac93fdc006fd784a54b3b7442e21457c226cbe03093'
+    for run in (106, 107, 108, 109, 110, 111):
+        report = json.loads((DEVICE / f'out/current/run{run}/analysis/source-snapshot-validation.json').read_text())
+        assert digest((DEVICE / report['path']).read_bytes()) == report['sha256']
+    report = dict(image_sha256=digest(raw), image_bytes=len(raw), prelinked_sha256=digest(kernel), source_kernel_sha256=digest(native),
+        original_29_components_and_codeless_driver_preserved=True, exact_final_207_slot_hid_abi_verified=True,
+        owned_code_unchanged_by_late_registration=True, correct_run36_firmware_and_boot_layout=True,
+        unchanged_keys_display_keystore_archives=True, unchanged_initial_var_208_adt_trust_seed=True,
+        new_boot_arguments=[], scoped_gpio9_avdd_and_vddi=True,
+        gpu_hardware_and_firmware_profile_audited=True, gpu_preflight_enabled=True, native_ufs_rebuilt=True,
+        gpu_mmio_accesses='GPUCC, GMU TCM/reset, dedicated GPU SMMU and TBU ECATS with temporary SID5 route',
+        gpu_mmio_writes='GPUCC/GMU reset, one GPU SMMU bank, temporary exact SID5 route and GPU TBU ECATS',
+        gpu_engine_register_window_touched=False, gpu_gmu_window_touched=True,
+        gpu_firmware_uploaded=True, gpu_gmu_tcm_loaded=True, gpu_gmu_ddr_blocks_deferred=False,
+        gpu_gmu_ddr_prealloc_regions=7, gpu_gmu_ddr_pages=142, gpu_gmu_ddr_copy_bytes=113288,
+        gpu_gmu_atos_test_enabled=True, gpu_gmu_sid5_attached=False,
+        gpu_gmu_sid5_temporary_route=True, gpu_gmu_atos_method='qcom-qtb500-ecats',
+        gpu_gmu_bank_selection='unrouted-and-sctlr-m-clear', gpu_gmu_context_clear_before_programming=True,
+        gpu_gmu_started=False, gpu_acceleration_enabled=False,
+        gpi_dma_implemented=False, touch_runtime_success_unproven=True,
+        six_row_hud_with_gpuppower_and_gmu_tcm_verified=True, ufs_first_error_and_end_preserved=True, actual_early_alignment_verified=True,
+        root_reflash_required=False, old_release_snapshots_unchanged=True, phone_operated=False, hardware_tested=False)
+    (ANALYSIS / 'container-validation.json').write_text(json.dumps(report, indent=2) + '\n')
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == '__main__':
+    main()

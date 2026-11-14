@@ -1,0 +1,80 @@
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -110,6 +110,7 @@
+ extern void native_ui_snapshot(void) __attribute__((weak));
+ extern void native_ui_progress_line(unsigned, char *, size_t) __attribute__((weak));
+ extern void native_lsd_storage_line(char *, size_t) __attribute__((weak));
++extern void native_aks_progress_line(char *, size_t);
+ extern unsigned long cs_native4k_full_blocks __attribute__((weak));
+ extern unsigned long cs_native4k_ready_blobs __attribute__((weak));
+ extern uint64_t native_init_cache_syscalls __attribute__((weak));
+@@ -144,7 +145,7 @@
+ static unsigned scanout_owned;
+ #if XNU_FAIRLADY_SCANOUT_HUD
+ _Alignas(8) static unsigned scanout_gate;
+-enum { HUD_ROWS = XNU_FAIRLADY_LSD_TRACE ? 14 : XNU_FAIRLADY_UI_ROLE_PROBE ? 12 : 3 };
++enum { HUD_ROWS = 4 };
+ _Alignas(8) static unsigned hud_dirty;
+ static char hud_lines[HUD_ROWS][96];
+ static void scanout_overlay(void);
+@@ -659,7 +660,7 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN105 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN106 / 21H461");
+     value_raw("caller", caller);
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+@@ -761,7 +762,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN105 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN106 / 21H461"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -827,7 +828,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN105 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN106 / 21H461");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -958,23 +959,24 @@
+ #if XNU_FAIRLADY_MATCHED_21H461
+ #if defined(XNU_FAIRLADY_UI_DISPLAY_CHAIN) && XNU_FAIRLADY_UI_DISPLAY_CHAIN
+     if (ui_fault_ready()) {
+-        if (!line)
+-            snprintf(buffer, capacity, "UI BB X=%u E=%u st=%x SB X=%u E=%u st=%x", ui_exits[0].count,
+-                     ui_exits[0].failures, ui_exits[0].failures ? (unsigned)ui_exits[0].first_failure.status : 0,
+-                     ui_exits[1].count, ui_exits[1].failures,
+-                     ui_exits[1].failures ? (unsigned)ui_exits[1].first_failure.status : 0);
+-        else user_fault_line(line - 1, buffer, capacity);
++        unsigned selected = __atomic_load_n(&ui_faults[1].valid, __ATOMIC_ACQUIRE) ? 0 : 4;
++        if (!line) user_fault_line(selected, buffer, capacity);
++        else if (__atomic_load_n(&ui_faults[0].valid, __ATOMIC_ACQUIRE) &&
++                 __atomic_load_n(&ui_faults[1].valid, __ATOMIC_ACQUIRE))
++            user_fault_line(4, buffer, capacity);
++        else user_fault_line(selected + 1, buffer, capacity);
+     } else if (!line) {
+         if (ui_exits[0].count || ui_exits[1].count || ui_exits[2].count)
+             snprintf(buffer, capacity, "UI BB X=%u E=%u SB X=%u E=%u CM X=%u E=%u", ui_exits[0].count,
+                      ui_exits[0].failures, ui_exits[1].count, ui_exits[1].failures,
+                      ui_exits[2].count, ui_exits[2].failures);
+         else
+-            snprintf(buffer, capacity, "21H461 DATA RAM s=%d e=%d init=%u W=OFF",
++            snprintf(buffer, capacity, "RUN106 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF",
++                     (unsigned long long)(handoff_memory_size >> 20),
++                     (unsigned long long)((&mem_size ? mem_size : 0) >> 20),
+                      native_owner_data_stage, native_owner_data_status, native_owner_initial_var_entries);
+     } else if (line == 1) {
+-        if (native_lsd_storage_line) native_lsd_storage_line(buffer, capacity);
+-        else copy_line(buffer, capacity, "VAR probe unavailable");
++        native_aks_progress_line(buffer, capacity);
+     } else if (line == 2) {
+         lsd_io_progress_line(buffer, capacity);
+     } else if (native_ui_progress_line) {

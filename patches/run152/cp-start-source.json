@@ -1,0 +1,37 @@
+{
+  "graphics_repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+  "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "prefix": "vendor/qcom/opensource/graphics-kernel/",
+  "files": {
+    "reference/adreno.c": "995d1571dbc6746b676eb25f971701e1a6a10e2bd44be092dad7584ae6e75fcb",
+    "reference/kgsl_iommu.c": "4bdef5e1951eb5bc283eee463610001ef45b1be51f5b102e59b71b36d045ce61",
+    "reference/kgsl_sharedmem.c": "8dc2d6aeb921ddda42681fd1f3a84d1c8d1907b88cb23f7b1f7ef2b87d4076c9"
+  },
+  "reference_compiled": false,
+  "myron": {
+    "repository": "https://github.com/zg7681/NativeAdreno-myron",
+    "branch": "a8xx",
+    "revision": "5bbeb3b8d049a637a595090319835a49e58a8b56",
+    "fetch_checked": true,
+    "cp_init_payload_matches": true,
+    "a740_ring_boot_not_transplanted": true
+  },
+  "gpu_ucode": {
+    "vendor_allocation": "KGSL_MEMFLAGS_GPUREADONLY + KGSL_MEMDESC_UCODE, no KGSL_MEMDESC_PRIVILEGED",
+    "protection": "READ, EXECUTE, not WRITE, not privileged-only",
+    "old_owned_flags": "0x303",
+    "new_owned_flags": "0x301",
+    "gmu_firmware_permissions_changed": false,
+    "powerup_privileged_rw_nx_preserved": true,
+    "sid5_unchanged": true
+  },
+  "raw_execution": {
+    "vendor_idle_poll": "GMUAO_GPU_CX_BUSY_STATUS bit23",
+    "pending_gx_access_refused": true,
+    "pending_failure_capture_skips_gx": true,
+    "resources_quarantined_after_failure": true,
+    "retry_enabled": false
+  },
+  "exact_run144_crash_instruction_proven": false,
+  "hardware_tested": false
+}

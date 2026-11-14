@@ -1,0 +1,42 @@
+{
+  "round": "run133",
+  "image": "artifacts/current/run133/UniXNU-fairlady-run133-gmu-coldboot-boot.img",
+  "image_sha256": "769362db3157096f23808b9811ff94245afb31c5b6d3a7b30ad73c214f3e13ce",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-04-11-48-42-987.jpg",
+    "sha256": "c8bd89a60333bc735b7fc7e117df428e859b898b13f12e5df4458cf38e887066",
+    "rotated_copy": "out/current/run133/analysis/photo-20261104-1148/rotated.jpg"
+  },
+  "observed": {
+    "alive_hex": "4",
+    "gpu": "GPU A840 gmu-memory fw=4/4",
+    "message": "Unaligned kernel data abort",
+    "pc": "fffffff00c0e63a4",
+    "lr": "fffffff00c0cb560",
+    "esr": "96000061",
+    "far": "fffffff9e6b85040",
+    "psr": "22400204",
+    "x0": "fffffff9e6b85000",
+    "x2": "a6f80",
+    "x3": "fffffff9e6b85040",
+    "x4": "fffffff9e6b85080",
+    "x10": "a7000",
+    "x19": "a7000"
+  },
+  "findings": {
+    "pc_instruction": "dc zva, x3",
+    "pc_symbol": "bzero + 0x44",
+    "caller_instruction": "fffffff00c0cb55c: bl _bzero",
+    "caller": "GmuMemory.cpp allocate",
+    "arena_bytes": 684032,
+    "arena_pages": 167,
+    "cpu_uncached_arena_clear_caused_alignment_abort": true,
+    "address_is_64_byte_aligned": true,
+    "firmware_coldboot_reached": false,
+    "hfi_roundtrip_reached": false,
+    "generic_copy_compare_and_hfi_clear_also_require_nc_safe_access": true,
+    "run132_clock_source_unchanged": true
+  },
+  "phone_operated_by_agent": false,
+  "hardware_tested_by_user": true
+}

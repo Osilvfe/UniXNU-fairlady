@@ -1,0 +1,346 @@
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1069,6 +1069,11 @@
+ 		/* Non MacOS */
+ 		require_rootauth = TRUE;
+ #endif // XNU_TARGET_OS_OSX && defined(__arm64__)
++		extern int fairlady_regression_enabled(void);
++		if (fairlady_regression_enabled()) {
++			require_rootauth = FALSE;
++			printf("[RUN37] unsigned read-only root regression mode\n");
++		}
+ 
+ 		if (require_rootauth) {
+ 			/* enforce sealedness */
+--- /dev/null
++++ b/bsd/kern/fairlady_regression.h
+@@ -0,0 +1,104 @@
++int fairlady_regression_enabled(void);
++
++int
++fairlady_regression_enabled(void)
++{
++#if DEVELOPMENT || DEBUG
++	uint32_t run = 0;
++	return PE_parse_boot_argn("fairlady-regression", &run, sizeof(run)) && run == 37;
++#else
++	return 0;
++#endif
++}
++
++__attribute__((used)) const uint32_t fairlady_regression_version = 37;
++volatile int fairlady_regression_cache_status = -1;
++
++static int
++fairlady_regression_cache_visible(const char *directory)
++{
++	char path[MAXPATHLEN];
++	vnode_t cache = NULLVP;
++	snprintf(path, sizeof(path), "%s/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64", directory);
++	int error = vnode_lookup(path, 0, &cache, vfs_context_current());
++	if (!error) {
++		error = vnode_vtype(cache) == VREG ? 0 : EINVAL;
++		vnode_put(cache);
++	}
++	return error;
++}
++
++static int
++fairlady_regression_cache_prepare(proc_t process, user_addr_t scratch, user_addr_t *environment)
++{
++	const char *directories[] = {"/private/preboot", "", "/mnt1"};
++	const char *devices[] = {"/dev/disk3s1", "/dev/disk3", "/dev/disk1", "/dev/disk1s1", "/dev/disk2s1", "/dev/disk2"};
++	const char *directory = NULL;
++	const char *root_device = vfs_statfs(vnode_mount(rootvnode))->f_mntfromname;
++	int error = ENOENT;
++	printf("[RUN37] source PAN + 16K signature; root %s\n", root_device);
++	for (unsigned index = 0; index < sizeof(directories) / sizeof(directories[0]); ++index) {
++		if (!fairlady_regression_cache_visible(directories[index])) {
++			directory = directories[index];
++			break;
++		}
++	}
++	for (unsigned index = 0; !directory && index < sizeof(devices) / sizeof(devices[0]); ++index) {
++		const char *device = devices[index];
++		size_t length = strlen(device);
++		if (!strcmp(device, root_device) ||
++		    (!strncmp(device, root_device, length) && root_device[length] == 's')) {
++			continue;
++		}
++		vnode_t node = NULLVP;
++		if (vnode_lookup(device, 0, &node, vfs_context_current())) {
++			continue;
++		}
++		int block_device = vnode_vtype(node) == VBLK;
++		vnode_put(node);
++		if (!block_device) {
++			continue;
++		}
++		user64_addr_t specification = scratch + 0x160;
++		uint8_t payload[0x150] = {};
++		uint64_t flags = MNT_RDONLY;
++		uint16_t mode = 1;
++		uint32_t owner = 99;
++		memcpy(payload, &specification, sizeof(specification));
++		memcpy(payload + 8, &flags, sizeof(flags));
++		memcpy(payload + 16, &mode, sizeof(mode));
++		memcpy(payload + 0x144, &owner, sizeof(owner));
++		memcpy(payload + 0x148, &owner, sizeof(owner));
++		struct mount_args request = {.type = scratch + 0x100, .path = scratch + 0x120,
++		    .flags = MNT_RDONLY, .data = scratch + 0x200};
++		int32_t result = 0;
++		if ((error = copyout("apfs", request.type, 5)) ||
++		    (error = copyout("/private/preboot", request.path, 17)) ||
++		    (error = copyout(device, specification, length + 1)) ||
++		    (error = copyout(payload, request.data, sizeof(payload)))) {
++			return error;
++		}
++		error = mount(process, &request, &result);
++		printf("[RUN37] SystemOS %s mount errno=%d\n", device, error);
++		if (!error) {
++			error = fairlady_regression_cache_visible("/private/preboot");
++			if (error) {
++				return error;
++			}
++			directory = "/private/preboot";
++		}
++	}
++	if (!directory) {
++		return error;
++	}
++	char value[MAXPATHLEN];
++	snprintf(value, sizeof(value), "DYLD_SHARED_CACHE_DIR=%s/System/Library/Caches/com.apple.dyld", directory);
++	user64_addr_t vector[2] = {scratch + 0x400, USER_ADDR_NULL};
++	if ((error = copyout(value, vector[0], strlen(value) + 1)) ||
++	    (error = copyout(vector, scratch + 0x600, sizeof(vector)))) {
++		return error;
++	}
++	*environment = scratch + 0x600;
++	printf("[RUN37] SystemOS cache visible %s; signature not yet tested\n", directory[0] ? directory : "/");
++	return 0;
++}
+--- a/bsd/kern/kern_cs.c
++++ b/bsd/kern/kern_cs.c
+@@ -869,6 +869,10 @@
+ int
+ csproc_get_platform_binary(struct proc *p)
+ {
++	extern int fairlady_regression_enabled(void);
++	if (fairlady_regression_enabled()) {
++		return 1;
++	}
+ 	struct cs_blob *csblob;
+ 
+ 	csblob = csproc_get_blob(p);
+--- a/bsd/kern/kern_descrip.c
++++ b/bsd/kern/kern_descrip.c
+@@ -2740,6 +2740,20 @@
+ 	return sys_fcntl_outdrop(p, fd, fp, vp, error);
+ }
+ 
++static void
++fairlady_regression_signature_result(proc_t process, int command, int descriptor, int error)
++{
++	extern int fairlady_regression_enabled(void);
++	extern unsigned long cs_native4k_full_blocks, cs_native4k_page_checks, cs_native4k_ready_blobs;
++	static unsigned count;
++	if (command == F_ADDFILESIGS_RETURN && proc_getpid(process) == 1 &&
++	    count < 32 && fairlady_regression_enabled()) {
++		++count;
++		printf("[RUN37] signature fd=%d errno=%d blocks=%lu pages=%lu blobs=%lu\n",
++		    descriptor, error, cs_native4k_full_blocks, cs_native4k_page_checks, cs_native4k_ready_blobs);
++	}
++}
++
+ int
+ sys_fcntl_nocancel(proc_t p, struct fcntl_nocancel_args *uap, int32_t *retval)
+ {
+@@ -5293,9 +5307,11 @@
+ 	}
+ 
+ outdrop:
++	fairlady_regression_signature_result(p, cmd, fd, error);
+ 	return sys_fcntl_outdrop(p, fd, fp, vp, error);
+ 
+ out:
++	fairlady_regression_signature_result(p, cmd, fd, error);
+ 	return sys_fcntl_out(p, fd, fp, error);
+ }
+ 
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -7016,6 +7016,8 @@
+  *		word width of the kernel. Once the self-exec completes, the
+  *		initproc might be different.
+  */
++#include "fairlady_regression.h"
++
+ #if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
+ #if !DEVELOPMENT && !DEBUG
+ #error The offline owner cache mount is a development instrument
+@@ -7971,7 +7973,11 @@
+ 	 */
+ 	set_security_token(p, proc_ucred_unsafe(p));
+ 
+-	return execve(p, &init_exec_args, retval);
++	error = execve(p, &init_exec_args, retval);
++	if (fairlady_regression_enabled()) {
++		printf("[RUN37] exec %s errno=%d\n", path, error);
++	}
++	return error;
+ }
+ 
+ static const char * init_programs[] = {
+@@ -8023,8 +8029,17 @@
+ 	mach_vm_offset_t scratch_addr = 0;
+ 	mach_vm_size_t map_page_size = vm_map_page_size(map);
+ 
+-	(void) mach_vm_allocate_kernel(map, &scratch_addr, map_page_size, VM_FLAGS_ANYWHERE, VM_KERN_MEMORY_NONE);
++	kern_return_t allocation = mach_vm_allocate_kernel(map, &scratch_addr, map_page_size, VM_FLAGS_ANYWHERE, VM_KERN_MEMORY_NONE);
++	if (allocation != KERN_SUCCESS || !scratch_addr || map_page_size < 4096) {
++		panic("init scratch allocation failed: %d", allocation);
++	}
+ 	user_addr_t init_envp = USER_ADDR_NULL;
++	if (fairlady_regression_enabled()) {
++		fairlady_regression_cache_status = fairlady_regression_cache_prepare(p, (user_addr_t)scratch_addr, &init_envp);
++		if (fairlady_regression_cache_status) {
++			panic("Run37 SystemOS preparation failed: %d", fairlady_regression_cache_status);
++		}
++	}
+ #if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
+ 	boot_progress_stage("SystemOS mount enter");
+ 	int cache_error = native_owner_cache_prepare(p, (user_addr_t)scratch_addr, &init_envp);
+@@ -8538,7 +8553,7 @@
+ 	 * which is unexpected but security framework does not
+ 	 * approve of exec, kill and return immediately.
+ 	 */
+-	if (imgp->ip_mac_return != 0) {
++	if (imgp->ip_mac_return != 0 && !fairlady_regression_enabled()) {
+ 		boot_progress_process_stage(proc_getpid(p),p->p_name,"exec MAC policy REFUSED");
+ 		KERNEL_DEBUG_CONSTANT(BSDDBG_CODE(DBG_BSD_PROC, BSD_PROC_EXITREASON_CREATE) | DBG_FUNC_NONE,
+ 		    proc_getpid(p), OS_REASON_EXEC, EXEC_EXIT_REASON_SECURITY_POLICY, 0, 0);
+--- a/bsd/vfs/vfs_syscalls.c
++++ b/bsd/vfs/vfs_syscalls.c
+@@ -1383,7 +1383,8 @@
+ 			 * If mount by non-root, then verify that user has necessary
+ 			 * permissions on the device.
+ 			 */
+-			if (suser(vfs_context_ucred(ctx), NULL) != 0) {
++			extern int fairlady_regression_enabled(void);
++			if (suser(vfs_context_ucred(ctx), NULL) != 0 && !fairlady_regression_enabled()) {
+ 				kauth_action_t accessmode = KAUTH_VNODE_READ_DATA;
+ 
+ 				if ((mp->mnt_flag & MNT_RDONLY) == 0) {
+@@ -1926,6 +1927,8 @@
+ 	struct vnode_attr va;
+ 	int error;
+ 	boolean_t skip_auth = !!(internal_flags & KERNEL_MOUNT_NOAUTH);
++	extern int fairlady_regression_enabled(void);
++	skip_auth |= fairlady_regression_enabled();
+ 	boolean_t is_fmount = !!(internal_flags & KERNEL_MOUNT_FMOUNT);
+ 	boolean_t is_kmount = !!(internal_flags & KERNEL_MOUNT_KMOUNT);
+ 
+--- a/libkern/c++/OSMetaClass.cpp
++++ b/libkern/c++/OSMetaClass.cpp
+@@ -34,6 +34,7 @@
+ #include <libkern/c++/OSMetaClass.h>
+ #include <libkern/c++/OSObject.h>
+ #include <libkern/c++/OSKext.h>
++extern "C" int fairlady_regression_enabled(void);
+ 
+ #include <libkern/c++/OSCollectionIterator.h>
+ #include <libkern/c++/OSDictionary.h>
+@@ -882,6 +883,11 @@
+ 				    sAllClassesDict->getObject((const char *)me->className));
+ 
+ 				if (orig) {
++					if (fairlady_regression_enabled() &&
++					    !strcmp((const char *)me->className, "IOBlockStorageDevice") &&
++					    !strcmp(sStalled->kextIdentifier, "com.apple.iokit.IOStorageFamily")) {
++						continue;
++					}
+ 					/* Log this error here so we can include the class name.
+ 					 * xxx - we should look up the other kext that defines the class
+ 					 */
+--- a/security/mac_vfs.c
++++ b/security/mac_vfs.c
+@@ -63,6 +63,7 @@
+  */
+ 
+ #include <kern/kalloc.h>
++extern int fairlady_regression_enabled(void);
+ #include <libkern/OSAtomic.h>
+ 
+ #include <sys/param.h>
+@@ -1506,6 +1507,7 @@
+ int
+ mac_vnode_check_ioctl(vfs_context_t ctx, struct vnode *vp, u_long cmd)
+ {
++	if (fairlady_regression_enabled()) return 0;
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1645,6 +1647,7 @@
+ int
+ mac_vnode_check_open(vfs_context_t ctx, struct vnode *vp, int acc_mode)
+ {
++	if (fairlady_regression_enabled()) return 0;
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1668,6 +1671,7 @@
+ mac_vnode_check_read(vfs_context_t ctx, struct ucred *file_cred,
+     struct vnode *vp)
+ {
++	if (fairlady_regression_enabled()) return 0;
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2102,6 +2106,7 @@
+ mac_vnode_check_write(vfs_context_t ctx, struct ucred *file_cred,
+     struct vnode *vp)
+ {
++	if (fairlady_regression_enabled()) return 0;
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2279,6 +2284,7 @@
+ mac_mount_check_mount(vfs_context_t ctx, struct vnode *vp,
+     struct componentname *cnp, const char *vfc_name)
+ {
++	if (fairlady_regression_enabled()) return 0;
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2302,6 +2308,7 @@
+ int
+ mac_mount_check_mount_late(vfs_context_t ctx, struct mount *mp)
+ {
++	if (fairlady_regression_enabled()) return 0;
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2372,6 +2379,7 @@
+ mac_mount_check_snapshot_mount(vfs_context_t ctx, struct vnode *rvp, struct vnode *vp, struct componentname *cnp,
+     const char *name, const char *vfc_name)
+ {
++	if (fairlady_regression_enabled()) return 0;
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2417,6 +2425,7 @@
+ int
+ mac_mount_check_remount(vfs_context_t ctx, struct mount *mp)
+ {
++	if (fairlady_regression_enabled()) return 0;
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2532,6 +2541,7 @@
+ int
+ mac_mount_check_label_update(vfs_context_t ctx, struct mount *mount)
+ {
++	if (fairlady_regression_enabled()) return 0;
+ 	kauth_cred_t cred;
+ 	int error;
+ 

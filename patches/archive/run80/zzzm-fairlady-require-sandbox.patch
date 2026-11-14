@@ -1,0 +1,24 @@
+--- a/security/mac_base.c
++++ b/security/mac_base.c
+@@ -374,6 +374,21 @@
+ 	if (load_security_extensions_function) {
+ 		load_security_extensions_function();
+ 	}
++#if defined(XNU_FAIRLADY_REQUIRE_SANDBOX) && XNU_FAIRLADY_REQUIRE_SANDBOX
++	bool sandbox_registered = false;
++	for (u_int policy_index = 0; policy_index <= mac_policy_list.maxindex; policy_index++) {
++		struct mac_policy_conf *policy = mac_policy_list.entries[policy_index].mpc;
++		if (policy != NULL && strcmp(policy->mpc_name, "Sandbox") == 0 &&
++		    (policy->mpc_runtime_flags & MPC_RUNTIME_FLAG_REGISTERED) != 0 &&
++		    policy->mpc_ops->mpo_policy_syscall != NULL) {
++			sandbox_registered = true;
++			break;
++		}
++	}
++	if (!sandbox_registered) {
++		panic("NativePrelink: required Sandbox policy not registered");
++	}
++#endif
+ 	mac_late = 1;
+ }
+ 

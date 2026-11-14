@@ -1,0 +1,162 @@
+#include <sys/param.h>
+#include <sys/systm.h>
+#include <sys/vnode.h>
+#include <sys/fcntl.h>
+#include <sys/uio.h>
+#include <sys/errno.h>
+#include <sys/ubc.h>
+#include <sys/ubc_internal.h>
+#include <sys/kauth.h>
+#include <sys/proc_internal.h>
+#include <sys/imgact.h>
+#include <sys/spawn_internal.h>
+#include <sys/codesign.h>
+#include <kern/cs_blobs.h>
+#include <pexpert/pexpert.h>
+#include "GpuProbeLaunch.h"
+#include "ProbeIdentity.generated.h"
+
+extern volatile int native_owner_data_stage, native_owner_data_status, native_owner_data_readonly;
+static const char probePath[] = "/private/var/ngpu/bin/fgpu-probe";
+static uint32_t launchAttempted;
+static int32_t launchPid = -1;
+static uint64_t launchRecord, userRecord;
+static uint32_t reportError = EAGAIN;
+
+static int dataReady(void)
+{
+    return native_owner_data_stage == 4 && !native_owner_data_status && !native_owner_data_readonly;
+}
+
+static int sameDataFile(vnode_t file, uint64_t bytes, unsigned mode, vfs_context_t context)
+{
+    vnode_t data = NULLVP;
+    int error = vnode_lookup("/private/var", VNODE_LOOKUP_NOFOLLOW, &data, context);
+    if (error) return error;
+    const int same = vnode_mount(file) == vnode_mount(data);
+    vnode_put(data);
+    if (!same || vnode_vtype(file) != VREG) return EINVAL;
+    struct vnode_attr attributes;
+    VATTR_INIT(&attributes);
+    VATTR_WANTED(&attributes, va_data_size);
+    VATTR_WANTED(&attributes, va_mode);
+    VATTR_WANTED(&attributes, va_uid);
+    error = vnode_getattr(file, &attributes, context);
+    if (error) return error;
+    if (!VATTR_IS_SUPPORTED(&attributes, va_data_size) || !VATTR_IS_SUPPORTED(&attributes, va_mode) ||
+        !VATTR_IS_SUPPORTED(&attributes, va_uid) || attributes.va_data_size != bytes ||
+        (attributes.va_mode & 07777) != mode || attributes.va_uid) return EPERM;
+    return 0;
+}
+
+const char *fairlady_gpu_probe_target(const char *requested, struct image_params *image)
+{
+    if (!requested || !image || !dataReady() || strcmp(requested, "/usr/libexec/DumpPanic") ||
+        __atomic_load_n(&launchAttempted, __ATOMIC_ACQUIRE)) return NULL;
+    unsigned gpu = 0, addon = 0;
+    PE_parse_boot_argn("fairlady-gpu", &gpu, sizeof(gpu));
+    PE_parse_boot_argn("sheng-gpu-addon", &addon, sizeof(addon));
+    if (gpu != 1 || addon != 1) return NULL;
+    vfs_context_t context = image->ip_vfs_context;
+    if (kauth_cred_getuid(vfs_context_ucred(context))) return NULL;
+    proc_t caller = current_proc();
+    if (strcmp(caller->p_name, "launchd") && strcmp(caller->p_name, "xpcproxy")) return NULL;
+    vnode_t file = NULLVP;
+    if (vnode_lookup(probePath, VNODE_LOOKUP_NOFOLLOW, &file, context)) return NULL;
+    const int error = sameDataFile(file, fairladyProbeBytes, 0755, context);
+    vnode_put(file);
+    if (error) return NULL;
+    uint32_t expected = 0;
+    if (!__atomic_compare_exchange_n(&launchAttempted, &expected, 1U, 0,
+        __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return NULL;
+    __atomic_store_n(&launchPid, proc_pid(vfs_context_proc(context)), __ATOMIC_RELEASE);
+    __atomic_store_n(&launchRecord, (uint64_t)1 << 32, __ATOMIC_RELEASE);
+    return probePath;
+}
+
+static int ownsImage(struct image_params *image)
+{
+    return image && __atomic_load_n(&launchAttempted, __ATOMIC_ACQUIRE) &&
+        proc_pid(vfs_context_proc(image->ip_vfs_context)) == __atomic_load_n(&launchPid, __ATOMIC_ACQUIRE);
+}
+
+void fairlady_gpu_probe_exec_status(struct image_params *image, unsigned stage, int error)
+{
+    if (ownsImage(image))
+        __atomic_store_n(&launchRecord, ((uint64_t)stage << 32) | (uint32_t)error, __ATOMIC_RELEASE);
+}
+
+int fairlady_gpu_probe_launch_policy(struct image_params *image)
+{
+    if (!ownsImage(image)) return 0;
+    uint8_t hash[20];
+    char path[128];
+    int pathBytes = sizeof(path);
+    int error = EAUTH;
+    if (dataReady() && (image->ip_csflags & (CS_VALID | CS_SIGNED)) == (CS_VALID | CS_SIGNED) &&
+        !sameDataFile(image->ip_vp, fairladyProbeBytes, 0755, vfs_context_current()) &&
+        !vn_getpath(image->ip_vp, path, &pathBytes) && !strcmp(path, probePath) &&
+        !ubc_cs_getcdhash(image->ip_vp, image->ip_arch_offset, hash) &&
+        !memcmp(hash, fairladyProbeCdhash, sizeof(hash))) {
+        struct _posix_spawnattr *attributes = (struct _posix_spawnattr *)image->ip_px_sa;
+        if (attributes) attributes->psa_launch_type = CS_LAUNCH_TYPE_NONE;
+        error = 0;
+    }
+    fairlady_gpu_probe_exec_status(image, 2, error);
+    return error;
+}
+
+static int parseReport(const char *message, uint64_t *record)
+{
+    if (memcmp(message, "FGPU stage=", 11) || memcmp(message + 19, " status=", 8) || message[35] != '\n') return EINVAL;
+    uint32_t fields[2] = {0, 0};
+    for (unsigned field = 0; field < 2; field++) {
+        for (unsigned index = 0; index < 8; index++) {
+            const unsigned value = (unsigned char)message[(field ? 27 : 11) + index];
+            unsigned digit;
+            if (value >= '0' && value <= '9') digit = value - '0';
+            else if (value >= 'a' && value <= 'f') digit = value - 'a' + 10;
+            else return EINVAL;
+            fields[field] = fields[field] << 4 | digit;
+        }
+    }
+    if (!fields[0] || fields[0] > 11) return EINVAL;
+    *record = (uint64_t)fields[0] << 32 | fields[1];
+    return 0;
+}
+
+void fairlady_gpu_probe_report_poll(void)
+{
+    if (__atomic_load_n(&userRecord, __ATOMIC_ACQUIRE) == ((uint64_t)11 << 32)) return;
+    int error = EAGAIN;
+    if (dataReady()) {
+        vfs_context_t context = vfs_context_current();
+        vnode_t file = NULLVP;
+        error = vnode_open("/private/var/ngpu/fgpu-report.txt", FREAD | O_NOFOLLOW, 0, 0, &file, context);
+        if (!error) {
+            error = sameDataFile(file, 36, 0600, context);
+            char message[36];
+            int remaining = 0;
+            uint64_t record = 0;
+            if (!error) error = vn_rdwr(UIO_READ, file, message, sizeof(message), 0, UIO_SYSSPACE, 0,
+                vfs_context_ucred(context), &remaining, vfs_context_proc(context));
+            if (!error) error = remaining ? EIO : parseReport(message, &record);
+            const int closeError = vnode_close(file, FREAD, context);
+            if (!error) error = closeError;
+            if (!error) __atomic_store_n(&userRecord, record, __ATOMIC_RELEASE);
+        }
+    }
+    __atomic_store_n(&reportError, error, __ATOMIC_RELEASE);
+}
+
+void fairlady_gpu_probe_report_get(uint32_t *stage, uint32_t *status, uint32_t *readError,
+    uint32_t *execStage, uint32_t *execStatus)
+{
+    const uint64_t user = __atomic_load_n(&userRecord, __ATOMIC_ACQUIRE);
+    const uint64_t launch = __atomic_load_n(&launchRecord, __ATOMIC_ACQUIRE);
+    *stage = (uint32_t)(user >> 32);
+    *status = (uint32_t)user;
+    *readError = __atomic_load_n(&reportError, __ATOMIC_ACQUIRE);
+    *execStage = (uint32_t)(launch >> 32);
+    *execStatus = (uint32_t)launch;
+}

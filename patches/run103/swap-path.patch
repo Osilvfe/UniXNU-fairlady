@@ -1,0 +1,89 @@
+--- a/FairladyDisplay.cpp
++++ b/FairladyDisplay.cpp
+@@ -9,6 +9,12 @@
+ #include <pexpert/pexpert.h>
+ #include <sys/proc.h>
+ #include "DisplayTrace.h"
++#ifndef XNU_FAIRLADY_SWAP_PATH
++#define XNU_FAIRLADY_SWAP_PATH 0
++#endif
++#if XNU_FAIRLADY_SWAP_PATH
++#include "SwapPathTrace.h"
++#endif
+ 
+ extern "C" {
+ extern kmod_info_t g_kernel_kmod_info;
+@@ -50,6 +56,9 @@
+ static IOService *pendingDisplay;
+ static IOService *activeDisplay;
+ static DisplayTrace clientTrace;
++#if XNU_FAIRLADY_SWAP_PATH
++static DisplaySwapTrace swapTrace = {0, 0, 0, 0, 0, 0, -1, -1};
++#endif
+ static int clientPid;
+ static uint32_t clientType;
+ static char clientName[16];
+@@ -68,17 +77,31 @@
+ extern "C" uint32_t native_legacy_userclient_enter(IOUserClient *client, uint32_t kind, uint32_t selector)
+ {
+     if (!isDisplayClient(client)) return 0;
++#if XNU_FAIRLADY_SWAP_PATH
++    if (!kind && selector == 5) display_swap_enter(&swapTrace);
++#endif
+     return display_trace_begin(&clientTrace, kind, selector, proc_selfpid());
+ }
+ 
+ extern "C" void native_legacy_userclient_step(uint32_t token, uint32_t phase, IOReturn status)
+ {
++#if XNU_FAIRLADY_SWAP_PATH
++    if (token && token <= DISPLAY_TRACE_SLOTS) {
++        const DisplayTraceEntry *entry = &clientTrace.entries[token - 1];
++        if (!__atomic_load_n(&entry->kind, __ATOMIC_RELAXED) &&
++            __atomic_load_n(&entry->selector, __ATOMIC_RELAXED) == 5)
++            display_swap_step(&swapTrace, phase, status);
++    }
++#endif
+     display_trace_step(&clientTrace, token, phase, status);
+ }
+ 
+ extern "C" void native_legacy_rpc_observed(IOUserClient *client, uint32_t selector, IOReturn status)
+ {
+     if (!isDisplayClient(client)) return;
++#if XNU_FAIRLADY_SWAP_PATH
++    if (selector == 5) display_swap_endpoint(&swapTrace, status);
++#endif
+     native_legacy_rpc_selector = selector;
+     native_legacy_rpc_status = status;
+     native_legacy_rpc_calls = native_legacy_rpc_calls + 1;
+@@ -298,12 +321,29 @@
+     native_legacy_client_status = status;
+     native_legacy_client_returns = native_legacy_client_returns + 1;
+ }
+-extern "C" void native_legacy_swap_validation_observed(bool, unsigned reason, const void *, const void *)
+-{
++extern "C" void native_legacy_swap_validation_observed(bool accepted, unsigned reason, const void *, const void *)
++{
++#if XNU_FAIRLADY_SWAP_PATH
++    display_swap_validation(&swapTrace, accepted);
++#else
++    (void)accepted;
++#endif
+     native_legacy_swap_validation_calls = native_legacy_swap_validation_calls + 1;
+     native_legacy_swap_validation_reason = reason;
+ }
+ extern "C" void native_legacy_retirement_observed(IOService *) { native_legacy_retirement_calls = native_legacy_retirement_calls + 1; }
++#if XNU_FAIRLADY_SWAP_PATH
++extern "C" void native_legacy_swap_path_line(char *buffer, size_t capacity)
++{
++    DisplaySwapTrace snapshot = display_swap_snapshot(&swapTrace);
++    char method[12], endpoint[12];
++    snprintf(buffer, capacity, "SW5 c/l/d/e=%u/%u/%u/%u rc=%s/%s V=%u/%u why=%u",
++             snapshot.entered, snapshot.locked, snapshot.dispatched, snapshot.endpoints,
++             displayStatus(snapshot.method_status, method, sizeof(method)),
++             displayStatus(snapshot.endpoint_status, endpoint, sizeof(endpoint)),
++             snapshot.accepted, snapshot.validated, native_legacy_swap_validation_reason);
++}
++#endif
+ extern "C" void native_legacy_vsync_observed(unsigned event, unsigned hz)
+ {
+     if (event < 6) native_legacy_vsync_events[event] = native_legacy_vsync_events[event] + 1;

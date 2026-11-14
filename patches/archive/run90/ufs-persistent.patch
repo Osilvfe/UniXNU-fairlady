@@ -1,0 +1,181 @@
+diff --git a/NativeUfs.cpp b/NativeUfs.cpp
+--- a/NativeUfs.cpp
++++ b/NativeUfs.cpp
+@@ -21,6 +21,14 @@
+ #include <IOKit/IOBSD.h>
+ #include <kern/thread.h>
+ #include <IOKit/IOLib.h>
++#ifndef XNU_FAIRLADY_PERSIST_DATA
++#define XNU_FAIRLADY_PERSIST_DATA 0
++#endif
++#if XNU_FAIRLADY_PERSIST_DATA
++#include "StorePolicy.h"
++extern "C" unsigned native_ufs_store_gpt_check(void);
++extern "C" const char fairlady_persistent_data_build[] = "Fairlady Data: strict bounded persistent overlay v1";
++#endif
+ #include <IOKit/IOBufferMemoryDescriptor.h>
+ #include <IOKit/IOMemoryDescriptor.h>
+ #include <IOKit/IOLib.h>
+@@ -1002,11 +1010,15 @@
+ namespace {
+ struct StoreGeometry {
+   bool valid;
++  bool dedicatedUnixnu;
+   uint64_t first, last, imageBytes, entriesLba;
+   uint32_t headerCrc, entriesCrc, entryCount;
+ };
+ StoreGeometry gStoreGeometry;
+ uint64_t gStoreRegionFirst, gStoreRegionBlocks;
++#if XNU_FAIRLADY_PERSIST_DATA
++bool gStoreWritable;
++#endif
+ // The diagnostic log (sheng-log=1): always the last 32 MiB of userdata, so the Data store's place does not depend on logging.
+ constexpr uint64_t kLogReserveBlocks = 8192;
+ // The log's export region: the 256 MiB just below the log window (the render server's pipeline caches, kits/sheng BootLog.c). It is
+@@ -1034,6 +1046,9 @@
+   if (cached < 0) {
+     uint32_t value = 0;
+     if (!PE_parse_boot_argn ("sheng-data-persist", &value, sizeof (value)) || value > 2) value = 0;
++#if XNU_FAIRLADY_PERSIST_DATA
++    if (value != 2) value = 0;
++#endif
+     cached = static_cast<int> (value);
+   }
+   return static_cast<unsigned> (cached);
+@@ -1060,7 +1075,13 @@
+       // The reserve at the end of the partition belongs to the diagnostic log (its last 32 MiB, with the export region below them);
+       // the store ends just below it.
+       uint64_t first = gStoreGeometry.last + 1 - reserve - blocks;
++#if XNU_FAIRLADY_PERSIST_DATA
++      if (!fairlady_data::plan(gStoreGeometry.dedicatedUnixnu, gStoreGeometry.first,
++          gStoreGeometry.last, gStoreGeometry.imageBytes, reserve, blocks) ||
++          first != fairlady_data::window_first || native_ufs_store_gpt_check()) reason = "device window refused";
++#else
+       if (storeMode () == 2 && !hostStoreOpen (first, blocks)) reason = "window refused";
++#endif
+       else {
+         gStoreRegionFirst = first;
+         gStoreRegionBlocks = blocks;
+@@ -1073,6 +1094,17 @@
+   return ok;
+ }
+ 
++#if XNU_FAIRLADY_PERSIST_DATA
++extern "C" int native_fairlady_store_enable(void)
++{
++  if (storeMode() != 2 || gStoreWritable || gStoreRegionFirst != fairlady_data::window_first ||
++      gStoreRegionBlocks != fairlady_data::window_blocks || native_ufs_store_gpt_check() ||
++      !hostStoreOpen(gStoreRegionFirst, gStoreRegionBlocks)) return 0;
++  gStoreWritable = true;
++  return 1;
++}
++#endif
++
+ extern "C" int native_ufs_store_read (uint64_t rel, uint32_t blocks, void *dst)
+ {
+   if (!gStoreRegionBlocks || !dst || !blocks || rel >= gStoreRegionBlocks || blocks > gStoreRegionBlocks - rel) return 0;
+@@ -1088,6 +1120,9 @@
+ 
+ extern "C" int native_ufs_store_write (uint64_t rel, uint32_t blocks, const void *src)
+ {
++#if XNU_FAIRLADY_PERSIST_DATA
++  if (!gStoreWritable) return 0;
++#endif
+   if (storeMode () != 2 || !gStoreRegionBlocks || !src || !blocks || rel >= gStoreRegionBlocks ||
+       blocks > gStoreRegionBlocks - rel) return 0;
+   while (blocks) {
+@@ -1103,6 +1138,9 @@
+ 
+ extern "C" int native_ufs_store_sync (void)
+ {
++#if XNU_FAIRLADY_PERSIST_DATA
++  if (!gStoreWritable) return 0;
++#endif
+   return storeMode () == 2 && gStoreRegionBlocks && hostSyncCache () == kIOReturnSuccess;
+ }
+ 
+@@ -1111,6 +1149,9 @@
+ // unless the partition holds them clear of the flashed root image plus a 4 MiB guard. Off without the boot argument.
+ static unsigned logMode (void)
+ {
++#if XNU_FAIRLADY_PERSIST_DATA
++  return 0;
++#else
+   static int cached = -1;
+   if (cached < 0) {
+     uint32_t value = 0;
+@@ -1118,6 +1159,7 @@
+     cached = static_cast<int> (value);
+   }
+   return static_cast<unsigned> (cached);
++#endif
+ }
+ 
+ // Returns 1 with the window's first absolute LBA and size in 4096-byte blocks, 0 on refusal (reason in *why, may be null).
+@@ -2019,7 +2061,7 @@
+     IOFree (layout, sizeof (RootLayout));
+     return false;
+   }
+-  gStoreGeometry = { true, layout->userdataFirst, layout->userdataLast, layout->imageBytes, layout->gptEntriesLba,
++  gStoreGeometry = { true, layout->dedicatedUnixnu, layout->userdataFirst, layout->userdataLast, layout->imageBytes, layout->gptEntriesLba,
+                      layout->gptHeaderCrc, layout->gptEntriesCrc, layout->gptEntryCount };
+   const char *names[4] = {};
+   for (unsigned i = 0; i < layout->windows; ++i) names[i] = layout->window[i].name;
+diff --git a/RootCommands.h b/RootCommands.h
+--- a/RootCommands.h
++++ b/RootCommands.h
+@@ -265,6 +265,9 @@
+ 
+ static bool hostLogOpen (uint64_t first, uint64_t blocks)
+ {
++#if XNU_FAIRLADY_PERSIST_DATA
++  return false;
++#endif
+   if (gLogOpen || !blocks || first > 0xffffffffULL || blocks > 0xffffffffULL - first) return false;
+   if (gStoreOpen && first < gStoreFirst + gStoreBlocks && gStoreFirst < first + blocks) return false;
+   gLogFirst = first;
+@@ -281,6 +284,9 @@
+ 
+ static bool hostStoreOpen (uint64_t first, uint64_t blocks)
+ {
++#if XNU_FAIRLADY_PERSIST_DATA
++  if (first != fairlady_data::window_first || blocks != fairlady_data::window_blocks) return false;
++#endif
+   if (gStoreOpen || !blocks || first > 0xffffffffULL || blocks > 0xffffffffULL - first) return false;
+   if (gLogOpen && first < gLogFirst + gLogBlocks && gLogFirst < first + blocks) return false;
+   gStoreFirst = first;
+@@ -292,6 +298,10 @@
+ // WRITE(10) of `blocks` 4096-byte blocks from src to lba on LUN 0; the range must lie inside one open window.
+ static IOReturn hostWrite4k (uint8_t lun, uint64_t lba, uint32_t blocks, const void *src, bool fua = false)
+ {
++#if XNU_FAIRLADY_PERSIST_DATA
++  if (!fua || lba < fairlady_data::window_first || lba - fairlady_data::window_first >= fairlady_data::window_blocks ||
++      blocks > fairlady_data::window_blocks - (lba - fairlady_data::window_first)) return kIOReturnBadArgument;
++#endif
+   if (!gHost.ready || !src || !blocks || blocks > kDataMax / 4096 || lun != 0 || !hostInWindow (lba, blocks)) {
+     return kIOReturnBadArgument;
+   }
+@@ -317,4 +327,3 @@
+   IOLockUnlock (gHost.lock);
+   return status;
+ }
+-
+diff --git a/RootLayout.h b/RootLayout.h
+--- a/RootLayout.h
++++ b/RootLayout.h
+@@ -10,6 +10,7 @@
+ };
+ 
+ struct RootLayout {
++  bool dedicatedUnixnu;
+   uint64_t userdataFirst, userdataLast;   // 4096-byte LBAs on LUN 0
+   uint64_t imageBytes;                    // size of the flashed root image from the manifest (0 when none)
+   uint64_t gptEntriesLba;                 // GPT facts recorded for the persistent store's before/after comparison
+@@ -157,6 +158,7 @@
+     }
+   }
+   if (foundUnixnu) {
++    layout->dedicatedUnixnu = true;
+     layout->userdataFirst = unixnuFirst;
+     layout->userdataLast = unixnuLast;
+   } else if (foundUserdata) {

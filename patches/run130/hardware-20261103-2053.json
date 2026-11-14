@@ -1,0 +1,38 @@
+{
+  "round": "run130",
+  "image": "artifacts/current/run130/UniXNU-fairlady-run130-gmu-clocks-boot.img",
+  "image_sha256": "cc57b353f543247bb7595d6645a416e865ff54a834257c8d75c028a05c0ef0f7",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-03-20-53-38-240.jpg",
+    "sha256": "76c871f8b18eb79df68edf4f145675f6d815c5c8dda41b6958b39b02f80f135c"
+  },
+  "observed": {
+    "alive_hex": "7",
+    "touch": "TOUCH T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0",
+    "gpu": "GPU A840 gmu-clkfail fw=4/4",
+    "memory": "GMUM E=3 n=9 pg=162 cb=20 hw=162/162 sid=5 on=1",
+    "clocks": "GMUCK s=2/53 lock=0 gp=600 at=100004 v=0 rst=1"
+  },
+  "findings": {
+    "all_162_page_translations_and_retained_sid5_passed": true,
+    "arc_prerequisites_passed_to_enter_clock_sequence": true,
+    "shared_pll_config_derived_mhz": 600,
+    "shared_frequency_measured": false,
+    "shared_mode_mask_lock_outctrl_reset_precheck_passed": true,
+    "shared_software_opmode": 0,
+    "shared_user_ctl_and_vote_not_visible_in_photo": true,
+    "hardware_vote_mode_proven": false,
+    "local_pll_initialization_attempted": false,
+    "local_lock_zero_means_not_attempted": true,
+    "clock_registers_written": false,
+    "touch_initialization_and_binding_passed": true,
+    "actual_touch_contacts_proven": false,
+    "cm3_reset": 1,
+    "gmu_firmware_executed": false,
+    "hfi_started": false,
+    "gpu_acceleration_enabled": false
+  },
+  "source_analysis": "Run130 requires shared GPLL0 software OPMODE1 unconditionally. The matching Lucid EVO vendor enable routine checks USER_CTL bit25 first; in that mode it sets the clock's regmap vote and polls LOCK_DET, not software OPMODE. GCC GPLL0 defines vote register52020 bit0. The image proves OPMODE0 refusal, not the actual USER25 value or a failed local PLL lock.",
+  "next": "Run131 distinguishes USER25 vote mode from manual mode, adds only the source-qualified AP bit0 vote with readback/lock polling, keeps manual OPMODE validation, and records MODE/OPMODE/USER/vote in the same HUD row. Never force or retune the shared PLL; retain votes on downstream failure.",
+  "hardware_tested": true
+}

@@ -1,0 +1,108 @@
+--- a/drivers/BootProgress/BootProgress.c
++++ b/drivers/BootProgress/BootProgress.c
+@@ -531,7 +531,7 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN63");
++    panic_open("OnePlus 15T / XNU PANIC / RUN64");
+     value_raw("caller", caller);
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+@@ -594,7 +594,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN63"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN64"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -660,7 +660,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN63");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN64");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -786,7 +786,19 @@
+     }
+     irq_restore(flags);
+ }
+-void boot_progress_process_stage(int pid, const char *name, const char *stage) { (void)pid; (void)name; boot_progress_stage(stage); }
++void boot_progress_process_stage(int pid, const char *name, const char *stage)
++{
++    uint64_t flags = irq_save();
++    if (!panic_state && !busy) {
++        busy = 1;
++        char message[STAGE_BYTES];
++        snprintf(message, sizeof(message), "%s[%d]: %s",
++                 name && name[0] ? name : "process", pid, stage ? stage : "exec");
++        record_stage(message);
++        busy = 0;
++    }
++    irq_restore(flags);
++}
+ void boot_progress_exit(int pid, const char *name, int status, unsigned ns, uint64_t code)
+ {
+     uint64_t flags = irq_save();
+--- a/drivers/BootProgress/Test/console.c
++++ b/drivers/BootProgress/Test/console.c
+@@ -106,6 +106,21 @@
+     assert(boot_progress_active());
+     for (unsigned i = 0; i < 5000; i++) boot_progress_putc((i % 41) ? 'X' : '\n');
+     boot_progress_stage("wrap, CR\rLF\n and invalid bytes \1\377");
++    unsigned process_row = row, process_column = column, process_barriers = test_barriers;
++    size_t screen_bytes = PITCH * H * sizeof(uint32_t);
++    void *process_screen = malloc(screen_bytes);
++    assert(process_screen);
++    memcpy(process_screen, allocation + GUARD, screen_bytes);
++    unsigned process_stages = stage_count;
++    for (unsigned process = 0; process < 1000; process++)
++        boot_progress_process_stage(108, "watchdogd", "exec load_machfile enter");
++    assert(stage_count == process_stages + 1000);
++    assert(!memcmp(process_screen, allocation + GUARD, screen_bytes));
++    free(process_screen);
++    boot_progress_process_stage(108, "watchdogd", "exec load_machfile enter");
++    assert(row == process_row && column == process_column && test_barriers == process_barriers);
++    assert(!strcmp(stages[(stage_count - 1) % HISTORY],
++                   "watchdogd[108]: exec load_machfile enter"));
+     for (unsigned i = 0; i < GUARD; i++) {
+         assert(allocation[i] == 0x12345678);
+         assert(allocation[GUARD + PITCH * H + i] == 0x12345678);
+@@ -170,6 +185,7 @@
+     assert(allocation[GUARD + 2 * W / 3] == 0xff4080ff);
+     unsigned before_scheduled = scheduled, before_stages = stage_count;
+     boot_progress_putc('X'); boot_progress_stage("must not overwrite panic");
++    boot_progress_process_stage(999, "late process", "must not overwrite panic");
+     boot_progress_root("must not replace root state", NULL, 1); poll(NULL, NULL);
+     assert(scheduled == before_scheduled && stage_count == before_stages && root_sequence == 1);
+     boot_progress_cache_call("must not overwrite cache trace after panic");
+--- a/drivers/BootProgress/Test/panic-layout.c
++++ b/drivers/BootProgress/Test/panic-layout.c
+@@ -60,7 +60,7 @@
+         early_boot_progress_init(&args);
+         boot_progress_root("setconf returned", NULL, 0);
+         for (unsigned index = 0; index < HISTORY; index++) {
+-            boot_progress_stage("exec load_machfile enter");
++            boot_progress_process_stage(50, "watchdogd", "exec load_machfile enter");
+             boot_progress_cache_call("old cache discovery must not be displayed");
+         }
+         const char *keybag = "****** DEVICE HAS EPHEMERAL DATA VOLUME, SKIP INIT ****\n";
+@@ -86,12 +86,13 @@
+         assert(!panic_clipped && panic_content_rows > 0 && panic_content_rows <= 30);
+         char screen[16384];
+         read_screen(screen, sizeof(screen));
+-        assert(strstr(screen, "XNU PANIC / RUN63"));
++        assert(strstr(screen, "XNU PANIC / RUN64"));
+         assert(strstr(screen, "PC=10036d82c LR=10036d82c"));
+         assert(strstr(screen, "FIRST BRK watchdogd[50]"));
+         assert(strstr(screen, "EXIT watchdogd[108]"));
+         assert(strstr(screen, "RAM Data stage=4 status=0 RO=0 ready=1"));
+         assert(strstr(screen, "WD svc=1 open=3 check=0 close=2 reject=0"));
++        assert(strstr(screen, "last: watchdogd[50]: exec load_machfile enter"));
+         const char *removed[] = {"CRITICAL HOOK", "EXIT HOOK", "INIT CACHE", "DISCOVERY", "KEYBAGD",
+             "EPHEMERAL", "RECENT STAGES", "SP=", "x16=", "copy=", "old cache"};
+         for (unsigned index = 0; index < sizeof(removed) / sizeof(removed[0]); index++)

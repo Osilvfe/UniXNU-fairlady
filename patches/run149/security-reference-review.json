@@ -1,0 +1,46 @@
+{
+  "review_date": "2026-11-04",
+  "myron": {
+    "repository": "https://github.com/zg7681/NativeAdreno-myron",
+    "branch": "a8xx",
+    "fetch_checked_this_review": true,
+    "revision": "5bbeb3b8d049a637a595090319835a49e58a8b56",
+    "working_tree_unchanged": true,
+    "source_sha256": {
+      "NativeAdrenoGpu.cpp": "2c3e0238a4fd1be2f5a5224b7ad33b385987b437d27f28e8166406948e48f589",
+      "NativeAdrenoCpInit.cpp": "9ea92520d0cad12edce9882cc813f00e7f675ad329f4bc445fa192931a5c7336",
+      "NativeAdrenoA740HwInit.h": "008e9a923e78798ef54d3c4c37f44bbadd35911515d8832fe04793e51f31588c"
+    },
+    "finding": "Gpu::start delegates bootGmu and programSmmu to board callbacks, then submits CP ring init. This reference supplies A840 ring/CP/IRQ/timer adaptation and host tests, not a ready matching Gen8.2.1 protected allocation/secure-domain/PAS13 coldboot backend. TRUST_CNTL constants are not an implementation."
+  },
+  "vendor": {
+    "repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+    "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+    "source_sha256": {
+      "reference/adreno_hwsched.c": "c10e19d2c8ff7455aa0f7d03790cb5475ecc31f5b89e59085a5f9a731928e1d5",
+      "reference/kgsl_iommu.c": "4bdef5e1951eb5bc283eee463610001ef45b1be51f5b102e59b71b36d045ce61",
+      "reference/adreno_gen8_hwsched_hfi.c": "0f03247ec8d2739135c71a7fd017511b614f73c0210acfe7209dc04dcf380304"
+    },
+    "additional_source_sha256": {
+      "reference/kgsl_sharedmem.c": "8dc2d6aeb921ddda42681fd1f3a84d1c8d1907b88cb23f7b1f7ef2b87d4076c9"
+    },
+    "memory_ownership": "kgsl_lock_sgt: hyp_assign_table HLOS -> VMID_CP_PIXEL, READ|WRITE; failures retain unusable pages, not ordinary RAM relabeling.",
+    "secure_domain": "iommu_probe_secure_context: gfx3d_secure, separate domain, qcom_iommu_set_secure_vmid(VMID_CP_PIXEL), attach, obtain actual bank.",
+    "secure_mapping": "kgsl_iommu_secure_map routes protected data through secure_context; secure flags with a nonsecure pagetable are rejected.",
+    "cold_cp_order": "gen8_hwsched_cp_init: CP_INIT -> signed ZAP authentication -> CP_SET_SECURE_MODE(0); no order reversal justified by last frame.",
+    "fallback": "TRUST_CNTL=0 only when zap_loaded is false in matching vendor code; board has signed ZAP and should use authenticated path, not copy fallback blindly."
+  },
+  "local": {
+    "protected_data_ownership_implemented": false,
+    "secure_gpu_domain_implemented": false,
+    "selected_nonsecure_cp_aperture_smc_implemented": true,
+    "pas13_authentication_and_signed_zap_path_implemented": true,
+    "local_cp_zap_unsecure_order_matches_vendor": true,
+    "last_frame_proves_cp_completed": false,
+    "earlier_crash_cause_proven": false
+  },
+  "conclusion": "Two distinct tasks: real protected-memory backend for full AQE, and current first-RAW CP-stage failure. Missing backend is established but is not proven as the current crash cause. Do not fake secure allocation, move ZAP ahead of CP based only on the frame, or use a direct trust-control fallback.",
+  "new_boot_built": false,
+  "firmware_modified": false,
+  "phone_operated": false
+}

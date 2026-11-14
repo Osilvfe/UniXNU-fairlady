@@ -1,0 +1,54 @@
+{
+  "date": "2026-11-14",
+  "purpose": "Refresh the current source catalog; published archives remain unchanged",
+  "updates": [
+    {
+      "path": "patches/README.md",
+      "before": {
+        "bytes": 20742,
+        "sha256": "dec700101e754bdde62ca09cb7cd2ad324e7ed737139a7d98ab19d36d27bd470"
+      },
+      "after": {
+        "bytes": 41004,
+        "sha256": "5d346e52b4b2cb0f564d5ea383740cf428fbf12832363879143959d95a163ad5"
+      },
+      "file_content_changed_by_checkpoint": true
+    },
+    {
+      "path": "patches/run113/snapshot.py",
+      "before": {
+        "bytes": 4183,
+        "sha256": "d04f681e67959008b5dfe6b167573d43b5962840709196e261b37c302266751f"
+      },
+      "after": {
+        "bytes": 4223,
+        "sha256": "8a20144722c96ef624e9449d60cb31db6b9e40096f6bef17e6a1307c716b6ba6"
+      },
+      "file_content_changed_by_checkpoint": false
+    },
+    {
+      "path": "patches/run113/test.py",
+      "before": {
+        "bytes": 12528,
+        "sha256": "894518ad391839ed827b6017e9fdcd3f5ba027b62155d03e7261cb200569ec97"
+      },
+      "after": {
+        "bytes": 12595,
+        "sha256": "0c7122e7cf4021fd1887755abae4be4bf6f39e5bfbffa3010964ad5ef451d825"
+      },
+      "file_content_changed_by_checkpoint": false
+    },
+    {
+      "path": "patches/run115/snapshot.py",
+      "before": {
+        "bytes": 4445,
+        "sha256": "46044db97dc1d1814d8f2d3f1d90551c459c7ccae9fc7969b83130bf4ab50083"
+      },
+      "after": {
+        "bytes": 4489,
+        "sha256": "14e97c7feeae7445200892853838bb8b2ebf8a8d56602dd4bfa6f344ce40189a"
+      },
+      "file_content_changed_by_checkpoint": false
+    }
+  ]
+}

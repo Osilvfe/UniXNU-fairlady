@@ -1,0 +1,55 @@
+--- a/GmuBoot.cpp
++++ b/GmuBoot.cpp
+@@ -2,6 +2,7 @@
+ #include "GpuRegisterProfile.h"
+ #include "GpuApRing.h"
+ #include "GpuSqeObserve.h"
++#include "GpuSecureMemory.h"
+ 
+ bool FairladyGpuAuthenticateZap(FairladyGpuZapReport *report);
+ #include <IOKit/IODeviceMemory.h>
+@@ -228,8 +229,22 @@
+     unsigned context = 0;
+     volatile uint32_t *hfi = nullptr;
+     volatile uint32_t *vrb = nullptr;
++    uint32_t ordinaryAllocations = 0, ordinaryBytes = 0;
+     int allocate(FairladyGmuMemRequest &request, FairladyGmuServiceReport &report)
+-        { return FairladyGmuAllocate(&request, &report); }
++    {
++        int result;
++        if (request.kind == 5 || (request.flags & 0x1000U)) {
++            result = FairladyGpuSecureAllocate(&request);
++        } else {
++            result = FairladyGmuAllocate(&request, &report);
++            ordinaryAllocations = report.allocations;
++            ordinaryBytes = report.bytes;
++        }
++        const unsigned secure = FairladyGpuSecureBindings();
++        report.allocations = ordinaryAllocations + secure;
++        report.bytes = ordinaryBytes + secure * 0x13f000;
++        return result;
++    }
+     bool scaleGmu(unsigned level) { return level == 1; }
+     uint32_t vrbRead(unsigned index) { uint32_t value = vrb[index]; fence(); return value; }
+     void vrbWrite(unsigned index, uint32_t value) { vrb[index] = value; fence(); }
+@@ -349,7 +364,7 @@
+         !memory.status && memory.translation.attached && memory.hfiConfigured &&
+         memory.translation.tested == memory.translation.total && memory.translation.total == memory.plan.bytes / 4096 &&
+         memory.translation.executeTotal != 0 && memory.translation.executeTested == memory.translation.executeTotal,
+-        memory.hostUncached == 1, FairladyGmuServicesReady(memory), false, false, true};
++        memory.hostUncached == 1, FairladyGmuServicesReady(memory) && FairladyGpuSecureReady(), true, true, false};
+     if (!input.startEnabled) { report->result = 94; return kIOReturnNotReady; }
+     bootInput = input;
+     return gmuBootSequence(port, input, report) ? kIOReturnError : kIOReturnSuccess;
+@@ -358,6 +373,11 @@
+ IOReturn FairladyGmuPoll(FairladyGmuBootReport *report)
+ {
+     if (!report) return kIOReturnBadArgument;
++    if (!FairladyGpuSecureReady()) {
++        report->phase = 15;
++        gmuBootFail(bootPort, *report, 118);
++        return kIOReturnNotReady;
++    }
+     if (bootPort.smmu.read(bootPort.context + 0x58) & 0xc00001feU) {
+         report->phase = 13;
+         gmuBootFail(bootPort, *report, 77);

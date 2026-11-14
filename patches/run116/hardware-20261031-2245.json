@@ -1,0 +1,26 @@
+{
+  "round": "run116",
+  "image": "artifacts/current/run116/UniXNU-fairlady-run116-gpu-clocks-boot.img",
+  "image_bytes": 90488832,
+  "image_sha256": "1ede424dda10cf95549bf9d0451d51b33b36de652b9e3ffe045171bb6d6c0d7e",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-10-31-22-45-25-329.jpg"
+  },
+  "observed": {
+    "panic": "Kernel data abort",
+    "pc": "0xfffffff00c0c9b2c",
+    "far": "0xfffffff948756010",
+    "gpu_line": "GPU A840 power fw=4/4",
+    "x19": "0xe00002c0",
+    "alive_hex": "4"
+  },
+  "findings": [
+    "The fault address ends in 0x...010, exactly our GCC in-page offset, so the fault is the GCC page read",
+    "Run116 mapped physical 0x081000 instead of 0x100000 + 0x71000 = 0x171000; 0x81000 is not backed, so the first access took a data abort",
+    "The panic renderer again showed the full report (caller, fb=, FORMAT, registers, FAR/ESR, HALTED), so Run113 observability still works",
+    "gpu_phase was still \"power\" at crash time, which is why the status line reads \"GPU A840 power fw=4/4\""
+  ],
+  "conclusion": "Run117 fixes the page derivation with compile-time assertions and keeps the GCC branch read-only until the value is confirmed on screen.",
+  "phone_operated": true,
+  "hardware_tested": true
+}

@@ -1,0 +1,36 @@
+{
+  "round": "run126",
+  "image": "artifacts/current/run126/UniXNU-fairlady-run126-counter-identity-boot.img",
+  "image_sha256": "c05142142a85fbfeb8f87cd7072064f4529dcd4842777a5828c311296ab52df3",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-03-14-56-43-075.jpg",
+    "sha256": "593c109665710106235de362d42d201d0c8fd2b43cb201c01d14f8e62d57207f"
+  },
+  "observed": {
+    "alive_hex": "7",
+    "touch": "TOUCH T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0",
+    "gpu": "GPU A840 gmu-cxfail fw=4/4",
+    "power": "GPUP g=1 m=1 x=1 h=1 n=1 gm=88000003 a=8000000 cx=fa22f800 hw=82000202",
+    "cx": "GMUCX FAIL s=3/27 q=0/1 r=0/0 calls=2 irq=0 reset=1"
+  },
+  "findings": {
+    "touch_avdd_and_initialization_passed": true,
+    "touch_hid_event_binding_passed": true,
+    "touch_protocol_version": 1,
+    "touch_waiting_attention": true,
+    "actual_contact_or_sustained_touch_proven": false,
+    "secure_cx_init9_transport_succeeded": true,
+    "cpu_counter_monotonic_check_passed": true,
+    "cx_seed_sequence_completed": true,
+    "timer_progress_readback_failed": true,
+    "live_gmucx_ao_counter_proven_stopped": false,
+    "cm3_reset": 1,
+    "firmware_upload_and_memory_prepare_reached_in_this_boot": false,
+    "gmu_firmware_executed": false,
+    "hfi_started": false,
+    "gpu_acceleration_enabled": false
+  },
+  "source_analysis": "Run126 reads the GPU_CX_MISC_AO_COUNTER seed/write pair at words0x27880/1 instead of the Gen8 gen8_read_alwayson GMUCX_AO_COUNTER live pair at words0x1f840/1. The model incorrectly treated both interfaces as the same moving register. Error27 therefore does not prove the vendor live counter is stopped.",
+  "next": "Read live AO counter at GMU-relative0x47100/0x47104; keep seed writes at0x67200/0x67204. Model distinct seed/live interfaces, reproduce Run126 false failure and retain rejection of a genuinely frozen live counter. Touch code unchanged.",
+  "hardware_tested": true
+}

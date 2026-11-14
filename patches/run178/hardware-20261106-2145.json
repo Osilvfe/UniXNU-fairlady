@@ -1,0 +1,23 @@
+{
+  "run": 178,
+  "expected_boot_sha256": "3a30a33725ae387af753c9f7ddba379eebd495b1a57168b2e035b959ece4b0c6",
+  "photos": [
+    {"file": "2026-11-06-21-45-06-501.jpg", "sha256": "e0c9eca04c91217948744c80039c1b4f96fa83cd6babee59997fe9997bc6655b", "alive_hex": "9", "gpuusr": "s=1/0 c=0 n=0/0 ok=0 p=0 e=0 u=0/0 r=2 x=0/0 j=5/0 a=3/0"},
+    {"file": "2026-11-06-21-45-44-058.jpg", "sha256": "a1da84814c6165304d6ad4221fd06c80e410340a9c78736ba7ce499d3b03044c", "alive_hex": "2e", "gpuusr": "s=1/0 c=0 n=0/0 ok=0 p=0 e=0 u=0/0 r=2 x=1/1 j=5/0 a=3/0"},
+    {"file": "2026-11-06-21-46-52-494.jpg", "sha256": "a15364e9233bb9cc28c5eb6874c38cd6dd769dc58028096a69d5225b72fdc830", "gpuusr": "s=1/0 c=0 n=0/0 ok=0 p=0 e=0 u=0/0 r=2 x=1/1 j=5/0 a=3/0", "cpu_display_copy": "7/0"},
+    {"file": "2026-11-06-21-47-34-453.jpg", "sha256": "4a7270511459b32ec72a0b3b2ee76fb3d89af73666edd6432beed83dc98ee32e", "panic": true, "motion_blurred": true}
+  ],
+  "cached_exec_route_triggered": true,
+  "exec_activation_errno": 1,
+  "errno_name": "EPERM",
+  "failing_substage_known": false,
+  "user_report_read_errno": 2,
+  "user_connections": 0,
+  "user_gpu_calls_observed": false,
+  "panic_caller_reliably_decoded": false,
+  "panic_reason_reliably_decoded": false,
+  "panic_root_cause_known": false,
+  "signature_audit": {"code_directory_flags": 0, "cms_present": false, "explicit_adhoc_flag_missing": true, "sole_cause_of_eperm_proven": false},
+  "user_followup": "No clearer current panic photo; collect next occurrence instead of re-running",
+  "hardware_userland_gpu_qualified": false
+}

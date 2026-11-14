@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-05",
+  "round": "run150",
+  "image": "artifacts/current/run150/UniXNU-fairlady-run150-ap-ring-boot.img",
+  "image_sha256": "61ef9995cc21d094f61648e33fe9855323242780b3e2d31f15098e38df657763",
+  "photo": "/home/osilvfe/Downloads/2026-11-05-11-30-53-058.jpg",
+  "photo_sha256": "d083c9c640636b56eeceab51e512dc69de73dd7aab28014d77321ca4fdec208c",
+  "user_report": "900e, last screen",
+  "visible": {
+    "alive": "4",
+    "ram": "4096/4096M",
+    "gpu": "A840 power fw=4/4",
+    "checkpoint": "GPUX live s=25 W=3d02054 v=1"
+  },
+  "checkpoint_meaning": "Pre-write checkpoint for CP_SQE_CNTL dword0x815, not a fault PC and not proof the store failed or completed",
+  "ap_boot_prefix_passed_inferred_from_production_gate": true,
+  "ap_four_ack_line_visible": false,
+  "first_wptr_or_cp_completion_proven": false,
+  "zap_completion_proven": false,
+  "crash_pc_known": false,
+  "no_new_dump_requested": true,
+  "recommendation": "Do not repeat unchanged Run150; address pre-SQE ownership/halt/protection/ring prerequisites in Run151."
+}

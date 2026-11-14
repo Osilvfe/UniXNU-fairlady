@@ -1,0 +1,56 @@
+--- a/IOUserClient.cpp
++++ b/IOUserClient.cpp
+@@ -4384,14 +4384,7 @@
+ 	return false;
+ }
+ 
+-extern "C" int fairlady_gpu_probe_authorized(void);
+-static bool
+-fairlady_gpu_open_grant(IOService *service, task_t task, uint32_t type)
+-{
+-	return service && task == current_task() && !type &&
+-	    !strcmp(service->getMetaClass()->getClassName(), "FairladyGpu2D") &&
+-	    fairlady_gpu_probe_authorized();
+-}
++#include "GpuSurfaceAccess.h"
+ 
+ kern_return_t
+ is_io_service_open_extended(
+@@ -4480,6 +4473,13 @@
+ 					res = kIOReturnNoMemory;
+ 				}
+ 			}
++		}
++
++		if (res == kIOReturnSuccess && fairladyGpuGrant &&
++		    !fairlady_gpu_client_grant(service, client)) {
++			client->clientClose();
++			OSSafeReleaseNULL(client);
++			res = kIOReturnNotPermitted;
+ 		}
+ 
+ 		if (res == kIOReturnSuccess) {
+@@ -5054,6 +5054,7 @@
+ 	if (kIOReturnSuccess == ret) {
+ 		ret = client->callExternalMethod(selector, &args);
+ 	}
++	fairlady_gpu_surface_observed(client, selector, ret);
+ #if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
+ 	native_legacy_rpc_observed(client, selector, ret);
+ #endif
+@@ -5178,6 +5179,7 @@
+ 	if (kIOReturnSuccess == ret) {
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}
++	fairlady_gpu_surface_observed(client, selector, ret);
+ #if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
+ 	native_legacy_rpc_observed(client, selector, ret);
+ #endif
+@@ -5295,6 +5297,7 @@
+ 	if (kIOReturnSuccess == ret) {
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}
++	fairlady_gpu_surface_observed(client, selector, ret);
+ #if (DEVELOPMENT || DEBUG) && defined(XNU_NATIVE_LEGACY_TRACE) && XNU_NATIVE_LEGACY_TRACE
+ 	native_legacy_rpc_observed(client, selector, ret);
+ #endif

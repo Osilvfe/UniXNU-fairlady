@@ -1,0 +1,30 @@
+{
+  "round": "run123",
+  "image": "artifacts/current/run123/UniXNU-fairlady-run123-gmu-qtb500-pa-boot.img",
+  "image_sha256": "6242806fa6b9dea8923123c22f6528e2d32636a704ff03da5d0262ead7cbee25",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-03-11-53-07-879.jpg",
+    "sha256": "3aef1465d9abda85ad54cb764b7610de937c599a1b36da9742e0690dec092d9e"
+  },
+  "observed": {
+    "alive_hex": "9",
+    "gpu": "GPU A840 gmu-qtb500 fw=4/4",
+    "memory": "GMUM E=3 n=7 pg=142 cb=20 hw=142/142 off=1",
+    "tcm": "GMUL it=127 dt=16 sk=1 m=3 v=50030030 p=50000124 h=20070001"
+  },
+  "findings": {
+    "context_bank_decimal": 20,
+    "all_142_hardware_page_translations_match_owned_pa": true,
+    "qtb500_field_get_pa_decode_verified": true,
+    "temporary_sid5_route_restored": true,
+    "qtb500_restored": true,
+    "context_disabled_and_tlb_synchronized": true,
+    "firmware_tcm_readback_passed": true,
+    "gmu_firmware_executed": false,
+    "hfi_started": false,
+    "gpu_acceleration_enabled": false
+  },
+  "interpretation": "Run123 verifies the complete firmware DDR/native4K/QTB500 translation path and its teardown on hardware. It does not prove persistent SID5 DMA, GMU execution, HFI messaging, or rendering.",
+  "next": "Prepare matching Gen8 log/HFI buffers, verify all162 pages and retain the owned SID5 context while CM3 remains reset. Secure CX setup, clocks/timer, full GMU register setup and bandwidth prerequisites remain required before firmware execution.",
+  "hardware_tested": true
+}

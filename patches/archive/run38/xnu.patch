@@ -1,0 +1,165 @@
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 9865849..51c702f 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -569,6 +569,17 @@ void
+ bsd_init(void)
+ {
+ 	boot_progress_stage("bsd_init enter");
++	extern int fairlady_regression_enabled(void);
++#if DEVELOPMENT || DEBUG
++	{
++		uint32_t diagnostic_run = 0;
++		int diagnostic_present = PE_parse_boot_argn("fairlady-regression", &diagnostic_run,
++		    sizeof(diagnostic_run));
++		printf("[R38] args=%s\n", PE_boot_args());
++		printf("[R38] gate present=%d run=%u enabled=%d\n", diagnostic_present,
++		    diagnostic_run, fairlady_regression_enabled());
++	}
++#endif
+ 	struct uthread *ut;
+ 	vnode_t init_rootvnode = NULLVP;
+ 	struct proc_ro_data kernproc_ro_data = {
+@@ -1039,15 +1050,19 @@ bsd_init(void)
+ 		printf("cannot mount root, errno = %d\n", err);
+ 	}
+ 
++	printf("[R38] secure-root enter %s\n", rootdevice);
+ 	IOSecureBSDRoot(rootdevice);
++	printf("[R38] secure-root returned\n");
+ 
+ 	mountlist.tqh_first->mnt_flag |= MNT_ROOTFS;
+ 
+ 	bsd_init_kprintf("calling VFS_ROOT\n");
++	printf("[R38] vfs-root enter\n");
+ 	/* Get the vnode for '/'.  Set fdp->fd_fd.fd_cdir to reference it. */
+ 	if (VFS_ROOT(mountlist.tqh_first, &init_rootvnode, vfs_context_kernel())) {
+ 		panic("bsd_init: cannot find root vnode: %s", PE_boot_args());
+ 	}
++	printf("[R38] vfs-root returned\n");
+ 	(void)vnode_ref(init_rootvnode);
+ 	(void)vnode_put(init_rootvnode);
+ 
+@@ -1072,7 +1087,7 @@ bsd_init(void)
+ 		extern int fairlady_regression_enabled(void);
+ 		if (fairlady_regression_enabled()) {
+ 			require_rootauth = FALSE;
+-			printf("[RUN37] unsigned read-only root regression mode\n");
++			printf("[R38] unsigned read-only root regression mode\n");
+ 		}
+ 
+ 		if (require_rootauth) {
+@@ -1117,6 +1132,8 @@ bsd_init(void)
+ 		}
+ 	}
+ 
++	printf("[R38] root auth done gate=%d\n", fairlady_regression_enabled());
++
+ 
+ #if CONFIG_NETBOOT
+ 	if (netboot) {
+@@ -1237,6 +1254,7 @@ bsd_init(void)
+ #endif /* DEVELOPMENT || DEBUG */
+ 
+ 	bsd_init_kprintf("done\n");
++	printf("[R38] bsd_init done\n");
+ }
+ 
+ #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
+@@ -1291,6 +1309,7 @@ bsdinit_task(void)
+ 
+ 	bsd_init_kprintf("bsd_do_post - done");
+ 
++	printf("[R38] pid1 load_init_program\n");
+ 	load_init_program(p);
+ 	lock_trace = 1;
+ }
+diff --git a/bsd/kern/fairlady_regression.h b/bsd/kern/fairlady_regression.h
+index e485505..749c4c9 100644
+--- a/bsd/kern/fairlady_regression.h
++++ b/bsd/kern/fairlady_regression.h
+@@ -5,7 +5,8 @@ fairlady_regression_enabled(void)
+ {
+ #if DEVELOPMENT || DEBUG
+ 	uint32_t run = 0;
+-	return PE_parse_boot_argn("fairlady-regression", &run, sizeof(run)) && run == 37;
++	return PE_parse_boot_argn("fairlady-regression", &run, sizeof(run)) &&
++	    (run == 37 || run == 38);
+ #else
+ 	return 0;
+ #endif
+@@ -36,7 +37,7 @@ fairlady_regression_cache_prepare(proc_t process, user_addr_t scratch, user_addr
+ 	const char *directory = NULL;
+ 	const char *root_device = vfs_statfs(vnode_mount(rootvnode))->f_mntfromname;
+ 	int error = ENOENT;
+-	printf("[RUN37] source PAN + 16K signature; root %s\n", root_device);
++	printf("[R38] source PAN + 16K signature; root %s\n", root_device);
+ 	for (unsigned index = 0; index < sizeof(directories) / sizeof(directories[0]); ++index) {
+ 		if (!fairlady_regression_cache_visible(directories[index])) {
+ 			directory = directories[index];
+@@ -79,7 +80,7 @@ fairlady_regression_cache_prepare(proc_t process, user_addr_t scratch, user_addr
+ 			return error;
+ 		}
+ 		error = mount(process, &request, &result);
+-		printf("[RUN37] SystemOS %s mount errno=%d\n", device, error);
++		printf("[R38] SystemOS %s mount errno=%d\n", device, error);
+ 		if (!error) {
+ 			error = fairlady_regression_cache_visible("/private/preboot");
+ 			if (error) {
+@@ -99,6 +100,6 @@ fairlady_regression_cache_prepare(proc_t process, user_addr_t scratch, user_addr
+ 		return error;
+ 	}
+ 	*environment = scratch + 0x600;
+-	printf("[RUN37] SystemOS cache visible %s; signature not yet tested\n", directory[0] ? directory : "/");
++	printf("[R38] SystemOS cache visible %s; signature not yet tested\n", directory[0] ? directory : "/");
+ 	return 0;
+ }
+diff --git a/bsd/kern/kern_descrip.c b/bsd/kern/kern_descrip.c
+index d0e520d..9b13193 100644
+--- a/bsd/kern/kern_descrip.c
++++ b/bsd/kern/kern_descrip.c
+@@ -2747,9 +2747,9 @@ fairlady_regression_signature_result(proc_t process, int command, int descriptor
+ 	extern unsigned long cs_native4k_full_blocks, cs_native4k_page_checks, cs_native4k_ready_blobs;
+ 	static unsigned count;
+ 	if (command == F_ADDFILESIGS_RETURN && proc_getpid(process) == 1 &&
+-	    count < 32 && fairlady_regression_enabled()) {
++	    count < 32) {
+ 		++count;
+-		printf("[RUN37] signature fd=%d errno=%d blocks=%lu pages=%lu blobs=%lu\n",
++		printf("[R38] signature fd=%d errno=%d blocks=%lu pages=%lu blobs=%lu\n",
+ 		    descriptor, error, cs_native4k_full_blocks, cs_native4k_page_checks, cs_native4k_ready_blobs);
+ 	}
+ }
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+index 81b34e1..0bc2874 100644
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -7973,9 +7973,11 @@ load_init_program_at_path(proc_t p, user_addr_t scratch_addr, const char* path,
+ 	 */
+ 	set_security_token(p, proc_ucred_unsafe(p));
+ 
++	printf("[R38] exec enter %s\n", path);
+ 	error = execve(p, &init_exec_args, retval);
++	printf("[R38] exec return %s errno=%d\n", path, error);
+ 	if (fairlady_regression_enabled()) {
+-		printf("[RUN37] exec %s errno=%d\n", path, error);
++		printf("[R38] exec %s errno=%d\n", path, error);
+ 	}
+ 	return error;
+ }
+@@ -8033,9 +8035,15 @@ load_init_program(proc_t p)
+ 	if (allocation != KERN_SUCCESS || !scratch_addr || map_page_size < 4096) {
+ 		panic("init scratch allocation failed: %d", allocation);
+ 	}
++	printf("[R38] init scratch=%llx page=%llu\n", (unsigned long long)scratch_addr,
++	    (unsigned long long)map_page_size);
+ 	user_addr_t init_envp = USER_ADDR_NULL;
++	printf("[R38] init gate=%d\n", fairlady_regression_enabled());
+ 	if (fairlady_regression_enabled()) {
++		printf("[R38] cache prepare enter\n");
+ 		fairlady_regression_cache_status = fairlady_regression_cache_prepare(p, (user_addr_t)scratch_addr, &init_envp);
++		printf("[R38] cache prepare returned %d env=%llx\n", fairlady_regression_cache_status,
++		    (unsigned long long)init_envp);
+ 		if (fairlady_regression_cache_status) {
+ 			panic("Run37 SystemOS preparation failed: %d", fairlady_regression_cache_status);
+ 		}

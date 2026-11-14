@@ -1,0 +1,30 @@
+--- a/S3910.c
++++ b/S3910.c
+@@ -247,10 +247,10 @@
+     int rc=message(s); if (rc) return rc;
+     if (s->code==0x10) {s->ready=0;s->stage="restart"; return -104;}
+     if (s->version==1 && s->code==0xfe) {
+-        s->corrupt_reports++;s->consecutive_corrupt++;
++        if (s->corrupt_reports<UINT32_MAX) s->corrupt_reports++;
++        if (s->consecutive_corrupt<UINT8_MAX) s->consecutive_corrupt++;
+         s->stage="corrupt";s->detail=s->code;
+-        if (s->consecutive_corrupt<3) return 0;
+-        s->ready=0;return -74;
++        return -74;
+     }
+     if (s->code>=0xfe || (s->code>1 && s->code<0x10 && s->code!=4 && s->code!=7)) {
+         s->stage="reply";s->detail=s->code;return -5;
+@@ -260,6 +260,13 @@
+     if (rc) {s->stage="contacts";s->detail=s->length;}
+     else s->consecutive_corrupt=0;
+     return rc?rc:1;
++}
++
++unsigned s3910_recovery_delay_ms(const struct s3910 *state) {
++    unsigned exponent=state && state->consecutive_corrupt?state->consecutive_corrupt-1:0;
++    if (exponent>5) exponent=5;
++    unsigned delay=8u<<exponent;
++    return delay>250?250:delay;
+ }
+ 
+ void s3910_hid_report(const struct s3910_frame *frame,const struct s3910_frame *previous,uint8_t report[62]) {

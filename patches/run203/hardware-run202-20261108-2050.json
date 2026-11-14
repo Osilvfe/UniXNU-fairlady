@@ -1,0 +1,28 @@
+{
+  "tested_round": "run202",
+  "photo": "out/current/run203/analysis/hardware/run202-20261108-205048.jpg",
+  "photo_sha256": "74fafa5b81fe8dd799bda33bf4bbd121c14ad3844cd46b3df2713575b1a2d092",
+  "photo_bytes": 3817372,
+  "alive_hex": "49",
+  "ram": "4096/4096M",
+  "data": "4/0",
+  "init": 208,
+  "physical_writes": "OFF",
+  "gpu": "A840 gpu-user-ready fw=4/4",
+  "gpue_visible": "file system sandbox blocked mmap() of '/private/var/ngpu/libvulkan_freedre",
+  "gpue_path_truncated_on_screen": true,
+  "gpur": "M=6501 E=6501 b=0 op=18/0 q=0/0 r=0",
+  "confirmed": [
+    "Signed dylib preflight passed before dlopen",
+    "dyld reports file sandbox denial of mmap",
+    "No Native shader submissions or retirements recorded",
+    "Final Note success does not prove Vulkan device creation"
+  ],
+  "not_claimed": [
+    "Vulkan or Metal device created",
+    "Turnip IOSurface rendering passed",
+    "System Metal composition or 60 fps",
+    "Long-term display or touch qualification"
+  ],
+  "released_run202_image_sources_and_archive_modified": false
+}

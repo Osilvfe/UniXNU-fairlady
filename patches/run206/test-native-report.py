@@ -1,0 +1,68 @@
+import json
+from pathlib import Path
+import runpy
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[2]
+PATCH = Path(__file__).resolve().parent
+ANALYSIS = ROOT / 'out/current/run206/analysis'
+
+
+def main():
+    method = runpy.run_path(str(PATCH / 'test.py'))['method']
+    native = (PATCH / 'GpuNativeClient.inc').read_text()
+    formatter = method(native, 'extern "C" int fairlady_gpu_native_line(')
+    source = r'''#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+static uint32_t nativeCalls, nativeMarker, nativeBad, nativeFirstError, nativeFirstMethod;
+static uint32_t nativeMethod, nativeError, nativeSubmits, nativeRetired, stageValue, statusValue;
+static uint32_t nativeCpuMapCalls, nativeCpuMaps, nativeCpuMapError, nativeKobjectState;
+static void fairlady_gpu_probe_report_get(uint32_t *stage, uint32_t *status, uint32_t *readError, uint32_t *execStage, uint32_t *execStatus)
+{ *stage = stageValue; *status = statusValue; *readError = *execStage = *execStatus = 0; }
+@FORMAT@
+int main()
+{
+    char line[128];
+    assert(!fairlady_gpu_native_line(line, sizeof(line)));
+    stageValue = 0x6501; statusValue = 0x6501;
+    assert(fairlady_gpu_native_line(line, sizeof(line)) && strstr(line, "M=6501 E=6501") && strlen(line) <= 80);
+    nativeCalls = 1; nativeFirstError = 0xe00002c2; nativeFirstMethod = 2;
+    assert(fairlady_gpu_native_line(line, sizeof(line)) && strstr(line, "op=2/e00002c2"));
+    nativeMarker = stageValue = 0x650f; statusValue = nativeFirstError = 0;
+    nativeSubmits = nativeRetired = 12;
+    assert(fairlady_gpu_native_line(line, sizeof(line)) && strstr(line, "M=650f E=0") && strstr(line, "q=12/12"));
+    nativeCpuMapCalls = 1; nativeCpuMaps = 0; nativeCpuMapError = 0xe00002c2;
+    assert(fairlady_gpu_native_line(line, sizeof(line)) && strstr(line, "cm=0/1/e00002c2"));
+    nativeCpuMaps = 1; nativeCpuMapError = 0;
+    assert(fairlady_gpu_native_line(line, sizeof(line)) && strstr(line, "cm=1/1/0"));
+    nativeKobjectState = 3;
+    assert(fairlady_gpu_native_line(line, sizeof(line)) && strstr(line, "kg=3"));
+    for (unsigned capacity = 1; capacity <= sizeof(line); capacity++) {
+        memset(line, 0x5a, sizeof(line));
+        assert(fairlady_gpu_native_line(line, capacity));
+        assert(memchr(line, 0, capacity));
+        if (capacity < sizeof(line)) assert(line[capacity] == 0x5a);
+    }
+    puts("PASS: Native pre-open failure, first ABI error, terminal success and bounded HUD without final Note");
+}
+'''.replace('@FORMAT@', formatter)
+    target_source = ANALYSIS / 'native-report-test.cpp'
+    target_source.write_text(source)
+    target = ANALYSIS / 'native-report-test'
+    subprocess.run(['/usr/bin/clang++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-g', '-fsanitize=address,undefined',
+                    str(target_source), '-o', str(target)], check=True)
+    result = subprocess.run([str(target)], capture_output=True, text=True, check=True)
+    (ANALYSIS / 'native-report-test.log').write_text(result.stdout + result.stderr)
+    start = (PATCH / 'GpuStart.cpp').read_text()
+    assert start.index('    if (fairlady_gpu_native_line(buffer, capacity)) return;') < start.index('    if (fairlady_gpu_scanout_line(buffer, capacity)) return;')
+    assert '== ((uint64_t)21 << 32)) return;' not in (PATCH / 'GpuProbeLaunch.c').read_text()
+    (ANALYSIS / 'native-report-tests.json').write_text(json.dumps(dict(asan_ubsan_passed=True,
+        native_early_failure_not_hidden_by_scanout=True, report_polling_not_stopped_at_legacy_stage21=True,
+        success_requires_real_submissions_and_retirements=True), indent=2) + '\n')
+    print(result.stdout, end='', flush=True)
+
+
+if __name__ == '__main__':
+    main()

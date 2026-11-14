@@ -1,0 +1,31 @@
+diff --git a/kern_exec.c b/kern_exec.c
+--- a/kern_exec.c
++++ b/kern_exec.c
+@@ -7915,6 +7915,10 @@
+ }
+ #endif
+ 
++#if defined(XNU_FAIRLADY_PERSIST_DATA) && XNU_FAIRLADY_PERSIST_DATA
++#include "PersistentVar.h"
++#endif
++
+ static int
+ native_owner_data_prepare(proc_t p, user_addr_t scratch)
+ {
+@@ -7972,12 +7976,16 @@
+ 	native_owner_data_readonly = (vfs_flags(data_mount) & MNT_RDONLY) != 0;
+ 	if (actual != device || (vfs_flags(data_mount) & MNT_RDONLY) ||
+ 	    strcmp(vfs_statfs(data_mount)->f_fstypename, "apfs")) error = EINVAL;
++#if defined(XNU_FAIRLADY_PERSIST_DATA) && XNU_FAIRLADY_PERSIST_DATA
++	if (!error) error = native_owner_persistent_prepare(p, scratch, data_mount);
++#else
+ #if defined(XNU_FAIRLADY_INITIAL_VAR) && XNU_FAIRLADY_INITIAL_VAR
+ 	if (!error) error = native_owner_initial_var_prepare(p, scratch, data_mount);
+ #endif
+ #if XNU_OWNER_DATA_SKELETON
+ 	if (!error) error = native_owner_data_skeleton(p, scratch, data_mount);
+ #endif
++#endif
+ 	if (!error) native_owner_data_stage = 4;
+ 	if (!error) native_gpu_addon_prepare(p, scratch);
+ 	if (!error) native_staged_apps_prepare(p, scratch, data_mount);

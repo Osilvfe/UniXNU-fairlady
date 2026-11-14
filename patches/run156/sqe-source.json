@@ -1,0 +1,28 @@
+{
+  "date": "2026-11-05",
+  "baseline": "run155",
+  "active_path": "empty-ring SQE enable observation; no nonzero WPTR or CP submission",
+  "preceding_evidence": "patches/run155/hardware-20261105-1446.json",
+  "vendor_graphics_revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "successful_13t_gpu_revision": "c61a603f7ced699439d20611d29c335757aa7f12",
+  "reference_order": [
+    "adreno_gen8.c: gen8_rb_start enables SQE before gen8_send_cp_init",
+    "pagani-A830HwInit.cpp: configure enables SQE before board cp.run"
+  ],
+  "probe_after": "Existing memory/SMMU/aperture/HFI vote/OOB/register/empty ring preparation",
+  "sqe_word": "0x815",
+  "wptr_word": "0x807",
+  "post_probe_gx_reads": false,
+  "cp_init_sent": false,
+  "zap_reached": false,
+  "sentinel_submitted": false,
+  "observation_ms": 200,
+  "post_store_marker": "SQE-RET only after MMIO store and barrier returned; not proof of GPU fetch",
+  "held_status": "GPUQ HOLD s=32/112 ret=1 wp=0 B=2; controlled diagnostic hold, not success",
+  "poll": "AO/SMMU only, max10000 iterations, monotonic deadline required",
+  "resources": "Keep OOB lease, AP floor, mappings/backing; no retry/free/quiescence claim",
+  "failure": "Use existing pending-safe failure snapshot; GMU reset does not establish GPU quiescence",
+  "firmware_page_tables_iovas_bus_and_safety_unchanged": true,
+  "hardware_tested": false,
+  "crash_root_cause_proven": false
+}

@@ -1,0 +1,34 @@
+{
+  "round": "run143",
+  "source": "User confirmed Run143, reported a crash after power into Qualcomm 900e; no exact final checkpoint photograph",
+  "observed": {
+    "usb_mode": "05c6:900e",
+    "precise_last_gpu_phase": null,
+    "plaintext_crash_pc": null,
+    "gpu_execution_passed": false
+  },
+  "capture": {
+    "directory": "out/crash/run143-20261104-1857/recovered",
+    "region_count": 67,
+    "expected_region_count": 67,
+    "total_bytes": 16034188,
+    "downloaded_manifest_sha256": "15e451a9174dae021854269205e26a7c73c330227562f64aa9c57c09aef991d7",
+    "all_sizes_and_sha256_reopened_verified": true,
+    "all_region_files_fsynced": true,
+    "reset_sent_only_after_all_regions_saved": true,
+    "final_reset_response_command": 8,
+    "raw_dump_in_source_archive": false,
+    "decryption_performed": false
+  },
+  "evidence_limits": [
+    "The previous 18:55 photograph is Run142, not the Run143 failure checkpoint.",
+    "Key TZ, HYP and boot-firmware diagnostic regions have encryption sidecars and high entropy; no plaintext AP crash stack has been recovered.",
+    "CPUCP RAS/log observations cannot exclude an AP/GPU, interconnect or secure-firmware fatal.",
+    "Run144 fixes independently verified source hazards, not a crash PC proven by this dump."
+  ],
+  "image_sha256": "5fcae13cb71005978a245eda8b6cffd81063f3c5996177a14683a03fad91f076",
+  "original_source_snapshot_sha256": "5787619b66d5983dab236a9aad78b43d2112b51422a5f36df1e6a6175d6a4844",
+  "gpu_renderer_qualified": false,
+  "long_term_health_qualified": false,
+  "storage_writes_or_loader_upload_performed": false
+}

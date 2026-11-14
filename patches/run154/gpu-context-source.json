@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-05",
+  "pagani_gpu_revision": "c61a603f7ced699439d20611d29c335757aa7f12",
+  "vendor_graphics_revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "vendor_kernel_revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+  "files": {
+    "reference/pagani-SmmuContext.cpp": "4276ab64c8f477ab4679fda49f19001701f1927e3e707432425a1b0fe2686b93",
+    "reference/pagani-GpuContext.cpp": "780c9342e45765fcda4248ec4767f29625e1f1714b2bd575b7f7492386ba92dd",
+    "reference/pagani-SmmuContext.h": "e901a6c357c7dc9807e8ddd40c8487c8264655af1cbc815f0aa3527ed0a4b5d1",
+    "reference/kgsl_iommu.c": "4bdef5e1951eb5bc283eee463610001ef45b1be51f5b102e59b71b36d045ce61",
+    "reference/oneplus-sm8850-arm-smmu-qcom.c": "d0c7ac2608bdcc35d67005a509f27bfd5f3a34c44e77d93ec0b6eda20da5475f",
+    "reference/arm-smmu.c": "6345148d8448a1edcf49998cc353b8131741af20484b5aa38a13325d1dd03e68",
+    "reference/arm-smmu.h": "b7221ee9b767594ba79cfc139fca838236f81ba949fb5e0be81e31ef42b1911c"
+  },
+  "gpu_ias": "IDR2.UBS, used consistently by GPU table commits/rebuild/activation; no extra pages mapped",
+  "gmu_ias": 32,
+  "shared_hfi_service_gpu_va_base_unchanged": "0x80000000",
+  "bootstrap_iovas": "independent native low IOVAs; see bootstrap-va-source.json",
+  "output_bits_unchanged": 36,
+  "fault_policy": "HUPCF=1/CFCFG=0 as the successful 13T context and KGSL non-GPUHALT branch; CFRE remains enabled, CFIE remains disabled for polling",
+  "not_claimed_as_every_android_default_policy": true,
+  "actlr_for_sid0_and_sid5_from_board_dt": "0x32b",
+  "tsb_and_pas13_unchanged": true,
+  "hardware_tested": false,
+  "crash_root_cause_proven": false
+}

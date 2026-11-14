@@ -1,0 +1,18 @@
+{
+  "run": 170,
+  "image": "2026-11-06-17-52-00-671.jpg",
+  "image_sha256": "fcbb1cc6e3f275143b33c3536d8d5c9400c53b61bb02bc90f2789e4db8427695",
+  "boot_sha256": "b2d1a05d5fc0a17f76eacff22cbf16da3ad724e4143fdaeffc517b0562fb0864",
+  "alive_visible_hex": "4",
+  "last_checkpoint": "GPUX live s=26 TX=83 v=1300b83 B=2 C=4328 S=319",
+  "cpu_final_preflight_pages": 4328,
+  "secure_sid2_translation_pages": 319,
+  "outcome": "900e",
+  "outcome_evidence": "User explicitly confirms Run170 entered 900e.",
+  "qualification": "C/S prove these preflight gates completed, not actual CP fetch, secure DMA or XPU access. TX precedes transfer; subsequent healthy checkpoints defer painting and are not a fault PC.",
+  "raw_ack_visible": false,
+  "async_fault_visible": false,
+  "gpu_fault_visible": false,
+  "cp_execution_proven": false,
+  "gpu_rendering_qualified": false
+}

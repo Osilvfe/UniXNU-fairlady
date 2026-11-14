@@ -1,0 +1,59 @@
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -637,13 +637,13 @@
+ #endif
+     panic_state = 1; busy = 1; panic_clipped = 0;
+     panic_limit = height / LINE - 2;
+-    for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+-    for (unsigned y = 0; y < 12; y++) {
++    clear_line(4 * LINE);
++    for (unsigned y = 4 * LINE - 12; y < 4 * LINE; y++) {
+         volatile uint32_t *pixels = (volatile uint32_t *)framebuffer + y * stride;
+         for (unsigned x = 0; x < width; x++)
+             pixels[x] = x < width / 3 ? 0xffff4040 : x < 2 * width / 3 ? 0xff40ff40 : 0xff4080ff;
+     }
+-    row = 1; column = 0; text_raw(title); putc_raw('\n');
++    row = 4; column = 0; text_raw(title); putc_raw('\n'); barrier();
+ }
+ 
+ static void panic_footer(const char *status)
+@@ -664,8 +664,11 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN108 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN109 / 21H461");
+     value_raw("caller", caller);
++    text_raw("FORMAT (before printf)\n");
++    limited_text_raw(format ? format : "<no panic format>", 2);
++    barrier();
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+     if (format && args) {
+@@ -766,7 +769,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN108 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN109 / 21H461"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -832,7 +835,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN108 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN109 / 21H461");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -976,7 +979,7 @@
+                      ui_exits[0].failures, ui_exits[1].count, ui_exits[1].failures,
+                      ui_exits[2].count, ui_exits[2].failures);
+         else
+-            snprintf(buffer, capacity, "RUN108 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF",
++            snprintf(buffer, capacity, "RUN109 RAM=%llu/%lluM DATA=%d/%d init=%u W=OFF",
+                      (unsigned long long)(handoff_memory_size >> 20),
+                      (unsigned long long)((&mem_size ? mem_size : 0) >> 20),
+                      native_owner_data_stage, native_owner_data_status, native_owner_initial_var_entries);

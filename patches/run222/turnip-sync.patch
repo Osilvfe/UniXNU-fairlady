@@ -1,0 +1,202 @@
+--- a/tu_knl_darwin.cc
++++ b/tu_knl_darwin.cc
+@@ -59,6 +59,12 @@
+    NativeAdrenoAbiParams params;
+ } dw = { .lock = PTHREAD_MUTEX_INITIALIZER };
+ 
++/* Fence waits the kernel answered, by outcome: the probe reads these while a
++ * command buffer stays Committed, to tell a wait that never runs from one that
++ * runs and times out. */
++static uint64_t dw_wait_calls, dw_wait_success, dw_wait_timeout;
++static uint64_t dw_sync_signals, dw_sync_cond_waits;
++
+ /* Preserve the native handle, CPU view and IOVA until the captured ring fence
+  * actually completed. An unrelated later submission never extends this lease.
+  * The queue grows with what is waiting; destruction never waits. */
+@@ -347,10 +353,14 @@
+          slice = abs_timeout_ns > now ? MIN2(abs_timeout_ns - now, slice) : 0;
+       NativeAdrenoAbiWaitFence req = {.fence = fence, .timeout_ns = slice};
+       kern_return_t kr = dw_call(NativeAdrenoMethodWaitFence, &req, sizeof(req), NULL, 0);
+-      if (kr == KERN_SUCCESS)
++      __atomic_fetch_add(&dw_wait_calls, 1, __ATOMIC_RELAXED);
++      if (kr == KERN_SUCCESS) {
++         __atomic_fetch_add(&dw_wait_success, 1, __ATOMIC_RELAXED);
+          return VK_SUCCESS;
++      }
+       if (kr != kIOReturnTimeout)
+          return dw_status_to_vk(dev, kr, "wait fence");
++      __atomic_fetch_add(&dw_wait_timeout, 1, __ATOMIC_RELAXED);
+       if (slice == 0)
+          return VK_TIMEOUT;
+       if (abs_timeout_ns != UINT64_MAX && os_time_get_nano() >= abs_timeout_ns)
+@@ -369,6 +379,24 @@
+    return result == VK_SUCCESS ? darwin_collect_retired(dev) : result;
+ }
+ 
++/* The probe's view of the fence waits above and of the sync bookkeeping, for
++ * the failure line: out is {calls, success, timeout, last fence, inflight,
++ * signaled syncs, sync waits that slept on the timeline condition}. */
++extern "C" __attribute__((visibility("default"))) void tu_fairlady_sync_counters(uint64_t out[7]);
++
++extern "C" __attribute__((visibility("default"))) void tu_fairlady_sync_counters(uint64_t out[7])
++{
++   if (!out)
++      return;
++   out[0] = __atomic_load_n(&dw_wait_calls, __ATOMIC_RELAXED);
++   out[1] = __atomic_load_n(&dw_wait_success, __ATOMIC_RELAXED);
++   out[2] = __atomic_load_n(&dw_wait_timeout, __ATOMIC_RELAXED);
++   out[3] = dw.last_fence;
++   out[4] = dw.inflight_count;
++   out[5] = __atomic_load_n(&dw_sync_signals, __ATOMIC_RELAXED);
++   out[6] = __atomic_load_n(&dw_sync_cond_waits, __ATOMIC_RELAXED);
++}
++
+ static VkResult
+ darwin_queue_wait_fence(struct tu_queue *queue, uint32_t fence, uint64_t timeout_ns)
+ {
+@@ -1267,47 +1295,44 @@
+ }
+ 
+ static VkResult
+-darwin_sync_wait(struct tu_device *device, struct vk_darwin_sync *s, uint64_t abs_timeout_ns)
++darwin_sync_wait(struct tu_device *device, struct vk_darwin_sync *s, uint64_t abs_timeout_ns, bool pending)
+ {
+-   if (s->state == DARWIN_SYNC_UNSIGNALED) {
+-      /* Wait for the sync to resolve to a submission first (no wait-before-signal support in the kernel). */
+-      if (abs_timeout_ns == 0)
++   pthread_mutex_lock(&device->submit_mutex);
++   struct timespec abstime = {};
++   if (s->state == DARWIN_SYNC_UNSIGNALED && abs_timeout_ns != 0 && abs_timeout_ns != UINT64_MAX) {
++      const uint64_t now = os_time_get_nano();
++      const uint64_t relative = abs_timeout_ns > now ? abs_timeout_ns - now : 0;
++      if (clock_gettime(CLOCK_REALTIME, &abstime)) {
++         pthread_mutex_unlock(&device->submit_mutex);
++         return vk_device_set_lost(&device->vk, "sync realtime clock failed");
++      }
++      const uint64_t nsec = uint64_t(abstime.tv_nsec) + relative % 1000000000ull;
++      abstime.tv_sec += relative / 1000000000ull + nsec / 1000000000ull;
++      abstime.tv_nsec = nsec % 1000000000ull;
++   }
++   while (s->state == DARWIN_SYNC_UNSIGNALED) {
++      if (!abs_timeout_ns) {
++         pthread_mutex_unlock(&device->submit_mutex);
+          return VK_TIMEOUT;
+-
+-      pthread_mutex_lock(&device->submit_mutex);
+-      /* os_time_get_nano() is monotonic but Darwin condition variables wait on the realtime clock. */
+-      struct timespec abstime;
+-      {
+-         uint64_t now = os_time_get_nano();
+-         uint64_t relative = abs_timeout_ns > now ? abs_timeout_ns - now : 0;
+-         clock_gettime(CLOCK_REALTIME, &abstime);
+-         uint64_t nsec = (uint64_t)abstime.tv_nsec + relative % 1000000000ull;
+-         abstime.tv_sec += relative / 1000000000ull + nsec / 1000000000ull;
+-         abstime.tv_nsec = nsec % 1000000000ull;
+       }
+-      while (s->state == DARWIN_SYNC_UNSIGNALED) {
+-         int ret;
+-         if (abs_timeout_ns == UINT64_MAX)
+-            ret = pthread_cond_wait(&device->timeline_cond, &device->submit_mutex);
+-         else
+-            ret = pthread_cond_timedwait(&device->timeline_cond, &device->submit_mutex, &abstime);
+-         if (ret != 0) {
+-            assert(ret == ETIMEDOUT);
+-            pthread_mutex_unlock(&device->submit_mutex);
+-            return VK_TIMEOUT;
+-         }
++      __atomic_fetch_add(&dw_sync_cond_waits, 1, __ATOMIC_RELAXED);
++      const int result = abs_timeout_ns == UINT64_MAX ?
++         pthread_cond_wait(&device->timeline_cond, &device->submit_mutex) :
++         pthread_cond_timedwait(&device->timeline_cond, &device->submit_mutex, &abstime);
++      if (result) {
++         pthread_mutex_unlock(&device->submit_mutex);
++         return result == ETIMEDOUT ? VK_TIMEOUT :
++            vk_device_set_lost(&device->vk, "sync condition wait failed: %d", result);
+       }
+-      pthread_mutex_unlock(&device->submit_mutex);
+    }
+-
+-   switch (s->state) {
+-   case DARWIN_SYNC_SIGNALED:
++   const enum darwin_sync_state state = s->state;
++   const uint32_t fence = s->fence;
++   pthread_mutex_unlock(&device->submit_mutex);
++   if (state == DARWIN_SYNC_SIGNALED || (pending && state == DARWIN_SYNC_FENCE))
+       return VK_SUCCESS;
+-   case DARWIN_SYNC_FENCE:
+-      return dw_wait_fence_locked_free(device, s->fence, abs_timeout_ns);
+-   default:
+-      return VK_TIMEOUT;
+-   }
++   if (state == DARWIN_SYNC_FENCE)
++      return dw_wait_fence_locked_free(device, fence, abs_timeout_ns);
++   return vk_device_set_lost(&device->vk, "invalid sync state: %u", state);
+ }
+ 
+ static VkResult
+@@ -1317,10 +1342,7 @@
+    struct tu_device *device = container_of(_device, struct tu_device, vk);
+    struct vk_darwin_sync *s = container_of(sync, struct vk_darwin_sync, vk);
+ 
+-   if (wait_flags & VK_SYNC_WAIT_PENDING)
+-      return VK_SUCCESS;
+-
+-   return darwin_sync_wait(device, s, abs_timeout_ns);
++   return darwin_sync_wait(device, s, abs_timeout_ns, wait_flags & VK_SYNC_WAIT_PENDING);
+ }
+ 
+ static VkResult
+@@ -1330,18 +1352,20 @@
+ {
+    struct tu_device *device = container_of(_device, struct tu_device, vk);
+ 
+-   if (wait_flags & VK_SYNC_WAIT_PENDING)
++   if (!wait_count)
+       return VK_SUCCESS;
++   const bool pending = wait_flags & VK_SYNC_WAIT_PENDING;
+ 
+    if (wait_flags & VK_SYNC_WAIT_ANY) {
+       /* Poll every sync in turn until one is done or the deadline passes. */
+       for (;;) {
+          for (uint32_t i = 0; i < wait_count; i++) {
+             struct vk_darwin_sync *s = container_of(waits[i].sync, struct vk_darwin_sync, vk);
+-            if (darwin_sync_wait(device, s, 0) == VK_SUCCESS ||
+-                (s->state == DARWIN_SYNC_FENCE &&
+-                 dw_wait_fence_locked_free(device, s->fence, 0) == VK_SUCCESS))
++            const VkResult result = darwin_sync_wait(device, s, 0, pending);
++            if (result == VK_SUCCESS)
+                return VK_SUCCESS;
++            if (result != VK_TIMEOUT)
++               return result;
+          }
+          if (abs_timeout_ns != UINT64_MAX && os_time_get_nano() >= abs_timeout_ns)
+             return VK_TIMEOUT;
+@@ -1351,7 +1375,7 @@
+ 
+    for (uint32_t i = 0; i < wait_count; i++) {
+       struct vk_darwin_sync *s = container_of(waits[i].sync, struct vk_darwin_sync, vk);
+-      VkResult result = darwin_sync_wait(device, s, abs_timeout_ns);
++      VkResult result = darwin_sync_wait(device, s, abs_timeout_ns, pending);
+       if (result != VK_SUCCESS)
+          return result;
+    }
+@@ -1500,8 +1524,10 @@
+       struct vk_darwin_sync *s = container_of(waits[i].sync, struct vk_darwin_sync, vk);
+       /* tu_queue_submit() holds submit_mutex here (tu_queue.cc), which the wait releases while it sleeps. */
+       tu_frame_event(43,(uintptr_t)submit,0,(uintptr_t)s,s->state,s->fence,waits[i].wait_value);
+-      while (s->state == DARWIN_SYNC_UNSIGNALED)
++      while (s->state == DARWIN_SYNC_UNSIGNALED) {
++         __atomic_fetch_add(&dw_sync_cond_waits, 1, __ATOMIC_RELAXED);
+          pthread_cond_wait(&dev->timeline_cond, &dev->submit_mutex);
++      }
+    }
+    rec.sync_wait_us = (uint32_t)((tu_trace_clock_ns() - rec.ns) / 1000);
+ 
+@@ -1542,6 +1568,7 @@
+       tu_frame_event(43,(uintptr_t)submit,1,(uintptr_t)s,s->state,fence,signals[i].signal_value);
+       s->fence = fence;
+       s->state = fence ? DARWIN_SYNC_FENCE : DARWIN_SYNC_SIGNALED;
++      __atomic_fetch_add(&dw_sync_signals, 1, __ATOMIC_RELAXED);
+    }
+ 
+    if (u_trace_submission_data)

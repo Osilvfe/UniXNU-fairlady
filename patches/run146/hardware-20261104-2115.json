@@ -1,0 +1,27 @@
+{
+  "round": "run146",
+  "photo": "/home/osilvfe/Downloads/2026-11-04-21-15-34-836.jpg",
+  "photo_sha256": "9f4344411e315352c048f135d9f276476562debc1da033a183b1a9117bae7c24",
+  "user_report": "Crash; user explicitly notes last displayed checkpoint need not be fault location",
+  "observed": {
+    "alive": "0x4",
+    "ram_megabytes": "4096/4096",
+    "data": "4/0",
+    "initial_var_items": 208,
+    "persistent_write": "OFF",
+    "gpu_status": "A840 power fw=4/4",
+    "last_checkpoint": "GPUX live s=26 W=3d7e650 v=1",
+    "word": "0x1f994",
+    "ack_recorded": false,
+    "crash_pc": null
+  },
+  "evidence_limits": [
+    "Checkpoint is displayed before HOST2GMU_INTR_SET store; neither its completion nor fault PC is established.",
+    "Doorbell1 was already used for earlier HFI commands; new CP work can fail asynchronously.",
+    "No new 900e dump requested or collected, as explicitly directed by user.",
+    "AQE startup omissions are confirmed against matching source, not proven crash causality."
+  ],
+  "image_sha256": "9b9f07c1f29c06ab45fb363c3286fa7fffb7ac2eb798f1e9d532b6546aad20a0",
+  "original_source_snapshot_sha256": "6ba6675669088b07a241af1907ea044599b96a2738f16eaea4dffe62b839ceef",
+  "phone_booted_or_flashed_by_agent": false
+}

@@ -1,0 +1,27 @@
+{
+  "run": 140,
+  "source": "/home/osilvfe/Downloads/2026-11-04-16-22-34-012.jpg",
+  "observation": "User-provided photo; no phone operation by agent.",
+  "screen": {
+    "alive": "a",
+    "gpu": "A840 gmu-core-ready fw=4/4",
+    "gmum": "E=3 n=11 pg=167 cb=20 hw=167/167 sid=5 on=1",
+    "gmub": "s=11/0 fw=100 h=1 ack=5 ctx=19708/16/18432 sl=7 rst=0"
+  },
+  "decoded": {
+    "successful_correlated_acks": 5,
+    "accepted_commands": ["PERF", "BW", "HWSCHED", "KPROF", "CORE_FW_START"],
+    "slice_mask": 7,
+    "slice_count": 3,
+    "context_kib": {"total": 19708, "aqe": 16, "gmem": 18432},
+    "reset_after_sequence": false
+  },
+  "limits": [
+    "No H2F_START, allocation service, active GPU MMU, GPU boot or GPU rendering.",
+    "A short photograph does not prove long-term GMU health."
+  ],
+  "release_unchanged": {
+    "image_sha256": "5c51714827dfe1ffea52c9339b7e2d3eb91f5480b39ca848ca24fe9cf5968243",
+    "snapshot_sha256": "8cb887c596be4071f8515e11107ef3535e22aa5882ed29fb583ade76a4bb4bba"
+  }
+}

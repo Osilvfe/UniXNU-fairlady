@@ -1,0 +1,56 @@
+{
+  "run": 96,
+  "build": "21H461",
+  "manual_transcription": true,
+  "photo_directory": "out/current/run96/analysis/video-2341",
+  "video_path": "/home/osilvfe/Downloads/2026-10-29-23-41-14-995.mp4",
+  "video_duration_seconds": 90.779778,
+  "video_sha256": "df5b41369b8f801497f16fd15ca488cfa14bf150e268a3b428768fd72e36d4e1",
+  "upstream_reference_tree": "cdd273d72a1e3a08f118e1fb69b39ed18c3bc929",
+  "cache_slide": "0x0f080000",
+  "pids": {"SB": 27, "BB": 57, "RB": 26},
+  "photos": [
+    {"name": "read-2.png", "video_second": 2, "alive_hex": "12", "generation": 1},
+    {"name": "read-30.png", "video_second": 30, "alive_hex": "2e", "generation": 9},
+    {"name": "clear-50.png", "video_second": 50, "alive_hex": "41", "generation": 13},
+    {"name": "clear-55.png", "video_second": 55, "alive_hex": "46", "generation": 13},
+    {"name": "clear-60.png", "video_second": 60, "alive_hex": "4b", "generation": 13},
+    {"name": "clear-65.png", "video_second": 65, "alive_hex": "4f", "generation": 13},
+    {"name": "clear-70.png", "video_second": 70, "alive_hex": "54", "generation": 17},
+    {"name": "clear-75.png", "video_second": 75, "alive_hex": "59", "generation": 17},
+    {"name": "clear-80.png", "video_second": 80, "alive_hex": "5e", "generation": 17},
+    {"name": "read-85.png", "video_second": 85, "alive_hex": "63", "generation": 17},
+    {"name": "clear-90.png", "video_second": 90, "alive_hex": "68", "generation": 21}
+  ],
+  "all_photos": {
+    "handoff_memory_mib": 4096, "kernel_memory_mib": 4096,
+    "copy_count": 0, "retire_count": 0, "sample_count": 0,
+    "data_state": 4, "data_error": 0, "initial_var_entries": 205,
+    "physical_data_write": false, "observed_lsd_io_failures": 0,
+    "visible_panic": false
+  },
+  "stack_pages": [
+    {"photo": "clear-50.png", "role": "SB", "generation": 13, "page": 0, "frame_count": 15, "syscall": -47, "addresses": ["1da8041b0", "1da803fb8", "19e6dccac", "19e6dcb98"]},
+    {"photo": "clear-55.png", "role": "SB", "generation": 13, "page": 4, "frame_count": 15, "syscall": -47, "addresses": ["19e6dc884", "19e712bb8", "19e711ef4", "1b6149e58"]},
+    {"photo": "clear-60.png", "role": "SB", "generation": 13, "page": 8, "frame_count": 15, "syscall": -47, "addresses": ["1b614a200", "19e636cc0", "19e6080e4", "1b614a1d8"]},
+    {"photo": "clear-65.png", "role": "SB", "generation": 13, "page": 12, "frame_count": 15, "syscall": -47, "addresses": ["1b6178460", "1deab8d60", "1b84de228"]},
+    {"photo": "clear-50.png", "role": "BB", "generation": 13, "page": 0, "frame_count": 16, "syscall": 334, "addresses": ["19e66cab0", "198615bd8", "19e636cc0", "19e6080e4"]},
+    {"photo": "clear-55.png", "role": "BB", "generation": 13, "page": 4, "frame_count": 16, "syscall": 334, "addresses": ["1985e3570", "198545f84", "198645cc8", "19861e22c"]},
+    {"photo": "clear-60.png", "role": "BB", "generation": 13, "page": 8, "frame_count": 16, "syscall": 334, "addresses": ["1987177a8", "19871fc74", "19e636cc0", "19e6080e4"]},
+    {"photo": "clear-65.png", "role": "BB", "generation": 13, "page": 12, "frame_count": 16, "syscall": 334, "addresses": ["19871fbc0", "1007ff86c", "19e636cc0", "19e6080e4"]},
+    {"photo": "clear-50.png", "role": "RB", "generation": 13, "page": 0, "frame_count": 8, "syscall": -47, "addresses": ["1da8041b0", "1da803fb8", "196f41a6c", "196f410dc"]},
+    {"photo": "clear-55.png", "role": "RB", "generation": 13, "page": 4, "frame_count": 8, "syscall": -47, "addresses": ["196f407d0", "196faa348", "100e74f0c", "1b84de228"]},
+    {"photo": "clear-70.png", "role": "SB", "generation": 17, "page": 0, "frame_count": 16, "syscall": -47, "addresses": ["1da8041b0", "1da803fb8", "19e609538", "19e6098d4"]},
+    {"photo": "clear-75.png", "role": "SB", "generation": 17, "page": 4, "frame_count": 16, "syscall": -47, "addresses": ["1ec6f3df0", "195f00d10", "195efd528", "195f6cb10"]},
+    {"photo": "clear-80.png", "role": "SB", "generation": 17, "page": 8, "frame_count": 16, "syscall": -47, "addresses": ["195f6c7cc", "1b22df878", "1b22ca3ac", "1b237251c"]},
+    {"photo": "read-85.png", "role": "SB", "generation": 17, "page": 13, "frame_count": 16, "syscall": -47, "ambiguous_frame_12_not_guessed": true, "addresses": ["1deada75c", "1df01c3a0", "1dec149bc"]},
+    {"photo": "clear-70.png", "role": "BB", "generation": 17, "page": 0, "frame_count": 7, "syscall": -47, "addresses": ["1da8041b0", "1da803fb8", "196f41a6c", "196f410dc"]},
+    {"photo": "clear-75.png", "role": "BB", "generation": 17, "page": 4, "frame_count": 7, "syscall": -47, "addresses": ["196f407d0", "1007ee288", "1b84de228"]}
+  ],
+  "limitations": [
+    "All g13 pages for a given role are one frozen capture; different roles are not an atomic cross-process snapshot.",
+    "Main-executable addresses outside shared-cache image text remain unresolved; nearest-local-symbol offsets are not exact function bounds.",
+    "The clip starts during early startup and covers only about18 through104 alive seconds; no long-run hang or seeding completion is inferred.",
+    "No first frame or persistence success was observed."
+  ]
+}

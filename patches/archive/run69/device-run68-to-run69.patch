@@ -1,0 +1,2028 @@
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -1,13 +1,13 @@
+ # fairlady 文档索引与当前交接
+ 
+-更新到 2026-10-27 Run 68。继续工作先读本页，再读相应单轮记录。
++更新到 2026-10-27 Run 69。继续工作先读本页，再读相应单轮记录。
+ 本页是现状汇总；各轮发布时的报告保持原样，后续实机结果另行注明。
+ 
+ ## 当前状态
+ 
+ - 设备：OnePlus 15T / fairlady，SM8850；不是已成功 USB 启动或进入 UI 的系统。
+ - 实际根盘：iOS 16.7.16 / 20H392；源码 XNU 10063.141.1 与原始预链接组件来自 iPadOS 17.7.11 / 21H461，不能假定 ABI 全兼容。
+-- 最近硬件照片：`2026-10-27-18-13-00-062.jpg` 至 `18-15-08-684.jpg`，确认 RUN67；五张照片按时序记录在 Run 68 分析目录。
++- 最近硬件照片：`2026-10-27-18-42-39-200.jpg` 至 `18-45-19-867.jpg`，确认 RUN68；21 张照片的退出计数已逐张目视核对，原路径和哈希在 `out/run69-analysis/run68-hardware-observations.json`。
+ - **原始 Apple APFS 可写 RAM Data 持续工作**：`stage=4 status=0 RO=0 ready=1 writes=0x7c failures=0 dirs=0x20`。原始 keybagd 仍输出 ephemeral 跳过初始化，Run 59 已越过 tzinit/status=2 的旧停止点；未直接采到 tzinit 的退出状态。
+ - 最近已定位的实机 panic：**Run 62 已越过 watchdog 服务发现/open，但 PMU discovery 仍 BRK**。`service=1 open=3 check=0 close=2 reject=0`，PC 归一到 `0x10000b82c`。同图 RAM Data 为 stage=4、status=0、RO=0、ready=1、writes=0x71、failures=0、dirs=0x20。
+ - Run 63 已试启动，用户文字反馈超过 100 秒仍在 exec，认为同步绘屏拖慢进度；没有新的 panic/PC 证据，不能据此判定服务已正常退出。整数 PMU 属性与 22 行 panic 方案见 [Run 63](run63-pmu-compact.md)。
+@@ -15,7 +15,8 @@
+ - Run 65 已试启动：用户文字反馈 `DISPLAY stage=10 clients=1 ... status=ffffffff` 持续不变。backend 已启动并进入一次客户端请求；尚未确认打开返回或首帧。`ffffffff` 是 transfer 初始值，不是已证实的复制错误。见 [Run 65](run65-gop-display.md)。
+ - Run 66 已实测：`17-29-55-066.jpg` 确认 `open=1/1 rc=0`、`IOMFB_FDR_[89] t=0 F=1/0`、`M=0/0 ... V=0/0 v=0`。打开者为 FDR 辅助程序前缀，不能当成合成器；copy 字段有反光。没有打开内部卡死的证据，但旧调用观测仍有盲区。见 [Run 66](run66-display-trace.md)。
+ - Run 67 已实测：SB 名字对应的 PID 为 `210→213→246`，后期 BB PID=244；尚不能证明是 crash/重启，因为 fork 会继承名字。`LD p=211` 是采样误选，不能当成 PID 1 更换。BB 的 `s=9` 为 WAIT|UNINT，不是终止；原始 cache 对照显示采样点位于 dyld ObjC 修正代码。没有首帧或退出原因证据。见 [Run 67](run67-ui-state.md)。
+-- **Run 68 已构建、待实测**：LD 只接受 PID 1，显示 PID/PPID；复用原退出 hook，在 RAM 分别保留 BB/SB/xpcproxy 首次非零退出信息和计数，避免无关 daemon 覆盖。不增加每事件绘屏或改动退出策略；这是定位版，不是首帧修复。20 条主机检查命令和封装回读通过。见 [Run 68](run68-ui-exit.md)。
++- **Run 68 已实测**：首次 SpringBoard 名字退出为 PID 25、`st=5 ns=2 c=5`（SIGTRAP）；首次 backboardd 名字退出为 PID 56、`st=6 ns=2 c=6`（SIGABRT），同 PID 曾采到 PPID=1。末图 BB/SB 的 X/E 分别为 14/14、26/26，XP 为 184/0；计数是十进制。首次失败属于 SIGNAL，后续原因未逐条保留。LD 已正确取 PID 1，尚无首帧证据。见 [Run 68 实机补记](run68-ui-exit.md#run-68-实机补记2026-10-27)。
++- **Run 69 已构建、待实测**：参考 sheng 的故障采集设计，异常现场只记原始寄存器，在同 PID、IRQ 开启的普通退出路径读取有界用户栈；分别保留 SB/BB 首次故障的 PC/LR、slide、指令和六项回溯。正常 UI 区行数不变，首次故障后切换为固定面板。22 条主机检查、真实 ARM64 内核链接和封装回读通过。见 [Run 69](run69-ui-fault.md)。
+ - 沿用用户同意的无 SEP、RAM-only、重启丢失路线；不提供密码/加密，不改签名或根盘校验，不启用物理 Data 持久化或 keystore 状态替身。
+ - 预链接五项资格仍为 false；硬件已观察到的进展不等于全面资格通过。不能宣称修好 launchd、进入桌面或具备日常使用条件。
+ 
+@@ -32,13 +33,13 @@
+ 镜像在父目录 `/home/osilvfe/Documents/dev/UEFI/`：
+ 
+ ```text
+-UniXNU-fairlady-run68-ui-exit-boot.img
++UniXNU-fairlady-run69-ui-fault-boot.img
+ 75,857,920 bytes
+-SHA256 8192e38ebd62b4a61ff4c98c2e02cf93229acbf170f178c07c84a1dec93e2964
++SHA256 65862e3a15cae16bc9458a6f9263e57c53e3643cf9e78821f6ea6d61c353fb84
+ ```
+ 
+ 仅允许用户手动 `fastboot boot` 临时测试；不 flash、不写设备分区、保留旧镜像。
+-Run 68 保留 Run 67 的全部参数；独立回读确认仅 FAT 中的 kernel 改变，配置、ADT、原始 trust 和 RAM Data 种子逐字节不变。
++Run 69 保留 Run 68 的全部参数；独立回读确认仅 FAT 中的 kernel 改变，配置、ADT、原始 trust 和 RAM Data 种子逐字节不变。
+ 正常日志不额外刷屏；panic 优先保留首错、PC/FP 与当前状态，keybag 只在有重启请求时显示，异常长文本有行数预算。
+ 
+ | 固定输入 | SHA256 / 约束 |
+@@ -83,6 +84,7 @@
+ | GOP / CPU 显示 | [Run 65](run65-gop-display.md)：实机 stage=10、client 请求=1；首帧未证实。Run 66 增加默认关闭、设备显式启用的源码调用观察，GPU 仍关闭 |
+ | 显示客户端 / UI 等待 | [Run 67](run67-ui-state.md)：Run 66 已证实 FDR 辅助程序打开成功，未观察到合成器提交；补过滤结果、ID 识别及隔离进程快照，不绕过等待或权限 |
+ | UI 退出原因 / 采样身份 | [Run 68](run68-ui-exit.md)：修正 PID 1 选择、显示父 PID，独立保留 BB/SB/XP 首次非零退出信息；不凭 PID 变化或内存下降断言 crash/jetsam |
++| UI 故障 PC / 用户栈 | [Run 69](run69-ui-fault.md)：Run 68 已捕获首次 SIGNAL 退出，增加原始异常记录与同 PID 退出时的有界读取；固定 SB/BB 面板，保留异常和退出策略 |
+ | sheng 启动服务策略 | Run 58 增加独立门控，fairlady 关闭；不因 Data 启用而导入其禁用 watchdogd/服务策略 |
+ 
+ ## 构建现场与保留项
+@@ -90,7 +92,7 @@
+ 设备目录为 `/home/osilvfe/Documents/dev/UEFI/UniXNU-fairlady`。
+ 使用 `python out/linux-controller/unixnu`，不要用固定旧 pin 的设备 `./unixnu`。
+ controller HEAD 为 `eb4405b194dc9af57341a121f36fbf5ba6393b64`，**带必要的未提交修改**。
+-最后已 fetch 的上游 `origin/main` 为 `ae687009348296e97e49ce6e925795044f363ce6`，未将其自动替换为当前 controller。
++本轮已 fetch 主仓库 `../UniXNU` 的 `origin/main` 到 `0fc0fc1f9ddd0fbd4787738afef38667df5e0a95`，未将其自动替换为当前 controller。sheng 参考固定在 `08cde20edc3254ed6f7df8d0f5384fb887786e8f`；最新设备记录与适用范围见 Run 69。
+ 
+ 以下路径都相对设备目录，除注明 `../` 者外：
+ 
+@@ -118,7 +120,9 @@
+ | `out/run64-{build,prelink,image,analysis}/`、`patches/run64/` | 已试启动的 exec 静默版；保留原始构建记录、静默/冻结测试、实际对象反汇编、独立回读及源码归档 |
+ | `out/run65-{build,prelink,image,analysis}/`、`out/run65-display-reference/`、`patches/run65/` | GOP CPU 显示版及其构建 ABI 输入；实机已到 stage=10；保留原产物和归档 |
+ | `out/run66-{build,prelink,image,analysis}/`、`patches/run66/` | 客户端源码定位版；实机已确认打开成功；保留 17 条主机回归、原产物和源码归档 |
+-| `out/run67-{build,prelink,image,analysis}/`、`patches/run67/` | 当前待测 UI 状态版；18 条主机检查、引用/锁/阻塞负控、实际 guards、原始组件哈希与 UEFI 拼接回读 |
++| `out/run67-{build,prelink,image,analysis}/`、`patches/run67/` | 已实测 UI 状态版；18 条主机检查、引用/锁/阻塞负控、实际 guards、原始组件哈希与 UEFI 拼接回读 |
++| `out/run68-{build,prelink,image,analysis}/`、`patches/run68/` | 已实测退出原因版；原始缓存映射与匹配 UUID 的解压符号用于后续 PC 分析，Apple 数据不进入源码归档 |
++| `out/run69-{build,prelink,image,analysis}/`、`patches/run69/` | 当前待测故障定位版；21 张 Run 68 照片记录、固定上游参考、22 条主机检查、最终源内核及独立封装校验、可重放源码增量 |
+ 
+ `out/` 被 Git 忽略，且当前 `docs/`、部分补丁/脚本仍未被 Git 跟踪。
+ **文件已落盘不等于已提交或已备份。** 本次不擅自提交、建分支或上传文件。
+@@ -129,7 +133,7 @@
+ 
+ ## 阅读顺序与记录
+ 
+-1. [Run 67：UI 进程与方法过滤](run67-ui-state.md) → [Run 66：客户端打开与提交定位](run66-display-trace.md) → [Run 65：GOP CPU 显示](run65-gop-display.md) → [Run 64：exec 阶段仅记录 RAM](run64-quiet-exec.md) → [Run 63：整数 PMU 匹配与单屏 panic](run63-pmu-compact.md) → [Run 62：最新实机结果与旧测试勘误](run62-watchdog-compat.md) → [Run 61：实机 PC/栈与根因](run61-ux-exception-trace.md) → [Run 60：watchdogd 断点定位](run60-watchdog-trace.md) → [Run 59：时区目录修复](run59-timezone-parent.md) → [Run 58：可写 RAM Data](run58-ephemeral-data.md)。
++1. [Run 69：UI 故障 PC 与用户栈](run69-ui-fault.md) → [Run 68：退出原因与实机信号](run68-ui-exit.md) → [Run 67：UI 进程与方法过滤](run67-ui-state.md) → [Run 66：客户端打开与提交定位](run66-display-trace.md) → [Run 65：GOP CPU 显示](run65-gop-display.md) → [Run 64：exec 阶段仅记录 RAM](run64-quiet-exec.md) → [Run 63：整数 PMU 匹配与单屏 panic](run63-pmu-compact.md) → [Run 62：最新实机结果与旧测试勘误](run62-watchdog-compat.md) → [Run 61：实机 PC/栈与根因](run61-ux-exception-trace.md) → [Run 60：watchdogd 断点定位](run60-watchdog-trace.md) → [Run 59：时区目录修复](run59-timezone-parent.md) → [Run 58：可写 RAM Data](run58-ephemeral-data.md)。
+ 2. [Run 54：ABI 修复、最近实机结果与构建入口](run54-ios16-mach-ports.md)；[Run 53：真实内存与日志清理](run53-owned512-clean-log.md)。
+ 3. [Run 51：原始信任输入纠正](run51-original-system-trust.md) → [Run 52：主动 probe panic](run52-no-media-panic.md)。
+ 4. [Run 49：源码 observer](run49-init-cache-trace.md) → [Run 50：只读联合根](run50-source-union-root.md)。
+--- a/docs/run68-ui-exit.md
++++ b/docs/run68-ui-exit.md
+@@ -97,3 +97,22 @@
+ 确认 RUN68 后拍整屏，最好包含新增 BB/SB/XP 三行。有变化再拍即可，不必逐个抄数字，
+ 也不必等到 panic；短视频同样可用。下一步据真实退出原因选择内存、dyld 或服务依赖方向，
+ 而不是再次凭复制计数为零猜测失败。
++
++## Run 68 实机补记（2026-10-27）
++
++用户提供的 21 张照片覆盖 18:42:39 至 18:45:19，确认 RUN68。
++全部退出计数区域已目视核对；原路径、SHA256、时序和逐张计数保存在
++`out/run69-analysis/run68-hardware-observations.json`，OCR 只作辅助。
++
++- 首次 SpringBoard 名字退出：PID 25，`st=5 ns=2 c=5`，即 SIGNAL/SIGTRAP。
++- 首次 backboardd 名字退出：PID 56，`st=6 ns=2 c=6`，即 SIGNAL/SIGABRT；
++  同 PID 在进程采样中曾显示父 PID 1。
++- 末图 BB 为 `X=14 E=14`，SB 为 `X=26 E=26`；计数为十进制。
++  首次失败属于 SIGNAL，Run 68 没有保留每次后续原因，不能排除后续内存压力或 jetsam。
++- XP 为 `X=184 E=0`，显示的最近状态为零；不能把这些退出计数称为崩溃循环。
++- LD 已取到 PID 1。DISPLAY 仍为 stage 10，历史成功打开者为 `IOMFB_FDR_[89]`，
++  RPC=0；没有合成器提交或首帧证据。该次启动末图 shared-cache slide 为 `0x490f0000`。
++
++这组照片把下一步收敛到真实 SIGNAL 现场；仅有退出状态仍不足以确定触发断点或 abort
++的函数。[Run 69](run69-ui-fault.md) 增加故障 PC/回溯采集，并记录最新上游的相关经验及其限制。
++名字仍可能由 fork 继承，计数不直接等于服务重启次数；没有修改用户态程序来绕过错误。
+--- /dev/null
++++ b/docs/run69-ui-fault.md
+@@ -0,0 +1,122 @@
++# Run 69：捕获 UI 故障 PC 与用户栈
++
++## Run 68 的 21 张照片
++
++照片覆盖 2026-10-27 18:42:39 至 18:45:19，退出区域已逐张目视核对。
++原路径、SHA256、时序和计数见 `out/run69-analysis/run68-hardware-observations.json`。
++这些信息已经提供了有效的下一步依据，用户无需自己挑字段。
++
++| 名字 | 首次非零退出 | 末图 X/E（十进制） | 解释 |
++| --- | --- | --- | --- |
++| SpringBoard | PID 25，`st=5 ns=2 c=5` | 26/26 | SIGNAL/SIGTRAP |
++| backboardd | PID 56，`st=6 ns=2 c=6` | 14/14 | SIGNAL/SIGABRT；同 PID 曾采到 PPID=1 |
++| xpcproxy | 没有非零事件 | 184/0 | 最近原始状态为零，不能当成崩溃循环 |
++
++Run 68 保留的是首次非零原因，不能据此排除后续其他信号、内存压力或 jetsam。
++进程名字可能由 fork 继承，X/E 也不直接等于服务重启次数。
++LD 已正确采到 PID 1；末图 `alive=a1 pages=58e6`，shared-cache slide 为 `0x490f0000`。
++DISPLAY 仍是 stage 10，历史成功打开者为 `IOMFB_FDR_[89]`，RPC=0；尚无首帧证据。
++旧进程样本中的 `s=9` 为 WAIT|UNINT，`s=4 pc=0` 为 runnable 时不取寄存器，不能解释成终止或未执行。
++
++## 本轮核对的上游资料
++
++主仓库 fetch 到 `0fc0fc1f9ddd0fbd4787738afef38667df5e0a95`；controller 仍保留
++`eb4405b194dc9af57341a121f36fbf5ba6393b64` 及必要工作区修改。
++sheng 参考固定在 `08cde20edc3254ed6f7df8d0f5384fb887786e8f`。
++参考链接和结论保存在 `out/run69-analysis/upstream-references.json`。
++
++- [Sheng BootFaultProbe.c](https://github.com/UniXNU/UniXNU-sheng/blob/08cde20edc3254ed6f7df8d0f5384fb887786e8f/package/BootFaultProbe.c)
++  明确使用异常时只记寄存器、普通退出时读同进程有界用户栈的设计；abort/pthread_kill
++  使用当前线程保存寄存器回退。Run 69 参考此设计，未整体导入其探针与服务策略。
++- 最新 `docs/.vitepress/device-records/asteroids.toml` 已记录 T29 首图，方案包括持久 Data
++  与 AppleKeyStore 状态替身，系统为 iPadOS 17.7.11。不能再把旧的“仍重启/无首帧”记录
++  当作最新结论；但它与本机 RAM-only、iOS 16 用户态及混合 ABI 的条件不同，尚不能认定
++  是同根因修复。其未认证根读取策略也不能直接用于本机的根盘校验路线。
++- Alioth 有确定的 SIGABRT/SIGTRAP 与正常 status-0 xpcproxy 退出记录，属于相关现象，
++  目前没有证明与本机相同根因。
++- controller 中 FBSDisplayMonitor 的离线/HVF 异常分析针对另一份已捕获现场。
++  在取得本机 PC/栈前，不能据此直接修补同名函数。
++
++## 源码采集与屏幕
++
++复用现有 breakpoint、abort 和普通 exit hook，不添加新的异常或退出拦截。
++实际 XNU `exit_with_reason` 在 `proc_transend`、`proc_unlock` 后进入现有
++`proc_prepareexit` hook，早于 `task_terminate_internal`。
++
++`drivers/BootProgress/UserFaultTrace.h` 使用八槽原始异常历史及独立的 SB/BB 首次记录。
++异常路径只记原始 PC/LR/SP/FP、少量寄存器、ESR/FAR、PID/名字和 task 元数据；
++使用一次尝试的原子锁，无等待、分配、绘屏、`copyin` 或 `copyinstr`。
++普通退出时要求 PID 等于当前进程、IRQ 开启，以及信号位为 3–12 且排除 SIGKILL。
++读取用户地址前释放探针锁并恢复 IRQ；每个名字只发布一次完整故障快照。
++
++读取上限为一条 4 字节指令、六个 FP 返回地址、dyld 16 字节头和首项 8 字节地址、
++两个最多 128 字节字符串。FP 有对齐、相对 SP 的 1 MiB 范围、整数溢出和单调递增检查。
++读取失败只保留错误码。SIGABRT 使用当前保存寄存器，避免把同 PID 的旧硬件异常当成本次 abort。
++没有原始异常时也使用该回退，ESR 为零；它不是捕获到的硬件 syndrome。
++八槽历史可能被覆盖，锁争用也可能丢记录；缺失现场不证明没有发生故障。
++现有 console/退出计数仍沿用设备单 CPU 约束，未增加多 CPU 资格声明。
++
++正常 UI 固定区仍为 12 行。在捕获前显示原进程采样；首次 SB/BB 故障发布后，
++原来八行进程详情切换为 SB 四行、BB 四行固定面板，UI 标头和三行退出计数保留。
++不轮页、不增加每 exec/exit 绘屏；继续由低频 poll 只更新变化行。
++
++```text
++SB p=<PID> sig=<signal> pc=<PC> lr=<LR>
++b=<image> +=<slide> E<ESR> i<instruction> e<instruction>/<frame>/<image errors>
++bt <return 1> <return 2> <return 3>
++bt <return 4> <return 5> <return 6>
++BB p=<PID> sig=<signal> pc=<PC> lr=<LR>
++...
++```
++
++`p`、`sig` 和读取错误为十进制，其余地址/ESR/指令为十六进制。
++`b` 是 dyld image table 首项地址，未验证它一定是 MH_EXECUTE；不能直接当作已确认主程序基址。
++`+=` 是该故障所属 task 的 cache slide，后续符号化必须使用同轮现场，不能复用 Run 68 的 slide。
++尚未捕获的角色显示 `fault not captured`；回溯零项可能是空尾或读取失败，结合错误码分析。
++panic 保留固定故障面板并冻结；本轮合成双故障现场在两个屏幕尺寸重放为 37 行。
++
++## 构建与校验
++
++独立 `out/run69-build` 构建源内核，沿用既有 feeds、用户目录工具链和输入文件。
++大临时快照使用局部 `uninitialized` 属性后立即显式清零，避免 freestanding 对象被编译器
++自动初始化引入 `_bzero`；其他内核自动初始化选项保持启用。实际 ARM64 对象确认无
++`_bzero/_memcpy/_memset/stack_chk/chkstk` 导入及 FP/SIMD 指令，完整内核链接通过。
++按同一构建配方在临时路径复编，包含新头文件的对象与最终已链接对象逐字节一致。
++
++22 条主机检查命令通过，包括异常时零用户读取、同 PID/IRQ 前置条件、首次记录保留、
++abort 回退、FP 边界、锁争用、环覆盖、panic 冻结，以及原显示、退出与启动策略回归。
++实际 framebuffer 字形解码验证正常面板和 panic 在 1216×2640、960×1920 均可读且不截断。
++主机 stand-in 与合成屏幕不是实机运行证明。
++
++预链接报告核对最终源内核 SHA，26 个原始组件可执行段哈希与 Run 68 一致。
++独立镜像回读确认 Run 36 Shim/UEFI/DTB/signature 正确，且相对 Run 68 仅 FAT 内的
++kernel 改变；参数、配置、ADT、原始 trust、RAM Data 种子保持一致，owned window 仍为 512 MiB。
++固定 RELEASE DarwinBoot 的实际 ARM64 ADT parser、FAT/APFS 只读检查均通过。
++五项预链接资格仍为 false，Run 69 尚待实机；当前采集不改变 launchd/watchdogd、
++异常/退出处理、签名、根盘校验、jetsam 或物理 Data 持久化策略。
++
++准确命令和检查报告在 `out/run69-analysis/`，源码集成证据同时包含 renderer C 与新头文件哈希。
++`patches/run69/` 保留针对 Run 68 归档的可重放设备增量、源码归档和清单；没有新增 controller 补丁。
++Apple 二进制、缓存符号、磁盘镜像和 owner 私钥均不进入源码归档。
++最终预链接曾因候选文件已存在而拒绝覆盖，旧候选移到
++`out/run69-stale-before-final-20261027-1934/` 后重新生成；当前发布哈希来自最终源码内核。
++
++```text
++UniXNU-fairlady-run69-ui-fault-boot.img
++75,857,920 bytes
++SHA256 65862e3a15cae16bc9458a6f9263e57c53e3643cf9e78821f6ea6d61c353fb84
++source kernel c79eb1fba817489fc1f78bff7203a66976bd96f5aba181d86a76b24da0caa7ed
++prelinked     48b69c609ace0b61bcfe7e356869b520479da86d7c17d5376f8a2987f5e20bd3
++```
++
++## 临时启动与下一份现场
++
++在父目录执行，仅临时启动：
++
++```sh
++fastboot boot UniXNU-fairlady-run69-ui-fault-boot.img
++```
++
++确认 RUN69 后，SB/BB 面板出现时拍完整屏幕即可；不必抄数字，也不必重复拍很多时刻。
++若两组现场先后出现，最终包含两组的整屏最有帮助。下一步用匹配的原始 20H392
++映射和 UUID 符号定位实际断点/abort 路径，再选择有证据支持的源码兼容修复。
+--- a/drivers/BootProgress/BootProgress.c
++++ b/drivers/BootProgress/BootProgress.c
+@@ -8,6 +8,9 @@
+ #include <machine/machine_routines.h>
+ #include <kern/clock.h>
+ #include <kern/thread_call.h>
++#include <kern/thread.h>
++#include <kern/task.h>
++#include <arm/thread.h>
+ #include <kern/boot_progress.h>
+ #include <kern/early_boot_progress.h>
+ #include <arm64/proc_reg.h>
+@@ -107,14 +110,15 @@
+ static uint64_t root_sequence, root_value, root_tick, fault_esr, fault_pc, fault_far, fault_psr;
+ static int fault_valid;
+ char boot_progress_panic_text[2048];
+-static struct {
+-    unsigned valid, capturing, target, frame_count;
+-    int pid, instruction_error, frame_error, text_error[2];
++struct UserTrapState {
++    unsigned valid, capturing, target, frame_count, complete, signal;
++    int pid, instruction_error, frame_error, image_error, text_error[2];
+     uint32_t esr, instruction;
+-    uint64_t pc, lr, sp, fp, registers[4], frames[6];
++    uint64_t pc, lr, sp, fp, far, slide, image, dyld_info, registers[4], frames[6];
+     char name[32];
+     char text[2][128];
+-} user_trap;
++};
++static struct UserTrapState user_trap;
+ static struct {
+     unsigned valid;
+     int pid, status;
+@@ -485,7 +489,8 @@
+ static void user_trap_state_raw(void)
+ {
+     if (!user_trap.valid) return;
+-    format_raw("FIRST BRK %s[%d] ESR=%x insn=%x\n",
++    format_raw("FIRST %s %s[%d] ESR=%x insn=%x\n",
++               user_trap.esr >> 26 == 0x3c ? "BRK" : "FAULT",
+                user_trap.name, user_trap.pid, user_trap.esr, user_trap.instruction);
+     format_raw("PC=%llx LR=%llx\n", (unsigned long long)user_trap.pc, (unsigned long long)user_trap.lr);
+     if (user_trap.instruction_error)
+@@ -503,6 +508,8 @@
+     if (user_trap.frame_error) format_raw("frame copy error=%d\n", user_trap.frame_error);
+ }
+ 
++#include "UserFaultTrace.h"
++
+ static void process_exit_state_raw(void)
+ {
+     if (process_exit.valid) {
+@@ -521,7 +528,8 @@
+ static void ui_progress_line(unsigned line, char *buffer, size_t capacity)
+ {
+     if (line < UI_PROCESS_ROWS) {
+-        native_ui_progress_line(line, buffer, capacity);
++        if (line && ui_fault_ready()) user_fault_line(line - 1, buffer, capacity);
++        else native_ui_progress_line(line, buffer, capacity);
+         return;
+     }
+     unsigned index = line - UI_PROCESS_ROWS;
+@@ -578,7 +586,7 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN68");
++    panic_open("OnePlus 15T / XNU PANIC / RUN69");
+     value_raw("caller", caller);
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+@@ -610,9 +618,10 @@
+                    native_legacy_client_calls, native_legacy_transfer_calls, (unsigned)native_legacy_transfer_status);
+     keybag_state_raw();
+     if (native_ui_progress_line) {
+-        for (unsigned line = 0; line < 5; line++) {
++        unsigned process_rows = ui_fault_ready() ? UI_PROCESS_ROWS : 5;
++        for (unsigned line = 0; line < process_rows; line++) {
+             char ui[96];
+-            native_ui_progress_line(line, ui, sizeof(ui));
++            ui_progress_line(line, ui, sizeof(ui));
+             limited_text_raw(ui, 1);
+         }
+         for (unsigned line = UI_PROCESS_ROWS; line < UI_ROWS; line++) {
+@@ -645,6 +654,8 @@
+     panic_state = 0; stage_count = 0; root_sequence = 0; fault_valid = 0; panic_content_rows = 0;
+     console_pending = 0; scanout_owned = 0;
+     user_trap.valid = 0; user_trap.capturing = 0; user_trap.target = 0;
++    user_trap.complete = 0;
++    user_fault_reset();
+     process_exit.valid = 0; user_exception.valid = 0;
+     for (unsigned index = 0; index < UI_EXIT_TARGETS; index++) {
+         ui_exits[index].count = 0; ui_exits[index].failures = 0;
+@@ -669,7 +680,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN68"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN69"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -735,7 +746,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN68");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN69");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -843,61 +854,9 @@
+ 
+ void boot_progress_user_breakpoint(void *state, unsigned esr)
+ {
+-    if (panic_state || user_trap.capturing || !state) return;
+-    const arm_saved_state_t *saved = state;
+-    if (!is_saved_state64(saved)) return;
+-    char name[32] = {0};
+-    proc_selfname(name, sizeof(name));
+-    unsigned target = strcmp(name, "watchdogd") == 0;
+-    if (user_trap.valid && (!target || user_trap.target)) return;
+-    uint64_t flags = irq_save();
+-    if (panic_state || user_trap.capturing || (user_trap.valid && (!target || user_trap.target))) {
+-        irq_restore(flags); return;
+-    }
+-    user_trap.capturing = 1;
+-    irq_restore(flags);
+-    user_trap.target = target;
+-    user_trap.pid = proc_selfpid();
+-    copy_line(user_trap.name, sizeof(user_trap.name), name);
+-    user_trap.esr = esr;
+-    user_trap.pc = get_saved_state_pc(saved); user_trap.lr = get_saved_state_lr(saved);
+-    user_trap.sp = get_saved_state_sp(saved); user_trap.fp = get_saved_state_fp(saved);
+-    const unsigned registers[] = {0, 1, 8, 16};
+-    for (unsigned index = 0; index < 4; index++) user_trap.registers[index] = get_saved_state_reg(saved, registers[index]);
+-    user_trap.instruction = 0;
+-    user_trap.instruction_error = copyin((user_addr_t)user_trap.pc, &user_trap.instruction, sizeof(user_trap.instruction));
+-    user_trap.frame_count = 0; user_trap.frame_error = 0;
+-    uint64_t frame = user_trap.fp;
+-    while (frame && user_trap.frame_count < 6) {
+-        if ((frame & 15) || frame < user_trap.sp || frame - user_trap.sp > 0x100000 || frame > UINT64_MAX - 16) {
+-            user_trap.frame_error = EINVAL; break;
+-        }
+-        uint64_t pair[2];
+-        user_trap.frame_error = copyin((user_addr_t)frame, pair, sizeof(pair));
+-        if (user_trap.frame_error) break;
+-        user_trap.frames[user_trap.frame_count++] = pair[1];
+-        if (!pair[0]) break;
+-        if (pair[0] <= frame) { user_trap.frame_error = EINVAL; break; }
+-        frame = pair[0];
+-    }
+-    for (unsigned index = 0; index < 2; index++) {
+-        size_t copied = 0;
+-        user_trap.text[index][0] = 0;
+-        user_trap.text_error[index] = copyinstr((user_addr_t)user_trap.registers[index ? 2 : 0],
+-                                               user_trap.text[index], sizeof(user_trap.text[index]), &copied);
+-        user_trap.text[index][sizeof(user_trap.text[index]) - 1] = 0;
+-        if (user_trap.text_error[index] && user_trap.text_error[index] != ENAMETOOLONG) user_trap.text[index][0] = 0;
+-        for (unsigned offset = 0; user_trap.text[index][offset]; offset++) {
+-            unsigned char value = (unsigned char)user_trap.text[index][offset];
+-            if (value < 32 || value > 126) user_trap.text[index][offset] = ' ';
+-        }
+-    }
+-    flags = irq_save();
+-    if (!panic_state) user_trap.valid = 1;
+-    user_trap.capturing = 0;
+-    irq_restore(flags);
+-}
+-void boot_progress_user_abort(void *state, unsigned esr, uint64_t far) { (void)state; (void)esr; (void)far; }
++    user_fault_capture(state, esr, 0);
++}
++void boot_progress_user_abort(void *state, unsigned esr, uint64_t far) { user_fault_capture(state, esr, far); }
+ void boot_progress_critical_exit(int pid, char *s, unsigned long n)
+ {
+     (void)n;
+@@ -923,6 +882,7 @@
+ }
+ void boot_progress_exit(int pid, const char *name, int status, unsigned ns, uint64_t code)
+ {
++    user_fault_exit(pid, name, status);
+     uint64_t flags = irq_save();
+     if (!panic_state) {
+         process_exit.valid = 1;
+--- a/drivers/BootProgress/Test/console.c
++++ b/drivers/BootProgress/Test/console.c
+@@ -37,12 +37,26 @@
+ static uint64_t get_saved_state_fp(const arm_saved_state_t *state) { return state->fp; }
+ static uint64_t get_saved_state_reg(const arm_saved_state_t *state, unsigned index) { assert(index < 29); return state->registers[index]; }
+ static char test_process_name[32] = "watchdogd";
+-static int proc_selfpid(void) { return 106; }
++static int test_process_pid = 106;
++static int proc_selfpid(void) { return test_process_pid; }
+ static void proc_selfname(char *name, int size) { snprintf(name, (size_t)size, "%s", test_process_name); }
++struct test_task { uint64_t task_shared_region_slide, images; };
++typedef struct test_task *task_t;
++typedef void *thread_t;
++static struct test_task test_task = {.task_shared_region_slide = 0x362000};
++static arm_saved_state_t *test_saved_state;
++static int test_interrupts_enabled = 1;
++static thread_t current_thread(void) { return (void *)1; }
++static task_t get_threadtask(thread_t thread) { assert(thread == (void *)1); return &test_task; }
++static uint64_t task_get_all_image_info_addr(task_t task) { assert(task == &test_task); return task->images; }
++static arm_saved_state_t *find_user_regs(thread_t thread) { assert(thread == (void *)1); return test_saved_state; }
++static int ml_get_interrupts_enabled(void) { return test_interrupts_enabled; }
+ static struct { uintptr_t address; size_t size; } test_regions[4];
+ static unsigned test_copy_calls;
++static unsigned fault_lock;
+ static int copyin(user_addr_t address, void *destination, size_t size)
+ {
++    assert(!fault_lock && test_interrupts_enabled);
+     test_copy_calls++;
+     for (unsigned index = 0; index < 4; index++) {
+         if (address >= test_regions[index].address && size <= test_regions[index].size &&
+--- a/drivers/BootProgress/Test/panic-layout.c
++++ b/drivers/BootProgress/Test/panic-layout.c
+@@ -137,11 +137,27 @@
+         read_screen(header, sizeof(header));
+         assert(strstr(header, "UC backboardd[77] t=0 F=1/0"));
+         panic_content_rows = 0;
++        struct UserTrapState replay[2];
++        for (unsigned index = 0; index < 2; index++) {
++            replay[index] = (struct UserTrapState){.valid = 1, .pid = 56 + index, .signal = index ? 5 : 6,
++                .pc = 0x20b7014f0, .lr = 0x21ac8ac1c, .image = 0x100b5a000, .slide = 0x490f0000,
++                .esr = index ? 0xf2000000 : 0, .instruction = index ? 0xd4200000 : 0x540000e3,
++                .frames = {0x21ac8ac1c, 0x1d1234560, 0x1d1234564, 0x1d1234568, 0x1d123456c, 0x1d1234570}};
++            ui_faults[index] = replay[index];
++        }
++        poll(NULL, NULL);
++        panic_content_rows = log_top;
++        read_screen(header, sizeof(header));
++        assert(strstr(header, "SB p=57 sig=5 pc=20b7014f0 lr=21ac8ac1c"));
++        assert(strstr(header, "BB p=56 sig=6 pc=20b7014f0 lr=21ac8ac1c"));
++        assert(strstr(header, "b=100b5a000 +=490f0000 Ef2000000 id4200000 e0/0/0"));
++        assert(strstr(header, "bt 21ac8ac1c 1d1234560 1d1234564"));
++        panic_content_rows = 0;
+         panic_for_test("watchdogd[108] exited -- exit reason namespace 2 subcode 0x5 description: none");
+-        assert(!panic_clipped && panic_content_rows > 0 && panic_content_rows <= 33);
++        assert(!panic_clipped && panic_content_rows > 0 && panic_content_rows <= 37);
+         char screen[16384];
+         read_screen(screen, sizeof(screen));
+-        assert(strstr(screen, "XNU PANIC / RUN68"));
++        assert(strstr(screen, "XNU PANIC / RUN69"));
+         assert(strstr(screen, "PC=10036d82c LR=10036d82c"));
+         assert(strstr(screen, "FIRST BRK watchdogd[50]"));
+         assert(strstr(screen, "EXIT watchdogd[108]"));
+@@ -151,7 +167,8 @@
+         assert(strstr(screen, "UC backboardd[77] t=0 F=1/0"));
+         assert(strstr(screen, "M=8/9 s=6 p=2 rc=NA V=0/0 v=0"));
+         assert(strstr(screen, "UI pass=12 seen=4 w=0:FD RPC=0/NA"));
+-        assert(strstr(screen, "BB p=77/1 s=1/1 pc=1d5800123 lr=100123456"));
++        assert(strstr(screen, "SB p=57 sig=5 pc=20b7014f0 lr=21ac8ac1c"));
++        assert(strstr(screen, "BB p=56 sig=6 pc=20b7014f0 lr=21ac8ac1c"));
+         assert(strstr(screen, "SB X=2 E=2 first=210 st=9 ns=1 c=2"));
+         assert(strstr(screen, "last: watchdogd[50]: exec load_machfile enter"));
+         const char *removed[] = {"CRITICAL HOOK", "EXIT HOOK", "INIT CACHE", "DISCOVERY", "KEYBAGD",
+@@ -168,6 +185,7 @@
+         assert(!memcmp(frozen, pixels, screen_width * screen_height * sizeof(*pixels)));
+         free(frozen);
+         early_boot_progress_init(&args);
++        memcpy(ui_faults, replay, sizeof(replay));
+         char long_message[3000];
+         memset(long_message, 'P', sizeof(long_message) - 1); long_message[sizeof(long_message) - 1] = 0;
+         panic_for_test("FIRST ERROR: %s", long_message);
+--- /dev/null
++++ b/drivers/BootProgress/Test/ui-fault.c
+@@ -0,0 +1,86 @@
++#define main console_test_main
++#include "console.c"
++#undef main
++
++int main(void)
++{
++    enum { WIDTH = 1216, HEIGHT = 2640 };
++    uint32_t *pixels = calloc(WIDTH * HEIGHT, sizeof(*pixels));
++    assert(pixels);
++    boot_args args = {.memSize = 0x20000000,
++        .Video = {(uintptr_t)pixels, 1, WIDTH * 4, WIDTH, HEIGHT, 32}};
++    early_boot_progress_init(&args);
++    uint32_t instruction = 0xd4200000;
++    _Alignas(16) uint64_t frames[12] = {0};
++    for (unsigned index = 0; index < 6; index++) {
++        frames[index * 2] = index < 5 ? (uintptr_t)(frames + index * 2 + 2) : 0;
++        frames[index * 2 + 1] = 0x1d1230000ULL + index * 0x40;
++    }
++    uint64_t image = 0x100123000ULL;
++    struct { uint32_t version, count; uint64_t array; } images = {15, 1, (uintptr_t)&image};
++    test_regions[0].address = (uintptr_t)&instruction; test_regions[0].size = sizeof(instruction);
++    test_regions[1].address = (uintptr_t)frames; test_regions[1].size = sizeof(frames);
++    test_regions[2].address = (uintptr_t)&images; test_regions[2].size = sizeof(images);
++    test_regions[3].address = (uintptr_t)&image; test_regions[3].size = sizeof(image);
++    test_task.images = (uintptr_t)&images;
++    arm_saved_state_t state = {.bits = 64, .pc = (uintptr_t)&instruction,
++        .lr = 0x1d1123456ULL, .sp = (uintptr_t)frames, .fp = (uintptr_t)frames};
++    arm_saved_state_t before = state;
++    strcpy(test_process_name, "SpringBoard");
++    boot_progress_user_breakpoint(&state, 0xf2000000);
++    assert(!test_copy_calls && user_trap.valid && !user_trap.complete && !ui_fault_ready());
++    test_interrupts_enabled = 0;
++    boot_progress_exit(106, "SpringBoard", 5, 2, 5);
++    assert(!test_copy_calls && !ui_fault_claims[1]);
++    test_interrupts_enabled = 1;
++    boot_progress_exit(107, "SpringBoard", 5, 2, 5);
++    assert(!test_copy_calls && !ui_fault_claims[1]);
++    unsigned row_before = row, column_before = column, barriers = test_barriers;
++    boot_progress_exit(106, "SpringBoard", 5, 2, 5);
++    assert(ui_fault_ready() && ui_faults[1].valid && ui_faults[1].pid == 106);
++    assert(ui_faults[1].esr == 0xf2000000 && ui_faults[1].instruction == instruction);
++    assert(ui_faults[1].frame_count == 6 && !ui_faults[1].frame_error);
++    assert(ui_faults[1].image == image && !ui_faults[1].image_error);
++    assert(!memcmp(&before, &state, sizeof(state)) && !fault_lock);
++    assert(row == row_before && column == column_before && test_barriers == barriers);
++    struct UserTrapState first = ui_faults[1];
++    unsigned reads = test_copy_calls;
++    state.pc = 1; boot_progress_user_breakpoint(&state, 0xf2000001);
++    boot_progress_exit(106, "SpringBoard", 5, 2, 5);
++    assert(test_copy_calls == reads && !memcmp(&first, &ui_faults[1], sizeof(first)));
++    strcpy(test_process_name, "backboardd"); test_process_pid = 108;
++    state = before; test_saved_state = &state;
++    boot_progress_exit(108, "backboardd", 6, 2, 6);
++    assert(ui_faults[0].valid && ui_faults[0].signal == 6 && !ui_faults[0].esr);
++    assert(ui_faults[0].pc == state.pc && ui_faults[0].frame_count == 6);
++    char line[96];
++    for (unsigned index = 0; index < 8; index++) {
++        user_fault_line(index, line, sizeof(line));
++        assert(line[0]);
++    }
++    reads = test_copy_calls; panic_state = 1;
++    boot_progress_user_abort(&state, 0x92000006, 0xdeadbeef);
++    boot_progress_exit(108, "backboardd", 6, 2, 6);
++    assert(test_copy_calls == reads);
++    early_boot_progress_init(&args);
++    fault_lock = 1;
++    boot_progress_user_breakpoint(&state, 0xf2000000);
++    assert(fault_lock && fault_dropped == 1 && !fault_count && test_copy_calls == reads);
++    fault_lock = 0;
++    for (unsigned index = 0; index < USER_FAULT_HISTORY + 1; index++) {
++        test_process_pid = 200 + index;
++        boot_progress_user_abort(&state, 0x92000006, 0xdeadbeef);
++    }
++    assert(test_copy_calls == reads && fault_count == USER_FAULT_HISTORY + 1);
++    test_process_pid = 200;
++    state.pc = 1; state.fp += 8; test_task.images = 0;
++    boot_progress_exit(200, "backboardd", 6, 2, 6);
++    assert(ui_faults[0].valid && !ui_faults[0].esr && !ui_faults[0].far);
++    assert(ui_faults[0].instruction_error == EFAULT && ui_faults[0].frame_error == EINVAL);
++    assert(ui_faults[0].image_error == EINVAL);
++    early_boot_progress_init(&args);
++    assert(!ui_fault_ready() && !fault_count && !ui_fault_claims[0] && !ui_fault_claims[1]);
++    free(pixels);
++    puts("PASS: zero trap-time user reads, same-PID/IRQ-enabled exit reads, first UI fault retention, abort fallback, bounds, lock contention, ring overwrite and panic freeze");
++    return 0;
++}
+--- a/drivers/BootProgress/Test/user-trap.c
++++ b/drivers/BootProgress/Test/user-trap.c
+@@ -57,6 +57,9 @@
+     assert(test_copy_calls == other_copies && !user_trap.target);
+     state = original;
+     boot_progress_user_breakpoint(&state, 0xf2000001);
++    assert(test_copy_calls == other_copies && !user_trap.complete);
++    boot_progress_exit(106, "watchdogd", 5, 2, 5);
++    assert(user_trap.complete);
+     assert(user_trap.valid && user_trap.target && user_trap.pid == 106 && user_trap.esr == 0xf2000001);
+     assert(!strcmp(user_trap.name, "watchdogd"));
+     assert(!memcmp(&state, &original, sizeof(state)) && row == saved_row && column == saved_column);
+@@ -103,19 +106,23 @@
+     assert(!watchdog_exit_pid);
+     state = original; state.fp = UINT64_MAX - 15; state.pc = 1; state.registers[0] = 1; state.registers[8] = 1;
+     boot_progress_user_breakpoint(&state, 1);
++    boot_progress_exit(106, "watchdogd", 5, 2, 5);
+     assert(user_trap.valid && !user_trap.frame_count && user_trap.frame_error == EINVAL);
+     assert(user_trap.instruction_error == EFAULT && !user_trap.text[0][0] && !user_trap.text[1][0]);
+     early_boot_progress_init(&args);
+     state = original; frames[0] = (uintptr_t)frames;
+     boot_progress_user_breakpoint(&state, 1);
++    boot_progress_exit(106, "watchdogd", 5, 2, 5);
+     assert(user_trap.frame_count == 1 && user_trap.frame_error == EINVAL);
+     early_boot_progress_init(&args);
+     state = original; state.fp += 8;
+     boot_progress_user_breakpoint(&state, 1);
++    boot_progress_exit(106, "watchdogd", 5, 2, 5);
+     assert(!user_trap.frame_count && user_trap.frame_error == EINVAL);
+     early_boot_progress_init(&args);
+     state = original; test_regions[1].size = 0;
+     boot_progress_user_breakpoint(&state, 1);
++    boot_progress_exit(106, "watchdogd", 5, 2, 5);
+     assert(!user_trap.frame_count && user_trap.frame_error == EFAULT);
+     early_boot_progress_init(&args);
+     assert(!user_trap.valid && !user_trap.capturing && !user_trap.target);
+--- /dev/null
++++ b/drivers/BootProgress/UserFaultTrace.h
+@@ -0,0 +1,187 @@
++enum { USER_FAULT_HISTORY = 8, UI_FAULT_TARGETS = 2 };
++static struct UserTrapState fault_history[USER_FAULT_HISTORY], ui_faults[UI_FAULT_TARGETS];
++static unsigned fault_count, fault_lock, fault_dropped, ui_fault_claims[UI_FAULT_TARGETS];
++
++static void user_fault_copy(struct UserTrapState *destination, const struct UserTrapState *source)
++{
++    volatile unsigned char *target = (volatile unsigned char *)destination;
++    const volatile unsigned char *bytes = (const volatile unsigned char *)source;
++    for (size_t offset = 0; offset < sizeof(*destination); offset++) target[offset] = bytes[offset];
++}
++
++static void user_fault_clear(struct UserTrapState *record)
++{
++    volatile unsigned char *bytes = (volatile unsigned char *)record;
++    for (size_t offset = 0; offset < sizeof(*record); offset++) bytes[offset] = 0;
++}
++
++static void user_fault_reset(void)
++{
++    fault_count = 0; fault_lock = 0; fault_dropped = 0;
++    for (unsigned index = 0; index < UI_FAULT_TARGETS; index++) {
++        ui_faults[index].valid = 0; ui_fault_claims[index] = 0;
++    }
++}
++
++static int user_fault_registers(struct UserTrapState *record, const arm_saved_state_t *saved)
++{
++    if (!saved || !is_saved_state64(saved)) return 0;
++    record->pc = get_saved_state_pc(saved); record->lr = get_saved_state_lr(saved);
++    record->sp = get_saved_state_sp(saved); record->fp = get_saved_state_fp(saved);
++    const unsigned registers[] = {0, 1, 8, 16};
++    for (unsigned index = 0; index < 4; index++) record->registers[index] = get_saved_state_reg(saved, registers[index]);
++    task_t task = get_threadtask(current_thread());
++    if (task) {
++        record->slide = task->task_shared_region_slide;
++        record->dyld_info = task_get_all_image_info_addr(task);
++    }
++    return 1;
++}
++
++static void user_fault_capture(void *state, unsigned esr, uint64_t far)
++{
++    if (panic_state || !state) return;
++    struct UserTrapState record __attribute__((uninitialized));
++    user_fault_clear(&record);
++    if (!user_fault_registers(&record, state)) return;
++    record.pid = proc_selfpid(); proc_selfname(record.name, sizeof(record.name));
++    record.esr = esr; record.far = far;
++    record.target = !strcmp(record.name, "watchdogd");
++    record.instruction_error = -1; record.image_error = -1;
++    record.valid = 1;
++    uint64_t flags = irq_save();
++    if (__atomic_exchange_n(&fault_lock, 1, __ATOMIC_ACQUIRE)) {
++        __atomic_fetch_add(&fault_dropped, 1, __ATOMIC_RELAXED);
++        irq_restore(flags); return;
++    }
++    if (!panic_state) {
++        user_fault_copy(&fault_history[fault_count++ % USER_FAULT_HISTORY], &record);
++        if (!user_trap.valid || (record.target && !user_trap.target)) user_fault_copy(&user_trap, &record);
++    }
++    __atomic_store_n(&fault_lock, 0, __ATOMIC_RELEASE);
++    irq_restore(flags);
++}
++
++static void user_fault_read(struct UserTrapState *record)
++{
++    record->instruction_error = copyin((user_addr_t)record->pc, &record->instruction, sizeof(record->instruction));
++    uint64_t frame = record->fp;
++    while (frame && record->frame_count < 6) {
++        if ((frame & 15) || frame < record->sp || frame - record->sp > 0x100000 || frame > UINT64_MAX - 16) {
++            record->frame_error = EINVAL; break;
++        }
++        uint64_t pair[2];
++        record->frame_error = copyin((user_addr_t)frame, pair, sizeof(pair));
++        if (record->frame_error) break;
++        record->frames[record->frame_count++] = pair[1];
++        if (!pair[0]) break;
++        if (pair[0] <= frame) { record->frame_error = EINVAL; break; }
++        frame = pair[0];
++    }
++    record->image_error = EINVAL;
++    if (record->dyld_info && record->dyld_info <= UINT64_MAX - 16) {
++        struct { uint32_t version, count; uint64_t array; } info = {0};
++        record->image_error = copyin((user_addr_t)record->dyld_info, &info, sizeof(info));
++        if (!record->image_error) {
++            if (!info.count || info.count >= 4096 || !info.array || info.array > UINT64_MAX - 8) record->image_error = EINVAL;
++            else record->image_error = copyin((user_addr_t)info.array, &record->image, sizeof(record->image));
++        }
++    }
++    for (unsigned index = 0; index < 2; index++) {
++        size_t copied = 0;
++        record->text_error[index] = copyinstr((user_addr_t)record->registers[index ? 2 : 0],
++                                             record->text[index], sizeof(record->text[index]), &copied);
++        record->text[index][sizeof(record->text[index]) - 1] = 0;
++        if (record->text_error[index] && record->text_error[index] != ENAMETOOLONG) record->text[index][0] = 0;
++        for (unsigned offset = 0; record->text[index][offset]; offset++) {
++            unsigned char value = (unsigned char)record->text[index][offset];
++            if (value < 32 || value > 126) record->text[index][offset] = ' ';
++        }
++    }
++}
++
++static void user_fault_exit(int pid, const char *name, int status)
++{
++    unsigned signal = (unsigned)status & 127;
++    if (panic_state || !name || pid != proc_selfpid() || signal < 3 || signal > 12 || signal == 9 ||
++        !ml_get_interrupts_enabled()) return;
++    unsigned index = !strcmp(name, "backboardd") ? 0 : !strcmp(name, "SpringBoard") ? 1 : UI_FAULT_TARGETS;
++    unsigned selected = 0;
++    if (index < UI_FAULT_TARGETS) {
++        unsigned expected = 0;
++        selected = __atomic_compare_exchange_n(&ui_fault_claims[index], &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED);
++    }
++    struct UserTrapState record __attribute__((uninitialized));
++    user_fault_clear(&record);
++    uint64_t flags = irq_save();
++    if (__atomic_exchange_n(&fault_lock, 1, __ATOMIC_ACQUIRE)) {
++        if (selected) __atomic_store_n(&ui_fault_claims[index], 0, __ATOMIC_RELEASE);
++        __atomic_fetch_add(&fault_dropped, 1, __ATOMIC_RELAXED);
++        irq_restore(flags); return;
++    }
++    unsigned legacy = user_trap.valid && user_trap.pid == pid && !user_trap.complete;
++    if (selected || legacy) {
++        for (unsigned depth = 0; depth < USER_FAULT_HISTORY && depth < fault_count; depth++) {
++            const struct UserTrapState *candidate = &fault_history[(fault_count - 1 - depth) % USER_FAULT_HISTORY];
++            if (candidate->valid && candidate->pid == pid && !strcmp(candidate->name, name) && signal != 6) {
++                user_fault_copy(&record, candidate); break;
++            }
++        }
++    }
++    __atomic_store_n(&fault_lock, 0, __ATOMIC_RELEASE);
++    irq_restore(flags);
++    if (!selected && !legacy) return;
++    if (!record.valid) {
++        record.valid = user_fault_registers(&record, find_user_regs(current_thread()));
++        record.pid = pid; copy_line(record.name, sizeof(record.name), name);
++    }
++    record.signal = signal;
++    if (record.valid) user_fault_read(&record);
++    else record.instruction_error = record.frame_error = record.image_error = EINVAL;
++    record.complete = 1; record.valid = 0;
++    if (panic_state) return;
++    if (selected) {
++        user_fault_copy(&ui_faults[index], &record);
++        __atomic_store_n(&ui_faults[index].valid, 1, __ATOMIC_RELEASE);
++    }
++    flags = irq_save();
++    if (!__atomic_exchange_n(&fault_lock, 1, __ATOMIC_ACQUIRE)) {
++        if (!panic_state && user_trap.valid && user_trap.pid == pid && !user_trap.complete) {
++            unsigned target = user_trap.target;
++            user_fault_copy(&user_trap, &record); user_trap.target = target; user_trap.valid = 1;
++        }
++        __atomic_store_n(&fault_lock, 0, __ATOMIC_RELEASE);
++    }
++    irq_restore(flags);
++}
++
++static unsigned ui_fault_ready(void)
++{
++    return __atomic_load_n(&ui_faults[0].valid, __ATOMIC_ACQUIRE) ||
++           __atomic_load_n(&ui_faults[1].valid, __ATOMIC_ACQUIRE);
++}
++
++static void user_fault_line(unsigned line, char *buffer, size_t capacity)
++{
++    unsigned index = line < 4 ? 1 : 0;
++    const char *label = index ? "SB" : "BB";
++    const struct UserTrapState *record = &ui_faults[index];
++    unsigned detail = line % 4;
++    if (!__atomic_load_n(&record->valid, __ATOMIC_ACQUIRE)) {
++        if (!detail) snprintf(buffer, capacity, "%s fault not captured", label);
++        else if (capacity) buffer[0] = 0;
++        return;
++    }
++    if (!detail) snprintf(buffer, capacity, "%s p=%d sig=%u pc=%llx lr=%llx", label, record->pid,
++                          record->signal, (unsigned long long)record->pc, (unsigned long long)record->lr);
++    else if (detail == 1) snprintf(buffer, capacity, "b=%llx +=%llx E%x i%x e%d/%d/%d",
++                                  (unsigned long long)record->image, (unsigned long long)record->slide,
++                                  record->esr, record->instruction, record->instruction_error,
++                                  record->frame_error, record->image_error);
++    else {
++        unsigned frame = (detail - 2) * 3;
++        snprintf(buffer, capacity, "bt %llx %llx %llx",
++                 (unsigned long long)record->frames[frame], (unsigned long long)record->frames[frame + 1],
++                 (unsigned long long)record->frames[frame + 2]);
++    }
++}
+--- a/drivers/Display/README.md
++++ b/drivers/Display/README.md
+@@ -5,6 +5,13 @@
+ BSD thread is not necessarily a renderer. BootProgress separately retains
+ named BB/SB/xpcproxy exit counts and first nonzero exit information without
+ drawing on the exit path. See `docs/run68-ui-exit.md` for interpretation.
++
++Run 68 hardware captured a first SpringBoard-name SIGTRAP and a first
++backboardd-name SIGABRT. Run 69 adapts sheng's `BootFaultProbe.c` design in
++BootProgress: trap hooks retain raw registers, while same-PID ordinary exits
++with interrupts enabled perform bounded user reads. The existing UI area
++switches to fixed SB/BB fault panels after capture, retaining its row budget
++and exit counters. See `docs/run69-ui-fault.md` for fields and capture limits.
+ 
+ This board adapter connects the existing firmware GOP scanout to the upstream
+ `GopFramebuffer/NativeLegacyDisplay.cpp` CPU presentation backend. The original
+--- /dev/null
++++ b/out/reference-sheng-display/package/BootFaultProbe.c
+@@ -0,0 +1,177 @@
++// SPDX-License-Identifier: MIT
++// Observe real EL0 breakpoint state before exception delivery changes it.
++// No allocation, process traversal, user-memory access or blocking in the trap.
++#include <kern/task.h>
++#include <kern/thread.h>
++#include <arm/thread.h>
++#include <kern/misc_protos.h>
++#include <kdp/kdp_dyld.h>
++#include <string.h>
++#include <vm/vm_map.h>
++extern int proc_selfpid(void);
++extern void proc_selfname(char *, int);
++
++struct boot_fault_record {
++ unsigned valid;
++ int pid;
++ char name[32];
++ uint64_t pc,lr,sp,fp,esr,far,slide,x[29];
++};
++static struct boot_fault_record faults[8];
++static unsigned fault_lock,fault_count;
++
++static void capture_exception(void *saved,unsigned esr,uint64_t far) {
++ arm_saved_state_t *state=saved;
++ if(__atomic_exchange_n(&fault_lock,1,__ATOMIC_ACQUIRE))return;
++ struct boot_fault_record *f=&faults[fault_count++%8];
++ f->valid=0;f->pid=proc_selfpid();proc_selfname(f->name,sizeof(f->name));
++ f->pc=(uint64_t)get_saved_state_pc(state);f->lr=(uint64_t)get_saved_state_lr(state);
++ f->sp=(uint64_t)get_saved_state_sp(state);f->fp=(uint64_t)get_saved_state_fp(state);f->esr=esr;f->far=far;
++ f->slide=current_task()->task_shared_region_slide;
++ for(unsigned i=0;i<29;++i)f->x[i]=(uint64_t)get_saved_state_reg(state,i);
++ f->valid=1;
++ __atomic_store_n(&fault_lock,0,__ATOMIC_RELEASE);
++}
++
++void boot_progress_user_breakpoint(void *saved,unsigned esr) {capture_exception(saved,esr,0);}
++void boot_progress_user_abort(void *saved,unsigned esr,uint64_t far) {capture_exception(saved,esr,far);}
++// No user memory access on the ordinary noncritical exit reporting path.
++// A captured exception can have a handler; correlate only with a real exit.
++void boot_progress_exit_fault(int pid,unsigned signal,char *out,unsigned long capacity) {
++ struct boot_fault_record f={0};
++ if(__atomic_exchange_n(&fault_lock,1,__ATOMIC_ACQUIRE))return;
++ for(unsigned n=0;n<8 && n<fault_count;++n) {
++  struct boot_fault_record *candidate=&faults[(fault_count-1-n)%8];
++  if(candidate->valid && candidate->pid==pid){f=*candidate;break;}
++ }
++ __atomic_store_n(&fault_lock,0,__ATOMIC_RELEASE);
++ // Signals without a recorded hardware exception (abort(), pthread_kill) take the registers the thread had when it entered the
++ // kernel: the exiting thread is the one that died, as in a crash report on the console of other bring-ups.
++ if(!f.valid && pid==proc_selfpid()) {
++  arm_saved_state_t *state=find_user_regs(current_thread());
++  if(state && is_saved_state64(state)) {
++   f.valid=1;f.pid=pid;proc_selfname(f.name,sizeof(f.name));
++   f.pc=(uint64_t)get_saved_state_pc(state);f.lr=(uint64_t)get_saved_state_lr(state);
++   f.sp=(uint64_t)get_saved_state_sp(state);f.fp=(uint64_t)get_saved_state_fp(state);
++   f.slide=current_task()->task_shared_region_slide;
++  }
++ }
++ if(!f.valid)return;
++ unsigned long n=snprintf(out,capacity,"p%d %.20s sig%u PC%llx LR%llx E%llx F%llx +%llx bt",
++  f.pid,f.name,signal,f.pc,f.lr,f.esr,f.far,f.slide);
++ if(pid==proc_selfpid()) {
++  uint64_t frame=f.fp;
++  for(unsigned depth=0;depth<12 && frame && !(frame&15) && n+16<capacity;++depth) {
++   uint64_t pair[2];
++   if(copyin(frame,pair,sizeof(pair)))break;
++   n+=snprintf(out+n,capacity-n," %llx",pair[1]);
++   if(pair[0]<=frame || pair[0]-frame>1048576)break;
++   frame=pair[0];
++  }
++ }
++}
++
++// Called on the ordinary exit path before coredump/sync, never from panic or
++// IRQ context. Only read user memory if the recorded process owns this task.
++// Failure to copy is evidence, never a reason to suppress the original panic.
++void boot_progress_critical_exit(int pid, char *out, unsigned long capacity) {
++ struct boot_fault_record f={0};
++ if(__atomic_exchange_n(&fault_lock,1,__ATOMIC_ACQUIRE))return;
++ for(unsigned n=0;n<8 && n<fault_count;++n) {
++  struct boot_fault_record *candidate=&faults[(fault_count-1-n)%8];
++  if(candidate->valid && candidate->pid==pid){f=*candidate;break;}
++ }
++ __atomic_store_n(&fault_lock,0,__ATOMIC_RELEASE);
++ unsigned long used=strlen(out);
++ if(used>=capacity)return;
++ if(!f.valid){snprintf(out+used,capacity-used,"\nEL0 breakpoint record unavailable");return;}
++ uint32_t instruction=0;
++ uint64_t frames[6]={0},frame=f.fp;
++ char message[161]={0};unsigned long copied=0;
++ int instruction_error=-1,message_error=-1,image_error=-1;unsigned depth=0;
++ struct user64_dyld_all_image_infos info={0};
++ struct user64_dyld_image_info image={0};char image_path[81]={0};
++ if(pid==proc_selfpid()) {
++  instruction_error=copyin(f.pc,&instruction,sizeof(instruction));
++  image_error=copyin(task_get_all_image_info_addr(current_task()),&info,sizeof(info));
++  if(!image_error && info.infoArrayCount && info.infoArray) {
++   image_error=copyin(info.infoArray,&image,sizeof(image));
++   if(!image_error && copyinstr(image.imageFilePath,image_path,sizeof(image_path),&copied))image_path[0]=0;
++  }
++  for(;depth<3 && frame && !(frame&15);++depth) {
++   uint64_t pair[2];
++   if(copyin(frame,pair,sizeof(pair)))break;
++   frames[depth*2]=pair[0];frames[depth*2+1]=pair[1];
++   if(pair[0]<=frame || pair[0]-frame>1048576){++depth;break;}
++   frame=pair[0];
++  }
++  message_error=copyinstr(f.x[0],message,sizeof(message),&copied);
++  if(message_error)message[0]=0;
++  for(unsigned i=0;message[i];++i)if((unsigned char)message[i]<32 || (unsigned char)message[i]>126)message[i]='?';
++ }
++ snprintf(out+used,capacity-used,
++  "\nEL0 %.31s PC=%llx LR=%llx SP=%llx FP=%llx ESR=%llx cache+=%llx"
++  "\nINSN=%x err=%d x0=%llx x1=%llx x2=%llx x3=%llx"
++  "\nx19=%llx x20=%llx x21=%llx x22=%llx x23=%llx"
++  "\nframes=%u %llx/%llx %llx/%llx %llx/%llx"
++  "\nx0str err=%d %.160s\nimage0=%llx err=%d %.80s",
++  f.name,f.pc,f.lr,f.sp,f.fp,f.esr,f.slide,instruction,instruction_error,
++  f.x[0],f.x[1],f.x[2],f.x[3],f.x[19],f.x[20],f.x[21],f.x[22],f.x[23],
++  depth,frames[0],frames[1],frames[2],frames[3],frames[4],frames[5],message_error,message,image.imageLoadAddress,image_error,image_path);
++}
++
++// REASON-SCAN (kernel-only; excluded from the host formatting test)
++// An aborting process that died of an uncaught exception holds the exception text in its malloc heap ("*** Terminating app due
++// to uncaught exception 'X', reason: 'Y'"); the abort itself carries nothing. Scan the writable malloc regions of the exiting
++// process (the calling thread owns the map) for the printable run that holds it, as the ios-sweet crash log does.
++#define REASON_CHUNK 65536
++static char reason_chunk[REASON_CHUNK+1];
++static volatile int reason_busy;
++// The throw site: the Metal plugin's uncaught-exception handler (drivers/AdrenoMetal/ExceptionDiag.h) leaves "SHENGTHROW <name> | <reason> | <return
++// addresses>" in the malloc heap before the process aborts. The abort itself loses the frames between the dispatch callout and the throw, so this is
++// where the exception came from. Filled by the same scan; BootProgress.c reads it right after.
++char boot_progress_throw_text[330];
++void boot_progress_exit_reason(int pid,unsigned signal,char *out,unsigned long capacity) {
++ if(!capacity)return;
++ out[0]=0;
++ if(signal!=6 || pid!=proc_selfpid() || __atomic_exchange_n(&reason_busy,1,__ATOMIC_ACQUIRE))return;
++ vm_map_t map=current_map();
++ vm_map_offset_t addr=0;uint64_t scanned=0;int best=0;
++ int thrown=0;
++ while(scanned<(160ull<<20) && (best<2 || !thrown)) {
++  vm_map_size_t size=0;natural_t depth=0;vm_region_submap_info_data_64_t info;
++  mach_msg_type_number_t count=VM_REGION_SUBMAP_INFO_V2_COUNT_64;
++  if(vm_map_region_recurse_64(map,&addr,&size,&depth,(vm_region_submap_info_64_t)&info,&count)!=KERN_SUCCESS)break;
++  vm_map_offset_t base=addr;addr+=size;
++  if(info.is_submap || (info.protection&(VM_PROT_READ|VM_PROT_WRITE))!=(VM_PROT_READ|VM_PROT_WRITE) ||
++     info.user_tag<1 || info.user_tag>11)continue;
++  for(vm_map_offset_t off=0;off<size && (best<2 || !thrown);off+=REASON_CHUNK) {
++   unsigned long len=(size-off)<REASON_CHUNK?(unsigned long)(size-off):REASON_CHUNK;
++   if(copyin((user_addr_t)(base+off),reason_chunk,len))continue;
++   scanned+=len;
++   unsigned long start=0;
++   for(unsigned long i=0;i<=len;++i) {
++    int ok=i<len && (unsigned char)reason_chunk[i]>=0x20 && (unsigned char)reason_chunk[i]<0x7f;
++    if(ok)continue;
++    unsigned long run=i-start;
++    if(run>=24) {
++     // Rank 2: the full uncaught-exception line; rank 1: any run with a reason clause.
++     char saved=reason_chunk[i];reason_chunk[i]=0;
++     if(!thrown && run>=32 && !strncmp(reason_chunk+start,"SHENGTHROW ",11)) {
++      unsigned long m=run<sizeof boot_progress_throw_text-1?run:sizeof boot_progress_throw_text-1;
++      memcpy(boot_progress_throw_text,reason_chunk+start,m);boot_progress_throw_text[m]=0;thrown=1;
++     }
++     int rank=strnstr(reason_chunk+start,"uncaught exception",run)?2:strnstr(reason_chunk+start,"reason: ",run)?1:0;
++     if(rank>best) {
++      unsigned long m=run<capacity-1?run:capacity-1;
++      memcpy(out,reason_chunk+start,m);out[m]=0;best=rank;
++     }
++     reason_chunk[i]=saved;
++     if(best>=2 && thrown)break;
++    }
++    start=i+1;
++   }
++  }
++ }
++ __atomic_store_n(&reason_busy,0,__ATOMIC_RELEASE);
++}
+--- /dev/null
++++ b/out/run69-analysis/finalize-preservation.py
+@@ -0,0 +1,217 @@
++import difflib
++import gzip
++import hashlib
++import io
++import json
++from pathlib import Path
++import re
++import runpy
++import subprocess
++import tarfile
++import tempfile
++
++
++DEVICE = Path(__file__).resolve().parents[2]
++ANALYSIS = DEVICE / 'out/run69-analysis'
++TREE = DEVICE / 'out/run69-build/fairlady/tree'
++PRESERVED = DEVICE / 'patches/run69'
++QUALIFICATIONS = ('instruction_relocation_complete', 'abi_qualified', 'loadable',
++                  'register_dataflow_qualified', 'runtime_qualified')
++
++
++def digest(path):
++    with path.open('rb') as stream:
++        return hashlib.file_digest(stream, 'sha256').hexdigest()
++
++
++def read_json(path):
++    return json.loads(path.read_text())
++
++
++def write_json(path, value):
++    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + '\n')
++
++
++def compile_record(path):
++    return json.JSONDecoder().raw_decode(path.read_text().lstrip())[0]
++
++
++def has_define(arguments, value):
++    return '-D' + value in arguments or any(
++        previous == '-D' and current == value
++        for previous, current in zip(arguments, arguments[1:]))
++
++
++def integration():
++    source = DEVICE / 'out/run69-build/fairlady/kernel/kernel.macho'
++    candidate = DEVICE / 'out/run69-prelink/kernel.prelinked.macho'
++    prelink = read_json(DEVICE / 'out/run69-prelink/kernel.prelinked.json')
++    previous = read_json(DEVICE / 'out/run68-prelink/kernel.prelinked.json')
++    container = read_json(ANALYSIS / 'container-validation.json')
++    boot = read_json(DEVICE / 'out/run69-image/boot.json')
++    regressions = read_json(ANALYSIS / 'regressions.json')
++    assert len(regressions) == 22 and all(result['exit_code'] == 0 for result in regressions)
++    assert prelink['native_sha256'] == container['source_kernel_sha256'] == digest(source)
++    assert prelink['candidate_sha256'] == container['prelinked_kernel_sha256'] == digest(candidate)
++    assert prelink['candidate_sha256'] == boot['payload_kernel_sha256']
++    assert digest(Path(boot['image'])) == boot['image_sha256'] == container['image_sha256']
++    assert len(prelink['components']) == 26
++    assert prelink['original_executable_sha256'] == previous['original_executable_sha256']
++    assert all(prelink[name] is False and boot[name] is False for name in QUALIFICATIONS)
++    assert prelink['images_modified'] is False and prelink['source_inputs_modified'] is False
++
++    dispatch = TREE / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOUserClient.cpo.json'
++    adapter = TREE / 'build/native-legacy-display/fairlady-compile-command.json'
++    assert has_define(compile_record(dispatch)['arguments'], 'XNU_NATIVE_LEGACY_TRACE=1')
++    assert has_define(read_json(adapter), 'XNU_NATIVE_LEGACY_TRACE=1')
++    recipe = TREE / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/osfmk/DEVELOPMENT/startup.o.json'
++    record = compile_record(recipe)
++    compiler = runpy.run_path(str(TREE / 'scripts/build-arm-platform.py'))['compile_command']
++    object_path = TREE / 'build/boot-progress/BootProgress.o'
++    command = compiler(record, TREE / 'drivers/BootProgress/BootProgress.c', object_path)
++    arguments = iter(command)
++    command = []
++    for argument in arguments:
++        if argument == '-D':
++            define = next(arguments)
++            if not define.startswith(('XNU_BOOT_PROGRESS=', 'XNU_EARLY_BOOT_PROGRESS=')):
++                command.extend([argument, define])
++        elif not argument.startswith(('-DXNU_BOOT_PROGRESS=', '-DXNU_EARLY_BOOT_PROGRESS=')):
++            command.append(argument)
++    command.extend(['-DXNU_BOOT_PROGRESS=1', '-DXNU_EARLY_BOOT_PROGRESS=1',
++                    '-ffreestanding', '-fno-builtin', '-fno-stack-protector',
++                    '-mgeneral-regs-only', '-fno-jump-tables',
++                    '-I' + str(TREE / 'drivers/DarwinBoot/DarwinBootPkg/Driver')])
++    assert '-ftrivial-auto-var-init=zero' in command
++    with tempfile.TemporaryDirectory(prefix='run69-source-recompile-') as directory:
++        rebuilt = Path(directory) / 'BootProgress.o'
++        replay = command.copy()
++        replay[replay.index('-o') + 1] = str(rebuilt)
++        with (ANALYSIS / 'source-recompile.log').open('wb') as output:
++            subprocess.run(replay, cwd=record['directory'], stdout=output,
++                           stderr=subprocess.STDOUT, check=True)
++        assert rebuilt.read_bytes() == object_path.read_bytes(), 'Source/object reconstruction mismatch'
++    write_json(ANALYSIS / 'boot-progress-compile-command.json', command)
++
++    nm = DEVICE / 'out/linux-toolchain/CommandLineTools/usr/bin/nm'
++    imports = subprocess.check_output([str(nm), '-u', str(object_path)], text=True)
++    assert not any(name in imports for name in ('_bzero', '_memcpy', '_memset', 'stack_chk', 'chkstk'))
++    (ANALYSIS / 'boot-progress-imports.txt').write_text(imports)
++    disassembly = subprocess.check_output(
++        ['llvm-objdump', '-d', '--no-show-raw-insn', '--no-leading-addr', str(object_path)], text=True)
++    assert not re.search(r'\b(?:[qds][0-9]+|v[0-9]+\.[0-9a-z]+)\b', disassembly)
++    (ANALYSIS / 'boot-progress-disassembly.txt').write_text(disassembly)
++    symbols = subprocess.check_output([str(nm), '-n', str(source)], text=True)
++    callbacks = {}
++    for line in symbols.splitlines():
++        fields = line.split()
++        if len(fields) == 3 and fields[2] in (
++                '_boot_progress_user_breakpoint', '_boot_progress_user_abort', '_boot_progress_exit',
++                '_native_ui_probe_start', '_native_ui_progress_line', '_native_ui_snapshot', '_proc_ppid'):
++            callbacks[fields[2]] = '0x' + fields[0]
++    assert len(callbacks) == 7
++    xnu = TREE / '.cache/xnu-work'
++    with (ANALYSIS / 'xnu-working.diff').open('wb') as output:
++        subprocess.run(['git', '-C', str(xnu), 'diff', '--binary', 'HEAD'], stdout=output, check=True)
++    hook_sources = ('bsd/kern/kern_exit.c', 'osfmk/arm64/sleh.c', 'bsd/uxkern/ux_exception.c')
++    source_paths = (
++        'drivers/BootProgress/BootProgress.c', 'drivers/BootProgress/UserFaultTrace.h',
++        'drivers/BootProgress/Test/console.c', 'drivers/BootProgress/Test/user-trap.c',
++        'drivers/BootProgress/Test/panic-layout.c', 'drivers/BootProgress/Test/ui-fault.c',
++        'drivers/Display/UiProcessProbe.c', 'drivers/Display/FairladyDisplay.cpp',
++        'drivers/Display/DisplayTrace.h', 'scripts/build-fairlady-display.py')
++    report = {
++        'source_kernel_sha256': digest(source), 'prelinked_kernel_sha256': digest(candidate),
++        'image_sha256': boot['image_sha256'],
++        'trace_flag_in_actual_dispatch': True, 'ui_start_flag_in_actual_adapter': True,
++        'dispatch_record_sha256': digest(dispatch),
++        'display_archive_sha256': digest(TREE / 'build/native-legacy-display/libNativeLegacyDisplay.a'),
++        'renderer_sha256': digest(DEVICE / 'drivers/BootProgress/BootProgress.c'),
++        'fault_header_sha256': digest(DEVICE / 'drivers/BootProgress/UserFaultTrace.h'),
++        'source_sha256': {path: digest(DEVICE / path) for path in source_paths},
++        'boot_progress_object_sha256': digest(object_path),
++        'boot_progress_archive_sha256': digest(TREE / 'build/boot-progress/libBootProgress.a'),
++        'source_object_byte_identical_recompile': True,
++        'reconstructed_compile_command_sha256': digest(ANALYSIS / 'boot-progress-compile-command.json'),
++        'compiler_runtime_helpers_absent': True, 'fp_simd_registers_absent': True,
++        'automatic_variable_initialization_retained': True,
++        'callbacks': callbacks,
++        'xnu_hook_source_sha256': {path: digest(xnu / path) for path in hook_sources},
++        'xnu_working_diff_sha256': digest(ANALYSIS / 'xnu-working.diff'),
++        'original_executable_hashes_unchanged': True, 'components': 26,
++        'qualification_flags': {name: prelink[name] for name in QUALIFICATIONS},
++        'host_check_commands': len(regressions), 'hardware_tested': False,
++    }
++    write_json(ANALYSIS / 'source-integration.json', report)
++    print('Final source/object bytes, imports, flags, callbacks and all 26 original component hashes verified')
++
++
++def preservation():
++    base = read_json(DEVICE / 'patches/run68/source-manifest.json')
++    archive_path = DEVICE / 'patches/run68/source-files.tar.gz'
++    assert digest(archive_path) == base['archive_sha256']
++    with tarfile.open(archive_path, 'r:gz') as archive:
++        original = {member.name: archive.extractfile(member).read()
++                    for member in archive.getmembers() if member.isfile()}
++    assert set(original) == set(base['sources'])
++    for name, data in original.items():
++        assert hashlib.sha256(data).hexdigest() == base['sources'][name], name
++    additions = {
++        'docs/run69-ui-fault.md', 'drivers/BootProgress/UserFaultTrace.h',
++        'drivers/BootProgress/Test/ui-fault.c', 'patches/run69/README.md',
++        'out/reference-sheng-display/package/BootFaultProbe.c',
++        'out/run69-analysis/verify-container.py', 'out/run69-analysis/finalize-preservation.py',
++        'out/run69-analysis/run68-hardware-observations.json',
++        'out/run69-analysis/upstream-references.json', 'out/run69-analysis/regressions-commands.json',
++        'out/run69-analysis/prelink-command.json', 'out/run69-analysis/pack-command.json',
++        'out/run69-analysis/source-integration.json',
++        'out/run69-build/fairlady/tree/scripts/build-boot-progress.py',
++    }
++    paths = sorted(set(original) | additions)
++    current = {name: (DEVICE / name).read_bytes() for name in paths}
++    changed = [name for name in paths if current[name] != original.get(name)]
++    delta = ''.join(''.join(difflib.unified_diff(
++        original.get(name, b'').decode().splitlines(keepends=True),
++        current[name].decode().splitlines(keepends=True),
++        fromfile='a/' + name if name in original else '/dev/null', tofile='b/' + name))
++        for name in changed)
++    patch = PRESERVED / 'device-run68-to-run69.patch'
++    patch.write_text(delta)
++    with tempfile.TemporaryDirectory(prefix='run69-source-replay-') as directory:
++        replay = Path(directory)
++        with tarfile.open(archive_path, 'r:gz') as archive:
++            archive.extractall(replay, filter='data')
++        subprocess.run(['git', 'apply', '--check', str(patch)], cwd=replay, check=True)
++        subprocess.run(['git', 'apply', str(patch)], cwd=replay, check=True)
++        for name in paths:
++            assert (replay / name).read_bytes() == current[name], name
++    current['patches/run69/device-run68-to-run69.patch'] = patch.read_bytes()
++    output_archive = PRESERVED / 'source-files.tar.gz'
++    with output_archive.open('wb') as raw:
++        with gzip.GzipFile(fileobj=raw, mode='wb', filename='', mtime=0) as compressed:
++            with tarfile.open(fileobj=compressed, mode='w') as archive:
++                for name in sorted(current):
++                    metadata = tarfile.TarInfo(name)
++                    metadata.size = len(current[name])
++                    metadata.mode = (DEVICE / name).stat().st_mode & 0o777
++                    archive.addfile(metadata, io.BytesIO(current[name]))
++    with tarfile.open(output_archive, 'r:gz') as archive:
++        restored = {member.name: archive.extractfile(member).read()
++                    for member in archive.getmembers() if member.isfile()}
++    assert restored == current
++    manifest = {
++        'base_run': 68, 'run': 69,
++        'sources': {name: hashlib.sha256(data).hexdigest() for name, data in sorted(current.items())},
++        'changed_files': changed, 'patch_sha256': digest(patch),
++        'base_archive_sha256': digest(archive_path), 'archive_sha256': digest(output_archive),
++        'exact_delta_replay_passed': True, 'archive_readback_passed': True,
++        'new_controller_patch_required': False, 'hardware_tested': False,
++    }
++    write_json(PRESERVED / 'source-manifest.json', manifest)
++    print(f'Exact Run 68 delta replay and archive readback passed: {len(current)} files, {len(changed)} changed')
++    print('Source archive SHA256 ' + manifest['archive_sha256'])
++
++
++if __name__ == '__main__':
++    integration()
++    preservation()
+--- /dev/null
++++ b/out/run69-analysis/pack-command.json
+@@ -0,0 +1,51 @@
++[
++  "python",
++  "scripts/build-run40-source-prelink.py",
++  "--kernel",
++  "out/run69-prelink/kernel.prelinked.macho",
++  "--prelink-report",
++  "out/run69-prelink/kernel.prelinked.json",
++  "--pmgr-report",
++  "out/run69-build/fairlady/tree/build/sheng-platform-power/build-report.json",
++  "--output",
++  "../UniXNU-fairlady-run69-ui-fault-boot.img",
++  "--output-fat",
++  "out/run69-image/payload.fat",
++  "--report",
++  "out/run69-image/boot.json",
++  "--trust-cache",
++  "out/run51-analysis/20H392-original-system.bundle",
++  "--allow-unqualified-prelink",
++  "--append-kernel-arg",
++  "sheng-pmgr=2",
++  "--append-kernel-arg",
++  "native-ufs-diagnostics=1",
++  "--append-kernel-arg=-apfs_shared_datavolume",
++  "--append-kernel-arg",
++  "sheng-data-persist=0",
++  "--remove-kernel-arg=-enable_kprintf_spam",
++  "--owned-memory-size",
++  "0x20000000",
++  "--data-ramdisk",
++  "out/run58-data/ram-data.img",
++  "--append-kernel-arg",
++  "offline-mobile-graphics-load=1",
++  "--append-kernel-arg",
++  "offline-legacy-register=1",
++  "--append-kernel-arg",
++  "offline-legacy-gop=1",
++  "--append-kernel-arg",
++  "offline-legacy-phase=4",
++  "--append-kernel-arg",
++  "offline-legacy-unit-scale=3",
++  "--append-kernel-arg",
++  "offline-legacy-pm=1",
++  "--append-kernel-arg",
++  "offline-legacy-validate=1",
++  "--append-kernel-arg",
++  "offline-legacy-transfer=1",
++  "--append-kernel-arg",
++  "offline-legacy-cpu-present=1",
++  "--append-kernel-arg",
++  "sheng-vsync=60"
++]
+--- /dev/null
++++ b/out/run69-analysis/prelink-command.json
+@@ -0,0 +1,47 @@
++[
++  "python",
++  "out/linux-controller/kits/XnuPrelink/emit_prelink.py",
++  "--kernel",
++  "out/run69-build/fairlady/kernel/kernel.macho",
++  "--prelinked",
++  "out/ipsw/21H461/kernelcache.decompressed",
++  "--slide=-0x1000000",
++  "--output",
++  "out/run69-prelink/kernel.prelinked.macho",
++  "--root",
++  "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
++  "--root",
++  "com.apple.driver.AppleARMPlatform",
++  "--root",
++  "com.apple.driver.AppleARMWatchdogTimer",
++  "--root",
++  "com.apple.driver.AppleEffaceableStorage",
++  "--root",
++  "com.apple.driver.AppleMobileFileIntegrity",
++  "--root",
++  "com.apple.driver.ApplePMGR",
++  "--root",
++  "com.apple.filesystems.apfs",
++  "--root",
++  "com.apple.iokit.CoreAnalyticsFamily",
++  "--root",
++  "com.apple.iokit.IOCryptoAcceleratorFamily",
++  "--root",
++  "com.apple.iokit.IOReportFamily",
++  "--root",
++  "com.apple.iokit.IOSlowAdaptiveClockingFamily",
++  "--root",
++  "com.apple.iokit.IOStorageFamily",
++  "--root",
++  "com.apple.kec.corecrypto",
++  "--root",
++  "com.apple.kext.CoreTrust",
++  "--root",
++  "com.apple.security.AppleImage4",
++  "--early-security-init",
++  "com.apple.driver.AppleMobileFileIntegrity=0xfffffff005ab4ae0",
++  "--root",
++  "com.apple.iokit.IOMobileGraphicsFamily",
++  "--root",
++  "com.apple.iokit.IOSurface"
++]
+--- /dev/null
++++ b/out/run69-analysis/regressions-commands.json
+@@ -0,0 +1,158 @@
++[
++  [
++    "cc",
++    "-std=c11",
++    "-Wall",
++    "-Wextra",
++    "-Werror",
++    "-fsanitize=address,undefined",
++    "-Iout/linux-controller/drivers/DarwinBoot/DarwinBootPkg/Driver",
++    "drivers/BootProgress/Test/console.c",
++    "-o",
++    "out/run69-analysis/test-console"
++  ],
++  [
++    "out/run69-analysis/test-console"
++  ],
++  [
++    "cc",
++    "-std=c11",
++    "-Wall",
++    "-Wextra",
++    "-Werror",
++    "-fsanitize=address,undefined",
++    "-Iout/linux-controller/drivers/DarwinBoot/DarwinBootPkg/Driver",
++    "drivers/BootProgress/Test/user-trap.c",
++    "-o",
++    "out/run69-analysis/test-user-trap"
++  ],
++  [
++    "out/run69-analysis/test-user-trap"
++  ],
++  [
++    "cc",
++    "-std=c11",
++    "-Wall",
++    "-Wextra",
++    "-Werror",
++    "-fsanitize=address,undefined",
++    "-Iout/linux-controller/drivers/DarwinBoot/DarwinBootPkg/Driver",
++    "drivers/BootProgress/Test/panic-layout.c",
++    "-o",
++    "out/run69-analysis/test-panic-layout"
++  ],
++  [
++    "out/run69-analysis/test-panic-layout"
++  ],
++  [
++    "cc",
++    "-std=c11",
++    "-Wall",
++    "-Wextra",
++    "-Werror",
++    "-fsanitize=address,undefined",
++    "-Iout/linux-controller/drivers/DarwinBoot/DarwinBootPkg/Driver",
++    "drivers/BootProgress/Test/display-handoff.c",
++    "-o",
++    "out/run69-analysis/test-display-handoff"
++  ],
++  [
++    "out/run69-analysis/test-display-handoff"
++  ],
++  [
++    "cc",
++    "-std=c11",
++    "-Wall",
++    "-Wextra",
++    "-Werror",
++    "-fsanitize=address,undefined",
++    "out/linux-controller/drivers/GopFramebuffer/Test/request-state.c",
++    "-o",
++    "out/run69-analysis/test-display-request"
++  ],
++  [
++    "out/run69-analysis/test-display-request"
++  ],
++  [
++    "python",
++    "drivers/BootProgress/Test/panic-entry.py",
++    "out/run69-build/fairlady/tree/.cache/xnu-work",
++    "--font",
++    "out/linux-controller/drivers/DarwinBoot/DarwinBootPkg/Driver"
++  ],
++  [
++    "python",
++    "scripts/test-upstream.py",
++    "-q"
++  ],
++  [
++    "python",
++    "scripts/test-fairlady-watchdog-compat.py",
++    "--xnu-source",
++    "out/run69-build/fairlady/tree/.cache/xnu-work",
++    "--report",
++    "out/run69-analysis/watchdogd-disabled-path.json"
++  ],
++  [
++    "python",
++    "scripts/test-fairlady-boot-manifest.py",
++    "--tree",
++    "out/run69-build/fairlady/tree",
++    "--report",
++    "out/run69-analysis/owner-boot-manifest.json"
++  ],
++  [
++    "cc",
++    "-std=c11",
++    "-Wall",
++    "-Wextra",
++    "-Werror",
++    "-fsanitize=address,undefined",
++    "drivers/Display/Test/method-trace.c",
++    "-o",
++    "out/run69-analysis/test-method-trace"
++  ],
++  [
++    "out/run69-analysis/test-method-trace"
++  ],
++  [
++    "python",
++    "scripts/test-fairlady-display-trace.py",
++    "--xnu-source",
++    "out/run69-build/fairlady/tree/.cache/xnu-work"
++  ],
++  [
++    "python",
++    "scripts/test-fairlady-ui-probe.py"
++  ],
++  [
++    "cc",
++    "-std=c11",
++    "-Wall",
++    "-Wextra",
++    "-Werror",
++    "-fsanitize=address,undefined",
++    "-Iout/linux-controller/drivers/DarwinBoot/DarwinBootPkg/Driver",
++    "drivers/BootProgress/Test/ui-exit.c",
++    "-o",
++    "out/run69-analysis/test-ui-exit"
++  ],
++  [
++    "out/run69-analysis/test-ui-exit"
++  ],
++  [
++    "cc",
++    "-std=c11",
++    "-Wall",
++    "-Wextra",
++    "-Werror",
++    "-fsanitize=address,undefined",
++    "-Iout/linux-controller/drivers/DarwinBoot/DarwinBootPkg/Driver",
++    "drivers/BootProgress/Test/ui-fault.c",
++    "-o",
++    "out/run69-analysis/test-ui-fault"
++  ],
++  [
++    "out/run69-analysis/test-ui-fault"
++  ]
++]
+--- /dev/null
++++ b/out/run69-analysis/run68-hardware-observations.json
+@@ -0,0 +1,282 @@
++{
++  "run": 68,
++  "photos": [
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-42-39-200.jpg",
++      "sha256": "a91b9f5b1945a104291b5c23d20b153fe5f1d66bc52840c2740ee648c51e584b",
++      "BB_exits": 0,
++      "BB_nonzero_events": 0,
++      "SB_exits": 0,
++      "SB_nonzero_events": 0,
++      "XP_exits": 0,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-42-56-031.jpg",
++      "sha256": "2e0fff9f2da06d7df13a36cbbf081c4fbe1ce6fcde39bdf3d27c34dedf05bf6c",
++      "BB_exits": 0,
++      "BB_nonzero_events": 0,
++      "SB_exits": 0,
++      "SB_nonzero_events": 0,
++      "XP_exits": 0,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-42-59-275.jpg",
++      "sha256": "d736ec455743012b027ab5d82f35d61e771e1c5c2939c59bc6532dc031e8a268",
++      "BB_exits": 0,
++      "BB_nonzero_events": 0,
++      "SB_exits": 1,
++      "SB_nonzero_events": 1,
++      "XP_exits": 12,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-43-04-817.jpg",
++      "sha256": "7eb76152713913872c1343499fcd36f7b61e9ad6138403ed590852bf980bf77b",
++      "BB_exits": 0,
++      "BB_nonzero_events": 0,
++      "SB_exits": 1,
++      "SB_nonzero_events": 1,
++      "XP_exits": 38,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-43-14-650.jpg",
++      "sha256": "3bad6d1da3b3f318e2dd75238c559cca9d52eea8b14fc4bad2f98784ce7def18",
++      "BB_exits": 2,
++      "BB_nonzero_events": 2,
++      "SB_exits": 2,
++      "SB_nonzero_events": 2,
++      "XP_exits": 47,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-43-24-969.jpg",
++      "sha256": "1e435b2d23b27302f8aba3e4c59d3c5a8e06d299f644723110ec754e077ffc78",
++      "BB_exits": 3,
++      "BB_nonzero_events": 3,
++      "SB_exits": 4,
++      "SB_nonzero_events": 4,
++      "XP_exits": 59,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-43-32-087.jpg",
++      "sha256": "b061ad370443e96dc4abfad593d1d42051459f1c122e286fe92bac996ad1f906",
++      "BB_exits": 4,
++      "BB_nonzero_events": 4,
++      "SB_exits": 6,
++      "SB_nonzero_events": 6,
++      "XP_exits": 67,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-43-50-903.jpg",
++      "sha256": "db2c9834de9775206ac41e3be42ac0ddaa36cbd9c8ee517dfae09b3cd3d93190",
++      "BB_exits": 6,
++      "BB_nonzero_events": 6,
++      "SB_exits": 9,
++      "SB_nonzero_events": 9,
++      "XP_exits": 107,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-43-56-083.jpg",
++      "sha256": "75a97eb2da99e2d662f9ad4b3f96c89368a0dc420e40e6f26bffb1c84be43bc5",
++      "BB_exits": 6,
++      "BB_nonzero_events": 6,
++      "SB_exits": 10,
++      "SB_nonzero_events": 10,
++      "XP_exits": 110,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-44-05-255.jpg",
++      "sha256": "4c5e116d98c48a88da006d012d1a527fda3673b1a0e16f1c6d22874e7eb1d6a9",
++      "BB_exits": 7,
++      "BB_nonzero_events": 7,
++      "SB_exits": 12,
++      "SB_nonzero_events": 12,
++      "XP_exits": 117,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-44-10-598.jpg",
++      "sha256": "e13a43986d59d3010dbb45cc7fa500e47e8c8edb2bbd0135049e55a20c3a0feb",
++      "BB_exits": 8,
++      "BB_nonzero_events": 8,
++      "SB_exits": 13,
++      "SB_nonzero_events": 13,
++      "XP_exits": 122,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-44-15-081.jpg",
++      "sha256": "af22afbb4307aee8cc5d0b0ce971d261760a3b9d8991ac2c1dc547252d0aae4e",
++      "BB_exits": 8,
++      "BB_nonzero_events": 8,
++      "SB_exits": 14,
++      "SB_nonzero_events": 14,
++      "XP_exits": 128,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-44-24-970.jpg",
++      "sha256": "4f34f76e6c9f2f686f155c5dc7cdf7ee8c906028d259c6e68dfc82d5914f585d",
++      "BB_exits": 9,
++      "BB_nonzero_events": 9,
++      "SB_exits": 15,
++      "SB_nonzero_events": 15,
++      "XP_exits": 136,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-44-31-020.jpg",
++      "sha256": "54555c8e6f306a7ff8ec05d46c14de22d9303d1ce5f58b46d7520abb41cda762",
++      "BB_exits": 9,
++      "BB_nonzero_events": 9,
++      "SB_exits": 16,
++      "SB_nonzero_events": 16,
++      "XP_exits": 142,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-44-39-437.jpg",
++      "sha256": "4adc3cf8482b8cc0e84db0895d35438ebc54fa55693145e2a821d1dee70cd2a4",
++      "BB_exits": 10,
++      "BB_nonzero_events": 10,
++      "SB_exits": 18,
++      "SB_nonzero_events": 18,
++      "XP_exits": 147,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-44-51-095.jpg",
++      "sha256": "0a5057f6516800cc256e2b7f3ff5740216888f41c2fc96dbf912fdbffb00d40f",
++      "BB_exits": 12,
++      "BB_nonzero_events": 12,
++      "SB_exits": 20,
++      "SB_nonzero_events": 20,
++      "XP_exits": 159,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-44-59-310.jpg",
++      "sha256": "367c130b17f86d57113b1e380ab6176e43cc6c31d05bb868d0478d631f7b6edc",
++      "BB_exits": 12,
++      "BB_nonzero_events": 12,
++      "SB_exits": 22,
++      "SB_nonzero_events": 22,
++      "XP_exits": 166,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-45-04-946.jpg",
++      "sha256": "d58803db9d199bac4e1b9f15a69cbdce706a79b409e8f755b2bf8c13d15e8c00",
++      "BB_exits": 13,
++      "BB_nonzero_events": 13,
++      "SB_exits": 23,
++      "SB_nonzero_events": 23,
++      "XP_exits": 172,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-45-11-098.jpg",
++      "sha256": "0b7ab1b09369c55bce1da7841cd2faf041822fa54a603fce914662dc9f1b40ef",
++      "BB_exits": 13,
++      "BB_nonzero_events": 13,
++      "SB_exits": 24,
++      "SB_nonzero_events": 24,
++      "XP_exits": 177,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-45-15-738.jpg",
++      "sha256": "83e218fb008e6e019a3f2efba759125f7b139ee6c6be881e3c61ec18043a0a2d",
++      "BB_exits": 14,
++      "BB_nonzero_events": 14,
++      "SB_exits": 25,
++      "SB_nonzero_events": 25,
++      "XP_exits": 182,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    },
++    {
++      "photo": "/home/osilvfe/Downloads/2026-10-27-18-45-19-867.jpg",
++      "sha256": "419e0d6b828d55e32d45153d34c5a455a2dc9cb150f9d86e8174835b78dc1fe7",
++      "BB_exits": 14,
++      "BB_nonzero_events": 14,
++      "SB_exits": 26,
++      "SB_nonzero_events": 26,
++      "XP_exits": 184,
++      "XP_nonzero_events": 0,
++      "counts_decimal": true,
++      "visually_cross_checked": true
++    }
++  ],
++  "first_BB_exit": {
++    "pid": 56,
++    "status_hex": "6",
++    "namespace": 2,
++    "code_hex": "6",
++    "signal": "SIGABRT",
++    "same_pid_seen_with_parent": 1
++  },
++  "first_SB_exit": {
++    "pid": 25,
++    "status_hex": "5",
++    "namespace": 2,
++    "code_hex": "5",
++    "signal": "SIGTRAP"
++  },
++  "first_failure_not_jetsam": true,
++  "later_exit_reasons_not_captured_by_run68": true,
++  "all_xpcproxy_nonzero_counts_zero": true,
++  "last_shared_cache_slide": "0x490f0000",
++  "ld_remains_pid1": true,
++  "display_open_client": "IOMFB_FDR_[89]",
++  "rpc_count": 0,
++  "first_frame_proven": false,
++  "root_cause_proven": false,
++  "ocr_is_not_authoritative": true
++}
+--- /dev/null
++++ b/out/run69-analysis/source-integration.json
+@@ -0,0 +1,56 @@
++{
++  "source_kernel_sha256": "c79eb1fba817489fc1f78bff7203a66976bd96f5aba181d86a76b24da0caa7ed",
++  "prelinked_kernel_sha256": "48b69c609ace0b61bcfe7e356869b520479da86d7c17d5376f8a2987f5e20bd3",
++  "image_sha256": "65862e3a15cae16bc9458a6f9263e57c53e3643cf9e78821f6ea6d61c353fb84",
++  "trace_flag_in_actual_dispatch": true,
++  "ui_start_flag_in_actual_adapter": true,
++  "dispatch_record_sha256": "a1d214e8245bccf9e3775ecb5fa15375f63cc00cc484172892bda2a79330902a",
++  "display_archive_sha256": "be9f65ed4e3c486cdc5c4a2d9737e4d3f15c758f860dd38f312461794b2acce9",
++  "renderer_sha256": "e8af4994390e1f37b7571969ff66a3196db9fdf60196191fe0ab7876047ad7ab",
++  "fault_header_sha256": "2f30a153072ab69e47c9be2a18b83f1ffedcd6605361619fe7c69400e977c16c",
++  "source_sha256": {
++    "drivers/BootProgress/BootProgress.c": "e8af4994390e1f37b7571969ff66a3196db9fdf60196191fe0ab7876047ad7ab",
++    "drivers/BootProgress/UserFaultTrace.h": "2f30a153072ab69e47c9be2a18b83f1ffedcd6605361619fe7c69400e977c16c",
++    "drivers/BootProgress/Test/console.c": "1b96254faa3726939421c765090651c0fed6858479af60e96943710afad8a59e",
++    "drivers/BootProgress/Test/user-trap.c": "be7658a8a6d37d9469a8bd21dede11d91b463aef11effaddb4a2e0e4f2288f67",
++    "drivers/BootProgress/Test/panic-layout.c": "52461bc07c0851dceee24c40d0ab319c62b28087821d2a861582db3b1f271f49",
++    "drivers/BootProgress/Test/ui-fault.c": "966fb70d10fc0145f547f5a5f6ac768496f366d2cb3b8968ab1088a6d504573c",
++    "drivers/Display/UiProcessProbe.c": "90251aabe695f8837fbad33288489c3eaa76211626ed56a77febc57a588f161b",
++    "drivers/Display/FairladyDisplay.cpp": "0f1e4cf63a8405ea0b88f3d99f2d1988a5082f0c27df4359cfd84928dc820b21",
++    "drivers/Display/DisplayTrace.h": "3d791b3db76f0a1913b2bf13a2e7b680663e759651d59daf0ebc3280d9b2868b",
++    "scripts/build-fairlady-display.py": "8338f58562f51490026688a0ee0cbf11aa6191362ceb1445935c9313f7e2b7e0"
++  },
++  "boot_progress_object_sha256": "a6eb32915a46a6a49a667cf378344410c69831720831d9d23d17f718cade32b7",
++  "boot_progress_archive_sha256": "f1fbfb3508ce3109697882f86f799590437999ad5a595cf3db2e3f13aa7da4c7",
++  "source_object_byte_identical_recompile": true,
++  "reconstructed_compile_command_sha256": "dc292a986c96a09c0fd9b472089c973432f6c4989797e460ddf4c565bdb28c9f",
++  "compiler_runtime_helpers_absent": true,
++  "fp_simd_registers_absent": true,
++  "automatic_variable_initialization_retained": true,
++  "callbacks": {
++    "_proc_ppid": "0xfffffff00b5a0a84",
++    "_native_ui_snapshot": "0xfffffff00b852f64",
++    "_native_ui_progress_line": "0xfffffff00b852fd4",
++    "_native_ui_probe_start": "0xfffffff00b853174",
++    "_boot_progress_user_breakpoint": "0xfffffff00b8635c0",
++    "_boot_progress_user_abort": "0xfffffff00b86375c",
++    "_boot_progress_exit": "0xfffffff00b8638c0"
++  },
++  "xnu_hook_source_sha256": {
++    "bsd/kern/kern_exit.c": "24e65c1af15214cbcacf3a24479825bdf5ec6ed575106a83492112ef76dc6870",
++    "osfmk/arm64/sleh.c": "12f082ac35be29af06a116868f13a4c4418b27b8123c5aead10f50ae2a2f80c4",
++    "bsd/uxkern/ux_exception.c": "9831d5632a04050e8d3b2182d831ac8dcd77f1fd388e2cf4bd2ad1019ff4f750"
++  },
++  "xnu_working_diff_sha256": "6c65c61e67e4e03028a86defb3f80f21c425a961866ff9125359a1b848a8a69a",
++  "original_executable_hashes_unchanged": true,
++  "components": 26,
++  "qualification_flags": {
++    "instruction_relocation_complete": false,
++    "abi_qualified": false,
++    "loadable": false,
++    "register_dataflow_qualified": false,
++    "runtime_qualified": false
++  },
++  "host_check_commands": 22,
++  "hardware_tested": false
++}
+--- /dev/null
++++ b/out/run69-analysis/upstream-references.json
+@@ -0,0 +1,19 @@
++{
++  "main": {
++    "commit": "0fc0fc1f9ddd0fbd4787738afef38667df5e0a95",
++    "reference": "https://github.com/UniXNU/UniXNU"
++  },
++  "sheng": {
++    "commit": "08cde20edc3254ed6f7df8d0f5384fb887786e8f",
++    "fault_probe": "https://github.com/UniXNU/UniXNU-sheng/blob/08cde20edc3254ed6f7df8d0f5384fb887786e8f/package/BootFaultProbe.c"
++  },
++  "findings": [
++    "Asteroids T29 reports a first picture with an AppleKeyStore stand-in on persistent Data and iPadOS 17.7.11; this is not a matching fix for our RAM-only iOS 16 mixed ABI system.",
++    "Latest asteroids record supersedes its older restart/no-frame summary; do not cite the old summary as current state.",
++    "Alioth records repeated deterministic signal exits and normal status-0 xpcproxy exits; no shared root cause is established.",
++    "Sheng fault probe captures raw state without user-memory reads in trap context, then reads bounded same-process stack on normal exit. This design is adapted, not wholesale imported.",
++    "The display-exception script qualifies a different offline/HVF observation; FBSDisplayMonitor is a hypothesis until our fault PC/stack is captured."
++  ],
++  "controller_sources_replaced": false,
++  "security_or_exit_policy_changed": false
++}
+--- /dev/null
++++ b/out/run69-analysis/verify-container.py
+@@ -0,0 +1,85 @@
++import hashlib
++import json
++import shlex
++import tomllib
++from pathlib import Path
++import struct
++import subprocess
++import tempfile
++import zlib
++
++device = Path(__file__).resolve().parents[2]
++analysis = Path(__file__).resolve().parent
++baseline = (device.parent / 'UniXNU-fairlady-run36-boot.img').read_bytes()
++image = (device.parent / 'UniXNU-fairlady-run69-ui-fault-boot.img').read_bytes()
++source = (device / 'out/run69-build/fairlady/kernel/kernel.macho').read_bytes()
++prelinked = (device / 'out/run69-prelink/kernel.prelinked.macho').read_bytes()
++digest = lambda data: hashlib.sha256(data).hexdigest()
++align = lambda value: (value + 4095) & ~4095
++assert digest(baseline) == '8fc78049de1adce2b145ebfee318ce1839fb237b708216a40de38f82f89f03ea'
++assert image[:8] == b'ANDROID!' and struct.unpack_from('<I', image, 40)[0] == 4
++assert struct.unpack_from('<I', image, 12)[0] == 0
++old_size = struct.unpack_from('<I', baseline, 8)[0]
++new_size = struct.unpack_from('<I', image, 8)[0]
++old_header = bytearray(baseline[:4096])
++struct.pack_into('<I', old_header, 8, new_size)
++assert image[:4096] == old_header
++old_stream = zlib.decompressobj(31)
++old_payload = old_stream.decompress(baseline[4096:4096 + old_size])
++new_stream = zlib.decompressobj(31)
++new_payload = new_stream.decompress(image[4096:4096 + new_size])
++assert old_stream.eof and new_stream.eof and old_stream.unused_data == new_stream.unused_data
++assert digest(new_stream.unused_data) == '253694054ecc829efbf918552f3264f5da06fa991e41572ff0f5b8464400870b'
++assert new_payload[:160] == old_payload[:160]
++assert digest(new_payload[:160]) == 'd5f4fee511a81b3c69c232734119ad3484651dcdda94b224f337dbb3bd7505e8'
++firmware_end = 160 + 3145728
++assert new_payload[160:firmware_end] == old_payload[160:firmware_end]
++assert digest(new_payload[160:firmware_end]) == 'a3d0dc3512330a134948cc1d69ad0fa30bc1acbdd804c0994901f03b31e1047b'
++assert image[align(4096 + new_size):] == baseline[align(4096 + old_size):]
++actual_fat = analysis / 'actual-payload.fat'
++actual_fat.write_bytes(new_payload[firmware_end:])
++assert len(new_payload) - firmware_end == 188743680
++
++def extract(fat, destination):
++    destination.mkdir()
++    subprocess.run(['mcopy', '-s', '-o', '-i', str(fat), '::/', str(destination)], check=True)
++    return {path.relative_to(destination).as_posix(): digest(path.read_bytes())
++            for path in destination.rglob('*') if path.is_file()}
++
++with tempfile.TemporaryDirectory(prefix='run69-verify-') as temporary:
++    temporary = Path(temporary)
++    before = extract(device / 'out/run68-analysis/actual-payload.fat', temporary / 'before')
++    after = extract(actual_fat, temporary / 'after')
++    changed = sorted(name for name in before if before[name] != after.get(name))
++    assert set(before) == set(after) and changed == ['EFI/UniXNU/Payloads/kernel.macho']
++    config_path = 'EFI/UniXNU/unixnu.toml'
++    old_config = tomllib.loads((temporary / 'before' / config_path).read_text())
++    new_config = tomllib.loads((temporary / 'after' / config_path).read_text())
++    old_entry, = [entry for entry in old_config['entry'] if entry.get('type') == 'xnu']
++    new_entry, = [entry for entry in new_config['entry'] if entry.get('type') == 'xnu']
++    assert shlex.split(new_entry['args']) == shlex.split(old_entry['args'])
++    assert len(new_entry['args']) < 1024
++    kernel = (temporary / 'after/EFI/UniXNU/Payloads/kernel.macho').read_bytes()
++    assert kernel == prelinked and b'OnePlus 15T / XNU PANIC / RUN69\0' in kernel
++    assert b'OnePlus 15T / EARLY EXCEPTION / RUN69\0' in kernel
++    assert b'NativeWatchdogCompat\0' in kernel
++    scratch = (temporary / 'after/EFI/UniXNU/Payloads/scratch-data.img').read_bytes()
++    assert scratch == (device / 'out/run58-data/ram-data.img').read_bytes()
++    (analysis / 'scratch-data.img').write_bytes(scratch)
++    adt = (temporary / 'after/EFI/UniXNU/Payloads/kernel.macho.adt').read_bytes()
++    (analysis / 'kernel.macho.adt').write_bytes(adt)
++    assert after['EFI/UniXNU/Payloads/kernel.macho.trustcache'] == 'eb1475f643f45a974ebd40596f6e2b1cdf40205d2ca3c6094d774886099399c3'
++    loader = temporary / 'after/EFI/UniXNU/Drivers/DarwinBoot.efi'
++    if loader.is_file():
++        (analysis / 'DarwinBoot.efi').write_bytes(loader.read_bytes())
++
++report = {
++    'image_bytes': len(image), 'image_sha256': digest(image),
++    'source_kernel_sha256': digest(source), 'prelinked_kernel_sha256': digest(prelinked),
++    'correct_fairlady_uefi': True, 'unchanged_shim_fd_dtb_signature': True,
++    'header_only_kernel_size_changed': True, 'run68_changed_files': changed,
++    'fat_files': after, 'unchanged_adt_ram_seed': True, 'arguments_unchanged_from_run68': True,
++    'original_20h392_trust_unchanged': True, 'hardware_tested': False,
++}
++(analysis / 'container-validation.json').write_text(json.dumps(report, indent=2) + '\n')
++print(json.dumps(report, indent=2))
+--- /dev/null
++++ b/out/run69-build/fairlady/tree/scripts/build-boot-progress.py
+@@ -0,0 +1,57 @@
++#!/usr/bin/env python3
++"""Compile the fairlady early screen console with the actual XNU C ABI."""
++import json
++import os
++from pathlib import Path
++import runpy
++import re
++import struct
++import subprocess
++
++
++def main():
++    if any(os.environ.get(name) != '1' for name in
++           ('XNU_EARLY_BOOT_PROGRESS', 'XNU_ARM_DT_PLATFORM', 'XNU_ARMCPU')):
++        raise SystemExit('fairlady boot progress requires early progress, ArmDTPlatform and ArmCpu')
++    root = Path(__file__).resolve().parents[1]
++    compile_command = runpy.run_path(str(root / 'scripts/build-arm-platform.py'))['compile_command']
++    recipe = root / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/osfmk/DEVELOPMENT/startup.o.json'
++    record = json.loads(recipe.read_text().strip().rstrip(','))
++    output = root / 'build/boot-progress'
++    output.mkdir(parents=True, exist_ok=True)
++    source = root / 'drivers/BootProgress'
++    obj = output / 'BootProgress.o'
++    command = compile_command(record, source / 'BootProgress.c', obj)
++    # Bootstrap records disable the hooks; this object supplies their enabled implementation.
++    args = iter(command)
++    command = []
++    for value in args:
++        if value == '-D':
++            define = next(args)
++            if not define.startswith(('XNU_BOOT_PROGRESS=', 'XNU_EARLY_BOOT_PROGRESS=')):
++                command += [value, define]
++        elif not value.startswith(('-DXNU_BOOT_PROGRESS=', '-DXNU_EARLY_BOOT_PROGRESS=')):
++            command.append(value)
++    command += ['-DXNU_BOOT_PROGRESS=1', '-DXNU_EARLY_BOOT_PROGRESS=1',
++                '-ffreestanding', '-fno-builtin', '-fno-stack-protector', '-mgeneral-regs-only', '-fno-jump-tables',
++                '-I' + str(root / 'drivers/DarwinBoot/DarwinBootPkg/Driver')]
++    subprocess.run(command, cwd=record['directory'], check=True)
++    entry = output / 'Entry.o'
++    subprocess.run(['xcrun', 'clang', '-target', 'arm64-apple-ios17.0', '-c', source / 'Entry.S', '-o', entry], check=True)
++    for path in (obj, entry):
++        if struct.unpack('<4I', path.read_bytes()[:16]) != (0xfeedfacf, 0x100000c, 0, 1):
++            raise SystemExit(f'{path}: expected ordinary ARM64 Mach-O object')
++    undefined = subprocess.check_output(['xcrun', 'nm', '-u', obj], text=True)
++    if any(name in undefined for name in ('_memset', '_memcpy', '_bzero', 'stack_chk', 'chkstk')):
++        raise SystemExit('Early console unexpectedly depends on a compiler runtime helper: ' + undefined)
++    assembly = subprocess.check_output(['llvm-objdump', '-d', '--no-show-raw-insn', '--no-leading-addr', obj], text=True)
++    if re.search(r'\b(?:[qds][0-9]+|v[0-9]+\.[0-9a-z]+)\b', assembly):
++        raise SystemExit('Early/IRQ console unexpectedly uses FP/SIMD registers')
++    archive = output / 'libBootProgress.a'
++    archive.unlink(missing_ok=True)
++    subprocess.run(['xcrun', 'ar', 'rcs', archive, obj, entry], check=True)
++    print(archive)
++
++
++if __name__ == '__main__':
++    main()
+--- /dev/null
++++ b/patches/run69/README.md
+@@ -0,0 +1,19 @@
++# Run 69 source preservation
++
++Run 68 hardware captured a first SpringBoard-name SIGTRAP and a first
++backboardd-name SIGABRT. This build records bounded same-PID fault details
++using the trap/exit separation in sheng's pinned `BootFaultProbe.c` design.
++See `docs/run69-ui-fault.md` for the evidence, upstream limits and boot command.
++
++`device-run68-to-run69.patch` records changes against the Run 68 source archive.
++The existing XNU trap and exit hooks are reused; no new controller patch is
++required. Preserve all earlier dirty controller work and source patches.
++`source-files.tar.gz` and `source-manifest.json` preserve sources, tests,
++documentation and diagnostic inputs without Apple binaries, symbols, disk
++images or owner keys. The manifest verifies exact replay over the Run 68 archive.
++
++Do not apply this delta over the already modified working tree. Build driver
++paths are live links, not snapshots. Keep the Run 68 hardware record, Run 69
++source kernel/object/archive, prelink report and independent container checks
++under `out/run69-*`, along with the fixed Run 36 firmware chain.
++Run 69 remains hardware-untested and the prelink qualification flags remain false.

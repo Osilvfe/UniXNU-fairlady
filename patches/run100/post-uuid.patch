@@ -1,0 +1,38 @@
+--- a/UiProcessProbe.c
++++ b/UiProcessProbe.c
+@@ -44,6 +44,9 @@
+ #ifndef XNU_FAIRLADY_UI_NETWORK_CHAIN
+ #define XNU_FAIRLADY_UI_NETWORK_CHAIN 0
+ #endif
++#ifndef XNU_FAIRLADY_UI_POST_UUID
++#define XNU_FAIRLADY_UI_POST_UUID 0
++#endif
+ 
+ enum { UI_PROCESSES = XNU_FAIRLADY_UI_ROLE_PROBE ? 6 : 3,
+        UI_FRAMES = XNU_FAIRLADY_LSD_TRACE ? 16 : XNU_FAIRLADY_UI_ROLE_PROBE ? 12 : 8, UI_THREAD_LIMIT = 16 };
+@@ -56,7 +59,10 @@
+     unsigned ordinal, scanned, normal_listeners, error_listeners, listener_error;
+ };
+ 
+-#if XNU_FAIRLADY_UI_NETWORK_CHAIN
++#if XNU_FAIRLADY_UI_POST_UUID
++static const char *uiLabels[UI_PROCESSES] = {"SB", "SW", "BB", "BW", "LS", "LW"};
++static unsigned uiDisplayGeneration;
++#elif XNU_FAIRLADY_UI_NETWORK_CHAIN
+ static const char *uiLabels[UI_PROCESSES] = {"PD", "PW", "NE", "NW", "CD", "DW"};
+ static unsigned uiDisplayGeneration;
+ #elif XNU_FAIRLADY_UI_PROFILED
+@@ -86,7 +92,12 @@
+ static unsigned uiIndex(proc_t process)
+ {
+     const char *name = proc_best_name(process);
+-#if XNU_FAIRLADY_UI_NETWORK_CHAIN
++#if XNU_FAIRLADY_UI_POST_UUID
++    if (!strcmp(name, "SpringBoard")) return 0;
++    if (!strcmp(name, "backboardd")) return 2;
++    if (!strcmp(name, "lsd")) return 4;
++    return UI_PROCESSES;
++#elif XNU_FAIRLADY_UI_NETWORK_CHAIN
+     if (!strcmp(name, "profiled")) return 0;
+     if (!strcmp(name, "nehelper")) return 2;
+     if (!strcmp(name, "configd")) return 4;

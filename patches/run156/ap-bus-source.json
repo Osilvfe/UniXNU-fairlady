@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-05",
+  "baseline": "run154",
+  "vendor_graphics_revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "vendor_kernel_revision": "fc30e54174d254ff7f33622a9278e4435f6718d2",
+  "successful_13t_device_revision": "d414fffd5b04eccae3610cbd7bedc760e45fcc45",
+  "board_dtb_sha256": "253694054ecc829efbf918552f3264f5da06fa991e41572ff0f5b8464400870b",
+  "files": {
+    "reference/adreno_gen8_hwsched.c": "b17d6a3f1cbd5ae084288452a6633705d331881db9d98e289320ebc563625a05",
+    "reference/adreno.c": "995d1571dbc6746b676eb25f971701e1a6a10e2bd44be092dad7584ae6e75fcb",
+    "reference/adreno_rpmh.c": "aab499a0010afc33c29b0e2c25d367eb27617f5d7fa1e2224b152660ce88565e",
+    "reference/rpmh-rsc.c": "746c8429768a758f599dbb112c80762f9cadb3aa86bffe2f22aa518aa9e50795",
+    "reference/cmd-db.c": "85272d42e241a80a6cdd64ac58faff1124ffdce4e75ae91166a51b8a7fc3de01"
+  },
+  "resources": [
+    "CN0",
+    "SH0",
+    "MC0",
+    "ACV"
+  ],
+  "addresses_units_widths_vcd": "Runtime command DB; no 13T resource constants",
+  "rsc": "Board AP DRV2 0x18920000, active TCS 0..2, shared touch guard",
+  "cnoc_level": 1,
+  "ddr_level": 11,
+  "cnoc_ib_kbps": 100,
+  "ddr_ib_kbps": 20832031,
+  "ap_ab_kbps": 0,
+  "keep_ap_ib_floor_after_hfi_and_failure": true,
+  "gmu_ab_enabled": false,
+  "hfi_perf_bw_words_unchanged": true,
+  "firmware_page_tables_and_security_unchanged": true,
+  "completion": "All command ISSUED|COMPL + ready + fresh event + cleanup + CM3 reset=1",
+  "failure": "Stop before GMU release/SQE; mask owned TCS completion and quarantine unknown in-flight slot; no rollback/downvote",
+  "hud": "Same six rows; B=2 means two groups completed, GPUB gives stage/error on refusal",
+  "hardware_tested": false,
+  "aggregate_bandwidth_measured": false,
+  "crash_root_cause_proven": false
+}

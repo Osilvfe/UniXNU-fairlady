@@ -1,0 +1,30 @@
+--- a/mac_file.c
++++ b/mac_file.c
+@@ -46,6 +46,7 @@
+ #include <sys/file_internal.h>
+ 
+ #include <security/mac_internal.h>
++#include "GpuLibraryMmap.h"
+ 
+ int
+ mac_file_check_create(struct ucred *cred)
+@@ -178,7 +179,18 @@
+ 	int maxp;
+ 
+ 	maxp = *maxprot;
+-	MAC_CHECK(file_check_mmap, cred, fg, NULL, prot, flags, offset, &maxp);
++	const int grant = fairlady_gpu_library_mmap_grant(cred, fg, prot, flags, offset);
++	error = 0;
++	MAC_POLICY_ITERATE({
++		if (mpc->mpc_ops->mpo_file_check_mmap != NULL) {
++			DTRACE_MACF3(mac__call__file_check_mmap, void *, mpc, int, error, int, MAC_ITERATE_CHECK);
++			const int previous = maxp;
++			int step = mpc->mpc_ops->mpo_file_check_mmap(cred, fg, NULL, prot, flags, offset, &maxp);
++			DTRACE_MACF2(mac__rslt__file_check_mmap, void *, mpc, int, step);
++			step = fairlady_gpu_library_mmap_result(mpc->mpc_name, grant, step, previous, &maxp);
++			error = mac_error_select(step, error);
++		}
++	});
+ 	if ((maxp | *maxprot) != *maxprot) {
+ 		panic("file_check_mmap increased max protections");
+ 	}

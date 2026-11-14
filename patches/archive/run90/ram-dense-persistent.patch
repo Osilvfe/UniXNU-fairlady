@@ -1,0 +1,185 @@
+diff --git a/NativeRamBlock.cpp b/NativeRamBlock.cpp
+--- a/NativeRamBlock.cpp
++++ b/NativeRamBlock.cpp
+@@ -18,6 +18,13 @@
+ #include "SparseDisk.h"
+ #include "PersistOverlay.h"
+ #include "DirectDisk.h"
++#ifndef XNU_FAIRLADY_PERSIST_DATA
++#define XNU_FAIRLADY_PERSIST_DATA 0
++#endif
++#if XNU_FAIRLADY_PERSIST_DATA
++#include "StrictOverlay.h"
++extern "C" int native_fairlady_store_enable(void);
++#endif
+ 
+ extern "C" {
+ extern unsigned long gPhysBase, gPhysSize;
+@@ -69,8 +76,48 @@
+     bool read(uint64_t b, uint32_t n, void *d) { __atomic_fetch_add(&native_data_persist_loaded, n, __ATOMIC_RELAXED); return native_ufs_store_read(b, n, d); }
+     bool write(uint64_t b, uint32_t n, const void *s) { return native_ufs_store_write(b, n, s); }
+     bool sync() { return native_ufs_store_sync(); }
++#if XNU_FAIRLADY_PERSIST_DATA
++    unsigned gpt() { return native_ufs_store_gpt_check(); }
++    bool enable() { return native_fairlady_store_enable(); }
++#endif
+   };
+   void persistFailed() { overlay.active = false; native_data_persist_state = 5; __atomic_fetch_add(&native_data_persist_errors, 1, __ATOMIC_RELAXED); }
++#if XNU_FAIRLADY_PERSIST_DATA
++  void attachPersistent() {
++    native_data_persist_state = 4;
++    native_data_persist_pages = capacity * 512 / 4096;
++    uint32_t reset = 0;
++    if (PE_parse_boot_argn("sheng-data-reset", &reset, sizeof reset) ||
++        !memory || sparse.pages || isBig || native_data_persist_pages != fairlady_data::pages ||
++        !&native_ufs_store_mode || native_ufs_store_mode() != 2 || !&native_ufs_store_open ||
++        !&native_ufs_store_read || !&native_ufs_store_write || !&native_ufs_store_sync ||
++        !&native_ufs_store_gpt_check) goto failed;
++    native_data_persist_gpt = native_ufs_store_gpt_check();
++    if (native_data_persist_gpt || !native_ufs_store_open(fairlady_data::window_blocks,
++        const_cast<uint64_t *>(&native_data_persist_first_lba), nullptr) ||
++        native_data_persist_first_lba != fairlady_data::window_first) goto failed;
++    overlayBits = static_cast<uint8_t *>(IOMallocZero(persist::bitmapBlocks(fairlady_data::pages) * persist::kBlock));
++    stage = static_cast<uint8_t *>(IOMallocZero(kStagePages * persist::kBlock));
++    if (overlayBits && stage) {
++      StoreOps operations;
++      persist::Open result = fairlady_data::open(operations, overlay, fairlady_data::pages,
++          seedHash, overlayBits, stage, kStagePages);
++      native_data_persist_header = static_cast<uint32_t>(overlay.header);
++      native_data_persist_present = overlay.present;
++      native_data_persist_gpt_after = native_ufs_store_gpt_check();
++      if ((result == persist::Open::Fresh || result == persist::Open::Resumed) &&
++          !native_data_persist_gpt_after && overlay.active) {
++        direct = true;
++        native_data_persist_state = result == persist::Open::Fresh ? 3 : 2;
++        return;
++      }
++    }
++failed:
++    directFailed = true;
++    overlay.active = false;
++    __atomic_fetch_add(&native_data_persist_errors, 1, __ATOMIC_RELAXED);
++  }
++#endif
+ public:
+   // Called once, before the Data volume is mounted (native_ram_block_volume_seed): open the store window, put the pages that
+   // earlier boots changed back into the sparse disk, and from then on write changed pages through. The seed identity
+@@ -82,6 +129,9 @@
+     IOLockLock(gate);
+     if (storeAttached) { IOLockUnlock(gate); return; }
+     storeAttached = true;
++#if XNU_FAIRLADY_PERSIST_DATA
++    attachPersistent();
++#else
+     unsigned mode = &native_ufs_store_mode ? native_ufs_store_mode() : 0;
+     if (mode && (sparse.pages || isBig) && &native_ufs_store_open && &native_ufs_store_read && &native_ufs_store_write &&
+         &native_ufs_store_sync && &native_ufs_store_gpt_check) {
+@@ -143,6 +193,7 @@
+         native_data_persist_gpt_after = native_ufs_store_gpt_check();
+       }
+     }
++ #endif
+     IOLockUnlock(gate);
+   }
+ 
+@@ -150,6 +201,9 @@
+   bool seedInfo(uint64_t *base,uint64_t *bytes,uint8_t hash[32]) {
+     if(!gate || !base || !bytes || !hash)return false;
+     IOLockLock(gate);bool ready=available();
++#if XNU_FAIRLADY_PERSIST_DATA
++    ready = ready && storeAttached && direct && !directFailed && overlay.active;
++#endif
+     if(ready){*base=(sparse.pages||isBig)?0:reinterpret_cast<uint64_t>(memory);*bytes=capacity*512;memcpy(hash,seedHash,32);}
+     IOLockUnlock(gate);return ready;
+   }
+@@ -162,7 +216,13 @@
+   char *getVendorString() override { return const_cast<char *>("Native"); }
+   char *getProductString() override { return const_cast<char *>("Owned RAM block storage"); }
+   char *getRevisionString() override { return const_cast<char *>("1.0"); }
+-  char *getAdditionalDeviceInfoString() override { return const_cast<char *>("volatile storage; no persistent trust claim"); }
++  char *getAdditionalDeviceInfoString() override {
++#if XNU_FAIRLADY_PERSIST_DATA
++    return const_cast<char *>("unencrypted Data; strict unixnu overlay");
++#else
++    return const_cast<char *>("volatile storage; no persistent trust claim");
++#endif
++  }
+   IOReturn reportBlockSize(UInt64 *value) override { *value = 512; return kIOReturnSuccess; }
+   IOReturn reportEjectability(bool *value) override { *value = false; return kIOReturnSuccess; }
+   IOReturn reportMaxValidBlock(UInt64 *value) override { *value = capacity - 1; return kIOReturnSuccess; }
+@@ -173,6 +233,14 @@
+   IOReturn reportWriteProtection(bool *value) override { *value = false; return kIOReturnSuccess; }
+   IOReturn doSynchronizeCache() override {
+     if (!online) return kIOReturnNotReady;
++#if XNU_FAIRLADY_PERSIST_DATA
++    if (!gate) return kIOReturnNotReady;
++    IOLockLock(gate);
++    if (!storeAttached) { IOLockUnlock(gate); return kIOReturnSuccess; }
++    bool synced = direct && !directFailed && overlay.active && native_ufs_store_sync();
++    if (!synced && direct) { directFailed = true; persistFailed(); }
++    IOLockUnlock(gate);
++    return synced ? kIOReturnSuccess : kIOReturnIOError;
++#endif
+     // Every changed page is on the medium, with its bitmap bit, before its write completed (PersistOverlay.h): nothing to flush.
+     return kIOReturnSuccess;
+   }
+@@ -257,6 +325,10 @@
+   const uint64_t bytes = count * 512;
+   IOLockLock(gate);
+   if (!online) { IOLockUnlock(gate); return kIOReturnNotReady; }
++#if XNU_FAIRLADY_PERSIST_DATA
++  if (directFailed || (storeAttached && !direct)) { IOLockUnlock(gate); return kIOReturnIOError; }
++  if (!direct && buffer->getDirection() == kIODirectionOut) { IOLockUnlock(gate); return kIOReturnNotReady; }
++#endif
+   uint64_t actual;bool noMemory=false;
+   if(isBig && !direct) {
+     // Before the store is attached (APFS probes the disk for its volume UUID long before the kernel asks for the Data volume, which is what
+@@ -284,7 +356,7 @@
+     }
+     IOLockUnlock(gate);return kIOReturnNotReady;
+   }
+-  if(sparse.pages||isBig){
++  if(sparse.pages||isBig||direct){
+     struct Operations {
+       IOMemoryDescriptor *buffer;
+       uint8_t *allocate(){return static_cast<uint8_t *>(IOMallocZero(4096));}
+@@ -300,9 +372,20 @@
+       } bops={buffer};
+       StoreOps store;bool storeError=false;
+       if(write && directFailed)actual=0;
+-      else actual=isBig?directDiskIO(big,overlay,store,stage,kStagePages,write,block*512,bytes,bops,&storeError)
++      else
++#if XNU_FAIRLADY_PERSIST_DATA
++      if (memory) {
++        fairlady_data::DenseSeed dense = {memory, capacity * 512};
++        actual = directDiskIO(dense,overlay,store,stage,kStagePages,write,block*512,bytes,bops,&storeError);
++      } else
++#endif
++      actual=isBig?directDiskIO(big,overlay,store,stage,kStagePages,write,block*512,bytes,bops,&storeError)
+                        :directDiskIO(sparse,overlay,store,stage,kStagePages,write,block*512,bytes,bops,&storeError);
+       if(storeError){
++#if XNU_FAIRLADY_PERSIST_DATA
++        directFailed = true;
++        overlay.active = false;
++#endif
+         if(write)directFailed=true;
+         native_data_persist_state=5;__atomic_fetch_add(&native_data_persist_errors,1,__ATOMIC_RELAXED);
+       }
+@@ -325,7 +408,7 @@
+     }
+     if(write)__atomic_fetch_add(&native_ram_block_writes,1,__ATOMIC_RELAXED);
+     else __atomic_fetch_add(&native_ram_block_reads,1,__ATOMIC_RELAXED);
+-    native_ram_block_resident_bytes=isBig?big.resident:sparse.resident;
++    native_ram_block_resident_bytes=isBig?big.resident:sparse.pages?sparse.resident:capacity*512;
+   }else if (buffer->getDirection() == kIODirectionIn) {
+     actual = buffer->writeBytes(0, memory + block * 512, bytes);
+     __atomic_fetch_add(&native_ram_block_reads, 1, __ATOMIC_RELAXED);
+@@ -348,7 +431,7 @@
+ 
+ void NativeRamBlock::free()
+ {
+-  if (overlayBits) { IOFree(overlayBits, persist::bitmapBlocks(sparse.bytes / 4096) * persist::kBlock); overlayBits = nullptr; }
++  if (overlayBits) { IOFree(overlayBits, persist::bitmapBlocks(capacity * 512 / 4096) * persist::kBlock); overlayBits = nullptr; }
+   if (stage) { IOFree(stage, kStagePages * persist::kBlock); stage = nullptr; }
+   if (isBig) {
+     for (uint64_t k = 0; k < big.count; ++k) IOFree(big.page[k], 4096);

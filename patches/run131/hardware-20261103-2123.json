@@ -1,0 +1,45 @@
+{
+  "round": "run131",
+  "image": "artifacts/current/run131/UniXNU-fairlady-run131-gpll0-vote-boot.img",
+  "image_sha256": "85d2ec91d55d88ae6712cc6455debd393ee372b7dbefff0eab74002275c89ec6",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-03-21-23-22-547.jpg",
+    "sha256": "0d205b00b2c03d58c65b8b13410d377af700f1150c02a99fd5461de9989b7671"
+  },
+  "observed": {
+    "alive_hex": "7",
+    "touch": "TOUCH T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0",
+    "gpu": "GPU A840 gmu-clkfail fw=4/4",
+    "memory": "GMUM E=3 n=9 pg=162 cb=20 hw=162/162 sid=5 on=1",
+    "clocks": "GMUCK s=4/57 lock=0 gp=600/e0000005/0/200040b/11 at=3d90010 v=440031 rst=1"
+  },
+  "findings": {
+    "all_162_page_translations_and_retained_sid5_passed": true,
+    "arc_prerequisites_passed_to_enter_clock_sequence": true,
+    "shared_pll_config_derived_mhz": 600,
+    "shared_frequency_measured": false,
+    "shared_mode_hex": "e0000005",
+    "shared_software_opmode": 0,
+    "shared_user_ctl_hex": "0200040b",
+    "shared_vote_mode_confirmed": true,
+    "shared_ap_vote_readback_hex": "11",
+    "shared_pll_vote_and_lock_check_passed": true,
+    "gpu_divided_export_vote_and_readback_passed": true,
+    "local_lval_readback_hex": "00440031",
+    "local_lval_integer_field_hex": "31",
+    "local_lval_calibration23_16_hex": "44",
+    "local_lval_process31_24_readback": 0,
+    "local_lval_cold_full_word_compare_refused": true,
+    "local_pll_enable_attempted": false,
+    "local_lock_zero_means_not_attempted": true,
+    "touch_initialization_and_binding_passed": true,
+    "actual_touch_contacts_proven": false,
+    "cm3_reset": 1,
+    "gmu_firmware_executed": false,
+    "hfi_started": false,
+    "gpu_acceleration_enabled": false
+  },
+  "source_analysis": "At phase4, result57, address3d90010 and value00440031, the cold write of common vendor LVAL44440031 failed Run131's invented full-word equality check: the top byte does not echo. The warm-path low16 write would accept this value, so the photographed address/value identifies cold readback rather than the separate warm process-byte guard. Vendor configure writes common values without full-word equality; prepare uses only calibration field23:16. Both invented high-byte requirements must be removed, while retaining functional-field, calibration/lock and RCG checks.",
+  "next": "Run132 verifies defined L/cal23:0, alpha15:0 and output/divider/vote fields. Opaque analog/test constants stay exact vendor writes, with unavailable-read guard and mandatory functional lock checks instead of unknown all-bit echo masks. Preserve initialized analog/upper bits; validate calibration23:16 only if PCAL_NOT_DONE, bounded by current rail floor. Keep CM3 reset1.",
+  "hardware_tested": true
+}

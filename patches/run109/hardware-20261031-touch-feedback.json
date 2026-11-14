@@ -1,0 +1,65 @@
+{
+  "run": 109,
+  "build": "21H461",
+  "evidence_kind": "two-photos-and-user-feedback",
+  "photos": [
+    {
+      "path": "/home/osilvfe/Downloads/2026-10-31-18-34-58-069.jpg",
+      "bytes": 4184199,
+      "sha256": "5f8b1f2581559f5f8a2ad669c4640cc5d1b4d4417e8966db1e01c32d7c9d066e",
+      "copies": 533,
+      "retired": 532,
+      "sample_kind": "B",
+      "sample_value": 0,
+      "sample_count": 34,
+      "sb_exits": 1,
+      "sb_failed_exits": 1,
+      "cm_exits": 0,
+      "visible_ui": "partial slide to power off"
+    },
+    {
+      "path": "/home/osilvfe/Downloads/2026-10-31-18-39-30-452.jpg",
+      "bytes": 3873891,
+      "sha256": "2ab19ab6cf89c99d68f144428b68e992fa07967ad039fb2ee7767bdd111b6da2",
+      "copies": 828,
+      "retired": 828,
+      "sample_kind": "B",
+      "sample_value": 0,
+      "sample_count": 34,
+      "sb_exits": 1,
+      "sb_failed_exits": 1,
+      "cm_exits": 1,
+      "cm_failed_exits": 1,
+      "visible_ui": "top date/status text"
+    }
+  ],
+  "touch_in_both_photos": {
+    "version": 1,
+    "last_command_hex": "05",
+    "phase": "corrupt",
+    "result_hex": "ffffffb6",
+    "result_signed": -74,
+    "detail_hex": "fe",
+    "successful_hid_reports": 2736,
+    "decoded_contact_frames": 2736,
+    "binding_hex": "1f",
+    "corrupted_packets": 41
+  },
+  "user_feedback": [
+    "测试了，可以单点，不知道为什么到后续又无法单点了",
+    "触控失效后再轻点，n/f/e不会增长"
+  ],
+  "interpretation": {
+    "user_confirmed_real_single_touch_interaction": true,
+    "sustained_touch_not_qualified": true,
+    "display_activity_continued_after_touch_stopped": true,
+    "consistent_with_three_consecutive_corrupt_packets_stopping_timer": true,
+    "original_packet_corruption_cause_still_unknown": true,
+    "springboard_and_containermanager_exit_reasons_not_captured": true,
+    "gpu_acceleration_not_enabled": true
+  },
+  "setup_completed": false,
+  "full_runtime_qualification": false,
+  "old_release_snapshot_modified": false,
+  "phone_operated_by_analysis_agent": false
+}

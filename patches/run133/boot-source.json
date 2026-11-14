@@ -1,0 +1,34 @@
+{
+  "repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+  "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "prefix": "vendor/qcom/opensource/graphics-kernel/",
+  "compiled": false,
+  "files": {
+    "reference/adreno.h": "ecd5788afdd46da3f87c245b28748e405d49e300953882c4a934b5aae3a171fb",
+    "reference/adreno-gpulist.h": "f6a85f6ee3dbe5be7ed67f99a5add1526566148ac1f3656bbdb8e1a56aaeae74",
+    "reference/kgsl_gmu_core.c": "96508b11ed90b2f12a24ac83dca4bd4b1725f2996c7d256098e896091368a25b",
+    "reference/kgsl_gmu_core.h": "a7db0bb35e230ffc6120ae2328c627d3d19508b767d16f3cfa9ece1fe3e6a9c7",
+    "reference/adreno_gen8_gmu.c": "8d829f6b5af080b59ba603d7d8b9ab3a69b41fa96c8de54ff36b4391a09e7bc1",
+    "reference/adreno_gen8_hfi.c": "192945d849d32c9f0dbcdcd6b97242cfcb114cdea87768e5fa3592239b668a0b",
+    "reference/gen8_reg.h": "21e7f6c0416ad5b3f117e32c81d477815c56060ebd716be2acc981b71d0d8fc2"
+  },
+  "runtime": {
+    "chip_revision": "ADRENO_GMU_REV(ADRENO_REV_GEN8_2_1) = 0x08020100, not physical chipid0x44050a01",
+    "gmu_registers": "word indices into GPU space; byte offset=(word<<2)-0x37000 in gmu@3d37000/0x68000",
+    "gbif": "Six gen8_0_0_gbif_cx_regs selected by Gen8.2.1 plus GBIF_HALT=BIT3. GPU mapping3d00000/10000; no GX/CP submission.",
+    "cold_order": "Require Run132 clock8/0/lock/reset1, all167 translations/SID5/HFI/VRB/trace and uncached host arena. Mask/clear host sources, configure RPMH/FAL/fresh FW_INIT/BOOT_CONFIG2/HFI/fence/CM3CFG/GBIF/VRB/log/revision/cache bypass, release CM3, require fresh FW_INIT_RESULT&1ff=100, init HFI controller, require STATUS bit0, send/read real HFI GET_VALUE GPUCLK.",
+    "hfi_query": "V2 header: seq1,typeCMD0,size3,id12(GET_VALUE), type109(GPUCLK),subtype0; 4-word alignment with fafafafa padding. Correlated type1 ACK, embedded request header exact except RECORD bit19, reply data/status decoded for actual FW HFI minor7.",
+    "memory": "Original162 pages plus VRB4K and trace16K =167 pages/11 regions. Same HFI16K and log64K addresses, add VRB60018000 and trace60019000. All backing retained and checked with real ECATS translations before CM3 release.",
+    "vrb_trace": "VRB size1024 words, trace address at VRB[2]. Trace header DROP/version1,size16K,cookie=trace IOVA,log_type1. Threshold and timeout0 explicitly disable notifications per documented header semantics in polling-only bringup; no synthetic trace consumer.",
+    "host_cache": "IOBufferMemoryDescriptor inTaskWithOptions kIOMapInhibitCache for the complete payload arena, no WB/uncached alias and no cacheline invalidate/clean races on adjacent CPU/GMU-owned HFI indices. Page tables remain cached with existing PoC publication. Shared accesses are volatile32 with system barriers.",
+    "interrupts": "Host sources kept fully masked; no GIC writes or new handlers. Read-only GICD precondition checks INTID112(CX host),332(GPU),336(HFI),337(GMU) disabled. Synchronous reply polling reads queue indices, not a masked IRQ status view.",
+    "timeouts": "CNTFRQ/CNTPCT monotonic wall-clock checks plus100000 hard-iteration cap: FW100ms,HFI100ms,ACK1000ms; 1ms sleeps between polls. FW NMI/AO watchdog/fence/AHB errors abort early.",
+    "failure_policy": "On post-release failure reassert CM3 reset and record readback; preserve pre-reset FW/ACK/last address/value. Do not unmap/release backing or collapse clocks/rails/votes. No automatic retry.",
+    "ddr_bandwidth": "No new AP ICC/BCM bandwidth floor or GPU perf/bw HFI tables. Retains boot NoC/DDR state; vendor first_boot calls icc_set_bw without checking its return. This is a limitation, not proof of sufficient DDR bandwidth or complete vendor initialization.",
+    "not_implemented": ["full HFI perf/bw/feature/core-start sequence", "normal async IRQ/scheduler lifecycle", "GPU power/DVFS tables", "secure SQE/AQE and CP submissions", "Metal/Turnip acceleration"],
+    "a740_startup_transplanted": false,
+    "rscc_wake_or_pdc_programming": false,
+    "runtime_success_proven": false
+  },
+  "hardware_tested": false
+}

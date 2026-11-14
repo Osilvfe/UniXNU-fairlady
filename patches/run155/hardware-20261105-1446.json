@@ -1,0 +1,20 @@
+{
+  "date": "2026-11-05",
+  "run": 155,
+  "photo": "/home/osilvfe/Downloads/2026-11-05-14-46-56-224.jpg",
+  "photo_sha256": "e3ab0b47b8d60aab13f7fd0d358f15bc0697d91183649d6ff3b1ffa383ad7fb2",
+  "alive_hex": "4",
+  "last_line": "GPUX live s=26 W=3d02054 v=1 B=2",
+  "ap_cnoc_ddr_groups_completed_and_cleaned": 2,
+  "user_confirmed_900e": true,
+  "notify_seen": false,
+  "cp_completion_seen": false,
+  "zap_completion_seen": false,
+  "gpu_frame_seen": false,
+  "actual_bandwidth_measured": false,
+  "last_repaint_is_fault_pc": false,
+  "root_cause_proven": false,
+  "conclusion": "AP floor requests completed, but the same first-submission checkpoint precedes confirmed 900e; this omission alone did not resolve the failure.",
+  "phone_operated": false,
+  "dump_collected": false
+}

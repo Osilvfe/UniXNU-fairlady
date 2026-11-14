@@ -1,0 +1,17 @@
+--- a/UiProcessProbe.c
++++ b/UiProcessProbe.c
+@@ -600,12 +600,6 @@
+ 
+ void native_ui_probe_start(void)
+ {
+-    if (uiStarted) return;
+     uiStarted = 1;
++    (void)uiWorker;
+-#if XNU_FAIRLADY_LSD_LONGRUN
+-    native_lsd_storage_start();
+-#endif
+-    thread_t worker = THREAD_NULL;
+-    if (kernel_thread_start(uiWorker, NULL, &worker) == KERN_SUCCESS) thread_deallocate(worker);
+-    else native_ui_worker = 5;
+-}
++}

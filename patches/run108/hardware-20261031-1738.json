@@ -1,0 +1,51 @@
+{
+  "run": 108,
+  "build": "21H461",
+  "evidence_kind": "photo-and-user-text-feedback",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-10-31-17-38-45-348.jpg",
+    "bytes": 4398989,
+    "sha256": "06b1c80ee713c6015efade144a6e8c31d9da55fc0cfa6c001dd1a8bda73b4de8",
+    "view_rotation_degrees": -90
+  },
+  "display": {
+    "copies": 5,
+    "status_hex": "0",
+    "retired": 5,
+    "sample_kind": "S",
+    "sample_value": 69266,
+    "sample_count": 5
+  },
+  "touch": {
+    "phase": "reply",
+    "result_hex": "fffffffb",
+    "result_signed": -5,
+    "detail_hex": "fe",
+    "successful_reports": 1,
+    "binding_hex": "1f",
+    "first_header_hex": "001c10a5"
+  },
+  "ram_mb": 4096,
+  "data_stage": 4,
+  "data_status": 0,
+  "initial_var_entries": 208,
+  "user_panic_feedback": [
+    "刚才发生了panic,但是panic没有成功打印出来",
+    "可以看到最底下显示panic **,但是上面的没有打印出来，冻屏了"
+  ],
+  "panic_reason_captured": false,
+  "panic_photo_provided": false,
+  "panic_cause_known": false,
+  "interpretation": {
+    "first_header_is_v1_identify": true,
+    "initialization_and_native_binding_reached": true,
+    "successful_report_may_be_error_release_only": true,
+    "valid_contact_frame_not_proven": true,
+    "report_fe_is_packet_corrupted_status": true,
+    "panic_cannot_be_attributed_to_touch_or_gpu_yet": true
+  },
+  "setup_completed": false,
+  "touch_ui_qualified": false,
+  "full_runtime_qualification": false,
+  "phone_operated_by_analysis_agent": false
+}

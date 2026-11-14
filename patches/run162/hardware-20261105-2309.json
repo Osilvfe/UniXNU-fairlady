@@ -1,0 +1,16 @@
+{
+  "image": "2026-11-05-23-09-57-561.jpg",
+  "image_sha256": "493fb967a3e1bc39196546fe0039cbe5cf3e7ac502b84d0ed1d1edb4e2632420",
+  "boot_sha256": "1eedc1af2f89ab8d6bb3ae99c9d277c1cfb85b9692b0918aae9501ae28b4a278",
+  "run": 162,
+  "hud": "GPUS READY s=8/0 b=1 pt=4/4 data=319 cb=2 sid=2 on=1",
+  "alive_visible": "7",
+  "gmu": {"pages": 4263, "tested": 4263, "bank": 20, "sid": 5, "active": 1},
+  "secure": {"phase": 8, "result": 0, "bridge_registered": true, "table_pages_shared": 4,
+    "table_pages_total": 4, "data_pages": 319, "bank": 2, "sid": 2, "active": 1},
+  "later_alive_confirmed": true,
+  "later_alive_evidence": "User confirms alive continues growing after the requested approximately20-second observation; no new numeric alive supplied.",
+  "qualification": "Real backend completed and SID2 active according to published production report; no HFI secure reply, actual secure DMA, CP execution or GPU rendering proof. Photo is not a crash-PC record.",
+  "cp_executed": false,
+  "gpu_rendering_qualified": false
+}

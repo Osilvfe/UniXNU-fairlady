@@ -1,0 +1,18 @@
+diff --git a/BootProgress.c b/BootProgress.c
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -662 +662 @@
+-    panic_open("OnePlus 15T / XNU PANIC / RUN94 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN95 / 21H461");
+@@ -764 +764 @@
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN94 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN95 / 21H461"); row = saved; column = 0;
+@@ -830 +830 @@
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN94 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN95 / 21H461");
+@@ -867,2 +867,4 @@
+-        format_raw("alive=%llx pages=%x", (unsigned long long)++poll_count,
++        format_raw("alive=%llx RAM=%llu/%lluM p=%x", (unsigned long long)++poll_count,
++                   (unsigned long long)(handoff_memory_size >> 20),
++                   (unsigned long long)((&mem_size ? mem_size : 0) >> 20),
+                    &memorystatus_available_pages ? memorystatus_available_pages : 0);

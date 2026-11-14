@@ -1,0 +1,12 @@
+diff --git a/BootProgress.c b/BootProgress.c
+--- a/BootProgress.c
++++ b/BootProgress.c
+@@ -662 +662 @@
+-    panic_open("OnePlus 15T / XNU PANIC / RUN103 / 21H461");
++    panic_open("OnePlus 15T / XNU PANIC / RUN104 / 21H461");
+@@ -764 +764 @@
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN103 / 21H461"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN104 / 21H461"); row = saved; column = 0;
+@@ -830 +830 @@
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN103 / 21H461");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN104 / 21H461");

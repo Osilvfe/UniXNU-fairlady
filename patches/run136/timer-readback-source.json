@@ -1,0 +1,31 @@
+{
+  "repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+  "branch": "oneplus/sm8850_b_16.0_oneplus_15t",
+  "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "prefix": "vendor/qcom/opensource/graphics-kernel/",
+  "compiled": false,
+  "files": {
+    "reference/gen8_reg.h": "21e7f6c0416ad5b3f117e32c81d477815c56060ebd716be2acc981b71d0d8fc2",
+    "reference/adreno_gen8.c": "cd5bb122956c2bee3803d54aa1bdad54aabb4d46f7be6ba113b810ddf6132b05"
+  },
+  "gpu_base": "0x03d00000",
+  "gmu_base": "0x03d37000",
+  "word_to_gmu_byte_offset": "(word << 2) - 0x37000",
+  "seed": {
+    "vendor_function": "gen8_cx_timer_init",
+    "low_register": "GEN8_GPU_CX_MISC_AO_COUNTER_LO",
+    "high_register": "GEN8_GPU_CX_MISC_AO_COUNTER_HI",
+    "word_indices": [161920, 161921],
+    "gmu_byte_offsets": [422400, 422404]
+  },
+  "live_readback": {
+    "vendor_function": "gen8_read_alwayson",
+    "low_register": "GEN8_GMUCX_AO_COUNTER_LO",
+    "high_register": "GEN8_GMUCX_AO_COUNTER_HI",
+    "word_indices": [129088, 129089],
+    "gmu_byte_offsets": [291072, 291076],
+    "coherent_read": "high/low/high with bounded overflow retry"
+  },
+  "scope": "Change readback only. Preserve seed writes, monotonic CPU sampling, real live-counter movement refusal, SCM/init9 and reset1. A failure while reading the seed pair does not prove the vendor live AO counter is stopped.",
+  "hardware_tested": false
+}

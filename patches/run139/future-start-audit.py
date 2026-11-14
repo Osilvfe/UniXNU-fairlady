@@ -1,0 +1,90 @@
+import hashlib
+import json
+from pathlib import Path
+import struct
+
+
+DEVICE = Path(__file__).resolve().parents[2]
+PATCHES = Path(__file__).resolve().parent
+
+
+def function(source, marker):
+    start = source.index(marker)
+    return source[start:source.index('\n}', start) + 2]
+
+
+def main():
+    policy = json.loads((PATCHES / 'hwsched-source.json').read_text())
+    for name, expected in policy['files'].items():
+        assert hashlib.sha256((PATCHES / name).read_bytes()).hexdigest() == expected
+    profile = (PATCHES / 'reference/adreno-gpulist.h').read_text().split('adreno_gpu_core_gen8_2_1 = {', 1)[1].split('\n};', 1)[0]
+    assert '.gpudev = &adreno_gen8_hwsched_gpudev.base' in profile
+    scheduler = (PATCHES / 'reference/adreno_gen8_hwsched.c').read_text()
+    transport = (PATCHES / 'reference/adreno_gen8_hwsched_hfi.c').read_text()
+    common = (PATCHES / 'reference/adreno_gen8_gmu.c').read_text()
+    start = function(transport, 'int gen8_hwsched_hfi_start(')
+    order = ['gen8_gmu_hfi_start(', 'gen8_hfi_send_gpu_perf_table(', 'bw_table',
+             'gen8_hfi_send_gmu_dcvs_req(', 'HFI_FEATURE_HWSCHED', 'HFI_FEATURE_KPROF',
+             'gen8_hfi_send_core_fw_start(', 'enable_preemption(', 'HFI_FEATURE_AQE',
+             'send_start_msg(', 'gen8_hwsched_enable_async_hfi(', 'gen8_hwsched_setup_default_votes(']
+    positions = [start.index(name) for name in order]
+    assert positions == sorted(positions)
+    service = function(transport, 'static int send_start_msg(')
+    for name in ('F2H_MSG_MEM_ALLOC', 'F2H_MSG_GMU_CNTR_REGISTER', 'F2H_MSG_PLATFORM_LA'):
+        assert name in service
+    vrb = function(scheduler, 'static void gen8_hwsched_set_ctxt_record_vrb(')
+    for name in ('VRB_CTXRECORD_TOTAL_SZ', 'VRB_CTXRECORD_GMEM_SZ', 'VRB_CTXRECORD_AQE_SZ'):
+        assert name in vrb
+    cold = function(scheduler, 'static int gen8_hwsched_gmu_first_boot(')
+    assert 'gen8_rscc_wakeup_sequence(' not in cold
+    wake = function(common, 'int gen8_rscc_wakeup_sequence(')
+    assert 'if (!test_bit(GMU_PRIV_RSCC_SLEEP_DONE' in wake
+    assert 'icc_set_bw(pwr->icc_path, 0, kBps_to_icc(pwr->ddr_table[level]))' in cold
+    assert 'gen8_populate_ctxt_record_size(' in cold and 'gen8_hwsched_set_ctxt_record_vrb(' in cold
+    assert 'GMU_VERSION(5, 01, 06)' in cold and 'adreno_irq_free(' in cold
+    first = function(scheduler, 'static int gen8_hwsched_first_boot(')
+    assert first.index('gen8_hwsched_gpu_boot(') < first.index('adreno_dev->bcl_enabled = true')
+    gpu = function(scheduler, 'static int gen8_hwsched_gpu_boot(')
+    assert gpu.index('kgsl_mmu_start(') < gpu.index('gen8_gmu_oob_set(') < gpu.index('gen8_hwsched_init_ucode_regs(')
+    image = (DEVICE / 'out/inputs/gpu-firmware/21H461/gen80200_gmu.bin').read_bytes()
+    versions = {}
+    offset = 0
+    while offset < len(image):
+        address, size, kind, value = struct.unpack_from('<4I', image, offset)
+        offset += 16
+        assert size <= len(image) - offset
+        if not size and kind in (2, 6):
+            versions[kind] = value
+        offset += size
+    assert versions == {2: 0x50030030, 6: 0x20070001}
+    ack = (PATCHES / 'GmuHfiAck.h').read_text()
+    sequence = (PATCHES / 'GmuBootSeq.h').read_text()
+    assert 'id == 3 && words == 160' in ack and 'id == 15 && words == 17' in ack
+    assert '!gmuHfiBootCommandAllowed(command[0])' in sequence
+    assert 'return 87' in sequence and 'if (acknowledged)' in sequence
+    findings = [
+        dict(id='ack-layout', state='fixed-and-model-tested', detail='Generic TABLE/BW/CORE uses result word2 and permits 3-word ACK; minor7 value API requires word3 status. RECORD normalization is symmetric.'),
+        dict(id='hwsched-route', state='confirmed-future-prerequisite', detail='Gen8.2.1 profile selects hwsched_gpudev. PERF/BW are a shared prefix, not the complete normal Gen8 hfi_start sequence.'),
+        dict(id='host-service-messages', state='fail-fast-implemented-service-pending', detail='START actively services MEM_ALLOC20, counter-register110 and PLATFORM_LA200. Current transport rejects them as87 instead of silently consuming requests until timeout.'),
+        dict(id='vrb-and-slices', state='pending-before-hwsched-start', detail='Live slice-derived total/AQE/GMEM context sizes must populate VRB10/11/12 before startup. Current VRB only provides size/trace, not those records.'),
+        dict(id='gpu-mmu-and-allocation', state='pending-before-start-and-gpu-boot', detail='SID5 and167 GMU translations do not create GPU address spaces or the GPU/GMU shared allocations requested by firmware. Dynamic allocation needs bounds, rollback, AP00/data-NX and translation maintenance.'),
+        dict(id='irq-ownership', state='confirmed-pending-before-gpu-submit', detail='Actual core5.3.48 is newer than5.1.6; matching KGSL relinquishes host RBBM IRQ because GMU owns it. Do not enable the upstream A8xx AP IRQ path blindly; async HFI needs a live worker and queue servicing.'),
+        dict(id='bandwidth-and-dvfs', state='pending-before-active-gpu-votes', detail='Uploaded BW table is not an AP ICC/BCM floor. Only a common222MHz positive GX OPP exists; full DVFS needs actual speed-bin/CPR/thermal data. Boot NoC state is not a measured bandwidth guarantee.'),
+        dict(id='warmboot-and-power-collapse', state='disabled', detail='Cold first boot has no RSCC wake call; wake applies after a recorded sleep. Do not import A740 RSC/PDC sequences as a speculative coldboot fix. Warmboot scratch, IFPC/MINBW and suspend remain disabled.'),
+        dict(id='secure-firmware-and-bcl', state='pending-before-gpu-boot', detail='Embedding ZAP/SQE/AQE is not authentication/upload/execution. BCL needs TZ Central Broadcast programming after successful ZAP/GPU boot. Preemption/AQE also require valid context allocations.'),
+        dict(id='post-ack-errors', state='fixed-and-model-tested', detail='Drain queued MSG/DBG notifications and reject duplicate ACK/fatal/unhandled requests before success; recheck FW/AO faults without destroying the recorded ACK header.'),
+        dict(id='runtime-lifecycle', state='pending', detail='No normal async IRQ/health monitor, recovery or GPU power-down path exists. Boot-only poll success must not be used to expose rendering or claim an indefinitely healthy GMU.'),
+    ]
+    report = dict(repository=policy['repository'], revision=policy['revision'],
+        selected_path='Gen8.2.1 hardware-scheduler', actual_core_version=hex(versions[2]), actual_hfi_version=hex(versions[6]),
+        common_perf_bw_prefix_verified=True, future_start_command_allowlist_blocked=True,
+        cold_rscc_wakeup_not_required_by_vendor_path=True, findings=findings,
+        unsupported_full_start_enabled=False, gpu_acceleration_enabled=False, hardware_tested=False)
+    target = DEVICE / 'out/current/run139/analysis/future-start-audit.json'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(report, indent=2) + '\n')
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == '__main__':
+    main()

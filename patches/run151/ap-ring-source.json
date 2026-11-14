@@ -1,0 +1,55 @@
+{
+  "reference": "https://github.com/IssacL04/UniXNU-Pagani_SM8750",
+  "successful_source_pins": {
+    "device": "d414fffd5b04eccae3610cbd7bedc760e45fcc45",
+    "gpu": "c61a603f7ced699439d20611d29c335757aa7f12",
+    "soc": "669bceeaadc298e085f33d393c941eaca9e2c08c",
+    "firmware_protocol": "505d0a1ac079339ee1486f0e19cfd8bd36a282a2"
+  },
+  "active_path": "Cold AP ring/CP candidate on SM8850, not HWSCHED RAW",
+  "hfi_commands": [
+    15,
+    3,
+    14,
+    10
+  ],
+  "hfi_feature_commands": [],
+  "expected_boot_acks": 4,
+  "cp_transport": "NativeAdrenoRing with NativeAdrenoChipA8xx",
+  "cp_submission_pm4_words": [
+    10,
+    2,
+    4
+  ],
+  "ring_bytes": 8192,
+  "ring_backing_bytes": 16384,
+  "memptrs_bytes": 4096,
+  "separate_sentinel": true,
+  "memptrs": {
+    "br_rptr": 0,
+    "timestamp": 4,
+    "bv_rptr": 8
+  },
+  "gpu_sid": 0,
+  "gpu_required_bank": 0,
+  "live_sid0_or_cb0_takeover_allowed": false,
+  "gbif_halts_cleared_and_readback_before_cp": true,
+  "protection_slots_initialized": 64,
+  "initial_rptr_wptr_zero_required": true,
+  "ring_image_readback_before_sqe": true,
+  "lpac_sid_1_not_attached": true,
+  "gmu_sid_5_unchanged": true,
+  "firmware_family": "gen80200",
+  "cp_sqe_cntl_word": "0x815",
+  "wptr_word": "0x807",
+  "fence_timeout_us": 200000,
+  "cp_initialization_before_signed_zap": true,
+  "pas13_signed_zap_required": true,
+  "protected_allocation_spoofed": false,
+  "pending_mmio": "AO/SMMU and uncached completion memory only; GX blocked",
+  "failure_policy": "retain pending and backing, no retry or free, reset CM3 without claiming GPU quiescence",
+  "legacy_hwsched_models_retained_not_active": true,
+  "renderer_enabled": false,
+  "hardware_tested": false,
+  "current_crash_cause_proven": false
+}

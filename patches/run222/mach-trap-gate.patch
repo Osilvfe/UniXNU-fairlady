@@ -1,0 +1,22 @@
+--- a/bsd_arm64.c
++++ b/bsd_arm64.c
+@@ -172,6 +172,8 @@
+ extern int debug_syscall_rejection_mode;
+ extern bool debug_syscall_rejection_handle(int syscall_mach_trap_number);
+ #endif /* CONFIG_DEBUG_SYSCALL_REJECTION */
++
++#include "SurfaceMachGate.h"
+ 
+ void
+ mach_syscall(struct arm_saved_state *state)
+@@ -250,7 +252,8 @@
+ 
+ 	if (__improbable(filter_mask != NULL &&
+ 	    !bitstr_test(filter_mask, call_number) &&
+-	    mac_task_mach_trap_evaluate != NULL)) {
++	    mac_task_mach_trap_evaluate != NULL &&
++	    !fairlady_gpu_surface_mach_gate((unsigned)call_number, &args))) {
+ 		retval = mac_task_mach_trap_evaluate(proc, call_number);
+ 		if (retval != KERN_SUCCESS) {
+ 			if (mach_trap_table[call_number].mach_trap_returns_port) {
+

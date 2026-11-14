@@ -1,0 +1,46 @@
+{
+  "repository": "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850",
+  "revision": "d447f713d6403f707a2910383495f4ada98cfa4d",
+  "prefix": "vendor/qcom/opensource/graphics-kernel/",
+  "files": {
+    "reference/adreno-gpulist.h": "f6a85f6ee3dbe5be7ed67f99a5add1526566148ac1f3656bbdb8e1a56aaeae74",
+    "reference/adreno_gen8_hwsched_hfi.c": "0f03247ec8d2739135c71a7fd017511b614f73c0210acfe7209dc04dcf380304",
+    "reference/adreno_gen8_hwsched.c": "b17d6a3f1cbd5ae084288452a6633705d331881db9d98e289320ebc563625a05",
+    "reference/adreno_gen8.c": "cd5bb122956c2bee3803d54aa1bdad54aabb4d46f7be6ba113b810ddf6132b05",
+    "reference/adreno_hfi.h": "e733c9bc147495d66aa0a855e363f80299f52840f817698956c87ebcc30e2a06",
+    "reference/gen8_reg.h": "21e7f6c0416ad5b3f117e32c81d477815c56060ebd716be2acc981b71d0d8fc2"
+  },
+  "reference_compiled": false,
+  "confirmed_local_omissions": [
+    "ADRENO_AQE feature29 not negotiated before START",
+    "AQE0 microcode base818/819 not programmed",
+    "Both AQE0/AQE1 pipe APRIV/IRQ/HWFAULT masks skipped",
+    "CONTEXT_BAD id150 discarded, receive buffer limited to64 words"
+  ],
+  "production_contract": {
+    "hfi_features": [
+      1,
+      16,
+      29
+    ],
+    "expected_acks": 7,
+    "aqe0_base_words": [
+      2072,
+      2073
+    ],
+    "aqe_pipe_masks": [
+      4,
+      5
+    ],
+    "aqe1_ucode_enabled": false,
+    "lpac_enabled": false,
+    "hfi_context_bad_fixed_header_words": 9,
+    "hfi_context_bad_max_words": 255,
+    "context_layout_selected_by": "matching Gen8 hardware-scheduler structure, not unrelated core/HFI version numbers"
+  },
+  "actual_core_version": "0x50030030",
+  "actual_hfi_version": "0x20070001",
+  "crash_pc_proven": false,
+  "aqe_omission_proven_as_crash_cause": false,
+  "hardware_tested": false
+}

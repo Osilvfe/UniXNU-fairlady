@@ -1,0 +1,216 @@
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import sys
+
+
+DEVICE = Path(__file__).resolve().parents[2]
+PATCHES = Path(__file__).resolve().parent
+CURRENT = DEVICE / 'out/current/run121'
+OUTPUT = CURRENT / 'build/fairlady'
+ANALYSIS = CURRENT / 'analysis'
+PREVIOUS = DEVICE / 'out/current/run113/build/fairlady'
+SDK = DEVICE / 'out/build-support/xnu-sdk'
+BOOT = DEVICE / 'artifacts/current/run121/UniXNU-fairlady-run121-gmu-context-boot.img'
+ADRENO = DEVICE.parent / 'NativeAdreno-fairlady'
+sys.path.insert(0, str(DEVICE / 'scripts'))
+from fairlady_layout import load_json
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def qualify():
+    abi = runpy.run_path(str(DEVICE / 'patches/run107/hid-abi.py'))
+    source, namespace = abi['prepare'](reference=DEVICE / 'out/current/run107/prelink/kernel.prelinked.macho',
+                                       output=OUTPUT / 'touch')
+    start = source.index("obj=OUT/'NativeHidInput.o'")
+    end = source.index("asm=OUT/'original-bindings.S'")
+    tail = source[start:end].replace('NativeHidInput', 'FairladyTouch').replace('14FairladyTouch', '13FairladyTouch')
+    exec(compile(tail, str(PATCHES / 'build.py'), 'exec'), namespace)
+    report = dict(original_slots=207, original_instance_bytes=208, owned_slots=namespace['owned'],
+                  original_hid_text_sha256=namespace['plan']['original_executable_sha256']['com.apple.iokit.IOHIDFamily'],
+                  exact_compiled_vtable_verified=True, hardware_tested=False)
+    (ANALYSIS / 'touch-hid-abi.json').write_text(json.dumps(report, indent=2) + '\n')
+
+
+def main():
+    if BOOT.exists() or (OUTPUT / 'kernel/kernel.macho').exists():
+        raise ValueError('Refuse to overwrite a Run121 release')
+    ANALYSIS.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(PREVIOUS.parents[1] / 'analysis/upstream', ANALYSIS / 'upstream',
+                    dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
+    BOOT.parent.mkdir(parents=True, exist_ok=True)
+    base = runpy.run_path(str(DEVICE / 'patches/run104/build.py'))
+    command = base['command']
+    command.__globals__['ANALYSIS'] = ANALYSIS
+    os.environ.update(load_json(DEVICE / 'out/build-support/run92/environment.json'))
+    for folder in ('boot-progress', 'adt', 'owner-policy', 'data', 'initial-var'):
+        shutil.copytree(PREVIOUS / folder, OUTPUT / folder, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns('*.o', '*.a'))
+    for folder in ('kernel', 'touch/upstream', 'gpu/fairlady'):
+        (OUTPUT / folder).mkdir(parents=True, exist_ok=True)
+    for folder, patch in (('boot-progress', 'boot-progress.patch'),):
+        command(folder + '-patch', ['git', 'apply', '--directory=' + str((OUTPUT / folder).relative_to(DEVICE)), str(PATCHES / patch)])
+    for name in ('FairladyTouch.cpp', 'TouchStart.cpp', 'TouchPlatform.h'):
+        shutil.copy2(PATCHES / name, OUTPUT / 'touch' / name)
+    for path in (PATCHES / 'upstream').iterdir():
+        if path.is_file(): shutil.copy2(path, OUTPUT / 'touch/upstream' / path.name)
+    for name in ('SpmiV8.h', 'OriginalHidDeviceABI.h'):
+        shutil.copy2(PREVIOUS / 'touch' / name, OUTPUT / 'touch' / name)
+    for name in ('NativeAdrenoChip.h', 'NativeAdrenoRing.h', 'NativeAdrenoRing.cpp',
+                 'NativeAdrenoCpInit.h', 'NativeAdrenoCpInit.cpp', 'NativeAdrenoIrq.h',
+                 'NativeAdrenoIrq.cpp', 'NativeAdrenoTimer.h', 'NativeAdrenoTimer.cpp'):
+        shutil.copy2(ADRENO / name, OUTPUT / 'gpu' / name)
+    for name in ('FairladyGpuPreflight.h', 'FairladyGpuPreflight.cpp'):
+        shutil.copy2(ADRENO / 'fairlady' / name, OUTPUT / 'gpu/fairlady' / name)
+    for name in ('AdrenoPM4.c', 'AdrenoPM4.h'):
+        shutil.copy2(ADRENO / 'kits/AdrenoPM4' / name, OUTPUT / 'gpu' / name)
+    shutil.copy2(PATCHES / 'GpuStart.cpp', OUTPUT / 'gpu' / 'GpuStart.cpp')
+    for name in ('GpuProbe.cpp', 'GpuProbe.h', 'GpuPower.cpp', 'GpuPower.h', 'GpuPowerSeq.h',
+                 'GmuLoad.cpp', 'GmuLoad.h', 'GmuLoadSeq.h', 'GmuMemory.cpp', 'GmuMemory.h',
+                 'GmuMemoryPlan.h', 'GmuMemoryTestSeq.h', 'QcomEcats.h'):
+        shutil.copy2(PATCHES / name, OUTPUT / 'gpu' / name)
+    shutil.copytree(PATCHES / 'arm-smmu', OUTPUT / 'gpu/arm-smmu', dirs_exist_ok=True)
+    firmware = runpy.run_path(str(PATCHES / 'gpu-firmware.py'))
+    firmware_report = firmware['main'](output=OUTPUT / 'gpu/FirmwareBlobs.cpp',
+                                       report_path=ANALYSIS / 'gpu-firmware.json')
+    objects = SDK / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837'
+    recipes = (
+        ('console', OUTPUT / 'boot-progress/BootProgress.c', DEVICE / 'out/current/run107/analysis/console-compile-command.json', '-xc', 'osfmk'),
+        ('touch', OUTPUT / 'touch/FairladyTouch.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('touch-start', OUTPUT / 'touch/TouchStart.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('geni-spi', OUTPUT / 'touch/upstream/GeniSpi.c', DEVICE / 'out/current/run107/analysis/probe-compile-command.json', '-xc', 'osfmk'),
+        ('s3910', OUTPUT / 'touch/upstream/S3910.c', DEVICE / 'out/current/run107/analysis/probe-compile-command.json', '-xc', 'osfmk'),
+        ('gpu-preflight', OUTPUT / 'gpu/fairlady/FairladyGpuPreflight.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('gpu-ring', OUTPUT / 'gpu/NativeAdrenoRing.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('gpu-cpinit', OUTPUT / 'gpu/NativeAdrenoCpInit.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('gpu-irq', OUTPUT / 'gpu/NativeAdrenoIrq.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('gpu-timer', OUTPUT / 'gpu/NativeAdrenoTimer.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('gpu-start', OUTPUT / 'gpu/GpuStart.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('gpu-probe', OUTPUT / 'gpu/GpuProbe.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('gpu-power', OUTPUT / 'gpu/GpuPower.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('gmu-load', OUTPUT / 'gpu/GmuLoad.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('gmu-memory', OUTPUT / 'gpu/GmuMemory.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('gmu-tables', OUTPUT / 'gpu/arm-smmu/ArmSmmu4K.c', DEVICE / 'out/current/run107/analysis/probe-compile-command.json', '-xc', 'osfmk'),
+        ('gmu-context', OUTPUT / 'gpu/arm-smmu/ArmSmmu4KContext.c', DEVICE / 'out/current/run107/analysis/probe-compile-command.json', '-xc', 'osfmk'),
+        ('gpu-firmware', OUTPUT / 'gpu/FirmwareBlobs.cpp', SDK / 'build/watchdog-compat/compile-command.json', '-xc++', 'iokit'),
+        ('adreno-pm4', OUTPUT / 'gpu/AdrenoPM4.c', DEVICE / 'out/current/run107/analysis/probe-compile-command.json', '-xc', 'osfmk'))
+    for name, source, recipe, language, subsystem in recipes:
+        arguments = load_json(recipe)
+        arguments[arguments.index(language) + 1] = str(source)
+        arguments[arguments.index('-o') + 1] = str(source.with_suffix('.o'))
+        arguments += ['-I' + str(OUTPUT / 'touch'), '-I' + str(OUTPUT / 'gpu')]
+        if name == 'console':
+            arguments.insert(arguments.index('-o'), '-DXNU_FAIRLADY_GPU_PROBE=1')
+        command(name + '-compile', arguments, objects / subsystem / 'DEVELOPMENT')
+    qualify()
+    late = OUTPUT / 'touch/FairladyTouch.late.o'
+    command('touch-late', ['llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
+        '--globalize-symbol=__GLOBAL__sub_I_FairladyTouch.cpp', str(OUTPUT / 'touch/FairladyTouch.o'), str(late)])
+    touch = OUTPUT / 'touch/libFairladyTouch.a'
+    command('touch-archive', ['xcrun', 'ar', 'rcs', str(touch), str(late), str(OUTPUT / 'touch/TouchStart.o'),
+                             str(OUTPUT / 'touch/upstream/GeniSpi.o'), str(OUTPUT / 'touch/upstream/S3910.o')])
+    gpu = OUTPUT / 'gpu/libFairladyGpu.a'
+    command('gpu-archive', ['xcrun', 'ar', 'rcs', str(gpu), str(OUTPUT / 'gpu/GpuStart.o'),
+        str(OUTPUT / 'gpu/GpuProbe.o'), str(OUTPUT / 'gpu/GpuPower.o'), str(OUTPUT / 'gpu/GmuLoad.o'),
+        str(OUTPUT / 'gpu/GmuMemory.o'), str(OUTPUT / 'gpu/arm-smmu/ArmSmmu4K.o'),
+        str(OUTPUT / 'gpu/arm-smmu/ArmSmmu4KContext.o'),
+        str(OUTPUT / 'gpu/FirmwareBlobs.o'),
+        str(OUTPUT / 'gpu/fairlady/FairladyGpuPreflight.o'), str(OUTPUT / 'gpu/NativeAdrenoRing.o'),
+        str(OUTPUT / 'gpu/NativeAdrenoCpInit.o'), str(OUTPUT / 'gpu/NativeAdrenoIrq.o'),
+        str(OUTPUT / 'gpu/NativeAdrenoTimer.o'), str(OUTPUT / 'gpu/AdrenoPM4.o')])
+    console = OUTPUT / 'boot-progress/libBootProgress.a'
+    command('console-archive', ['xcrun', 'ar', 'rcs', str(console), str(OUTPUT / 'boot-progress/BootProgress.o'),
+        str(DEVICE / 'out/build-support/run92/seeds/Entry.o'),
+        str(DEVICE / 'out/current/run94/build/fairlady/display/LsdStorageProbe.o')])
+    native = OUTPUT / 'native-ufs'
+    (native / 'source').mkdir(parents=True, exist_ok=True)
+    for path in sorted((DEVICE.parent / 'NativeUfs-fairlady').iterdir()):
+        if path.is_file() and path.suffix in ('.c', '.cpp', '.h'):
+            shutil.copy2(path, native / 'source' / path.name)
+    ufs = load_json(DEVICE / 'out/current/run92/analysis/ufs-compile-command.json')
+    def relocate(argument):
+        argument = argument.replace(str(DEVICE / 'out/run69-build/fairlady/tree'), str(SDK))
+        argument = argument.replace(str(DEVICE / 'out/current/run92/build/fairlady/ufs-source'), str(native / 'source'))
+        return argument.replace(str(DEVICE / 'out/current/run92/build/fairlady/native-ufs'), str(native))
+    ufs = [relocate(argument) for argument in ufs]
+    command('ufs-compile', ufs, SDK / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT')
+    command('ufs-archive', ['xcrun', 'ar', 'rcs', str(native / 'libNativeUfs.a'), str(native / 'NativeUfs.o'),
+        str(SDK / 'build/native-ufs/original-storage-bindings.o')])
+    filelist = OUTPUT / 'kernel/link.filelist'
+    filelist.write_bytes((PREVIOUS / 'kernel/link.filelist').read_bytes())
+    arguments = load_json(PREVIOUS.parents[1] / 'analysis/kernel-link-command.json')
+    arguments[arguments.index('-filelist') + 1] = str(filelist)
+    arguments[arguments.index('-o') + 1] = str(OUTPUT / 'kernel/kernel.macho')
+    before = '-Wl,-force_load,' + str(PREVIOUS / 'boot-progress/libBootProgress.a')
+    assert arguments.count(before) == 1
+    arguments[arguments.index(before)] = '-Wl,-force_load,' + str(console)
+    old_touch = '-Wl,-force_load,' + str(PREVIOUS / 'touch/libFairladyTouch.a')
+    assert arguments.count(old_touch) == 1
+    arguments[arguments.index(old_touch)] = '-Wl,-force_load,' + str(touch)
+    old_ufs = '-Wl,-force_load,' + str(DEVICE / 'out/current/run92/build/fairlady/native-ufs/libNativeUfs.a')
+    assert arguments.count(old_ufs) == 1
+    arguments[arguments.index(old_ufs)] = '-Wl,-force_load,' + str(native / 'libNativeUfs.a')
+    arguments[:] = [value for value in arguments if 'libFairladyGpu.a' not in value]
+    arguments.append('-Wl,-force_load,' + str(gpu))
+    reused = set(filelist.read_text().splitlines())
+    for argument in arguments:
+        if argument.startswith('-Wl,-force_load,'):
+            path = Path(argument.split('-Wl,-force_load,', 1)[1])
+            if path not in (console, touch): reused.add(str(path))
+        elif argument.endswith(('.o', '.a')) and Path(argument).is_absolute(): reused.add(argument)
+    hashes = {name: digest(Path(name)) for name in sorted(reused)}
+    command('kernel-link', arguments, objects)
+    assert hashes == {name: digest(Path(name)) for name in hashes}
+    sources = [path for path in OUTPUT.rglob('*') if path.is_file() and path.suffix in ('.c', '.cpp', '.h', '.py', '.S')]
+    report = dict(full_source_kernel_relink=True, binary_patching=False, build='21H461',
+        changed_objects=['BootProgress.o', 'FairladyTouch.o', 'TouchStart.o', 'GeniSpi.o', 'S3910.o', 'GpuStart.o', 'FirmwareBlobs.o',
+                         'FairladyGpuPreflight.o', 'NativeAdrenoRing.o', 'NativeAdrenoCpInit.o', 'NativeAdrenoIrq.o',
+                         'NativeAdrenoTimer.o', 'AdrenoPM4.o', 'GpuProbe.o', 'GpuPower.o', 'GmuLoad.o',
+                         'GmuMemory.o', 'ArmSmmu4K.o', 'ArmSmmu4KContext.o', 'NativeUfs.o'],
+        touchscreen_start_enabled=True, gpu_preflight_enabled=True, gpu_acceleration_enabled=False, gpu_model='Adreno840v2',
+        native_ufs_rebuilt=True, ufs_first_error_preserved=True, gpucc_read_only_probe=True, gpu_cx_power_sequence=True, gpu_firmware_uploaded=True,
+        gpu_gmu_tcm_loaded=True, gpu_gmu_ddr_blocks_deferred=False, gpu_gmu_started=False,
+        gpu_gmu_ddr_prealloc_regions=7, gpu_gmu_ddr_pages=142, gpu_gmu_ddr_copy_bytes=113288,
+        gpu_gmu_atos_test_enabled=True, gpu_gmu_sid5_attached=False,
+        gpu_gmu_sid5_temporary_route=True, gpu_gmu_atos_method='qcom-tbu-ecats',
+        gpu_gmu_bank_selection='unrouted-and-sctlr-m-clear', gpu_gmu_context_clear_before_programming=True,
+        gpu_firmware_embedded_assets=firmware_report['embedded_assets'],
+        gpu_mmio_accesses='GPUCC, GMU TCM/reset, dedicated GPU SMMU and TBU ECATS with temporary SID5 route', gpu_mmio_writes=True,
+        gpu_engine_register_window_touched=False, gpu_gmu_window_touched=True, gpu_power_enabled=True,
+        gpu_firmware_embedded=firmware_report['embedded_assets'],
+        gpu_firmware_source=firmware_report['source'],
+        old_sampling_workers_disabled=True, initial_var_entries=208, hud_rows=6,
+        keys_archive_unchanged=True, display_archive_unchanged=True, keystore_archive_unchanged=True,
+        source_kernel_sha256=digest(OUTPUT / 'kernel/kernel.macho'),
+        source_sha256={str(path.relative_to(DEVICE)): digest(path) for path in sources}, hardware_tested=False)
+    (ANALYSIS / 'source-build.json').write_text(json.dumps(report, indent=2) + '\n')
+    (ANALYSIS / 'reused-link-inputs.json').write_text(json.dumps(hashes, indent=2) + '\n')
+    pack()
+
+
+def pack():
+    if BOOT.exists(): raise ValueError('Refuse to overwrite a Run121 release')
+    report = load_json(ANALYSIS / 'source-build.json')
+    assert digest(OUTPUT / 'kernel/kernel.macho') == report['source_kernel_sha256']
+    for name, expected in report['source_sha256'].items(): assert digest(DEVICE / name) == expected, name
+    for name, expected in load_json(ANALYSIS / 'reused-link-inputs.json').items(): assert digest(Path(name)) == expected, name
+    os.environ.update(load_json(DEVICE / 'out/build-support/run92/environment.json'))
+    packer = OUTPUT / 'adt/build-image.py'
+    namespace = {'__file__': str(DEVICE / 'patches/run92/build-image.py'), '__name__': 'run121_pack'}
+    exec(compile(packer.read_text(), str(packer), 'exec'), namespace)
+    identity = runpy.run_path(str(DEVICE / 'patches/run104/build.py'))['IDENTITY']
+    namespace['main'](OUTPUT=OUTPUT, ANALYSIS=ANALYSIS, BOOT_IMAGE=BOOT,
+        prelink_directory=CURRENT / 'prelink', image_directory=CURRENT / 'image',
+        owned_memory_bytes=4 * 1024**3, data_bytes=1024**3, packed_ramdisk=True, platform_identity=identity)
+    BOOT.with_name(BOOT.name + '.sha256').write_text(digest(BOOT) + '  ' + BOOT.name + '\n')
+
+
+if __name__ == '__main__':
+    main()

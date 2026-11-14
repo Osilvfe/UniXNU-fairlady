@@ -1,0 +1,39 @@
+{
+  "round": "run132",
+  "image": "artifacts/current/run132/UniXNU-fairlady-run132-pll-readback-boot.img",
+  "image_sha256": "a09971585c0de720680627357ef6687f4f3091d8f87562d0ed6f8862689bdd0e",
+  "photo": {
+    "path": "/home/osilvfe/Downloads/2026-11-03-23-08-58-811.jpg",
+    "sha256": "652a647840d87850abbc62ee3e0875cb9f04e0a581d7a57e6a533c71a6f3f738"
+  },
+  "observed": {
+    "alive_hex": "7",
+    "touch": "TOUCH T1/05 ATTN r=0 v=1 n=0 f=0 c=0 b=1f e=0 x=0 y=0",
+    "gpu": "GPU A840 pll-readback-ok fw=4/4",
+    "memory": "GMUM E=3 n=9 pg=162 cb=20 hw=162/162 sid=5 on=1",
+    "clocks": "GMUCK s=8/0 lock=1 gv=1 MHz=475/150 g=100201 h=100603 rst=1"
+  },
+  "findings": {
+    "all_162_page_translations_and_retained_sid5_passed": true,
+    "arc_and_shared_gpll0_vote_prerequisites_passed": true,
+    "local_pll_configuration_and_lock_passed": true,
+    "clock_sequence_completed": true,
+    "shared_parent_final_stability_check_passed": true,
+    "shared_vote_mode": 1,
+    "gmu_nominal_hz": 475000000,
+    "hub_nominal_hz": 150000000,
+    "frequency_measured": false,
+    "gmu_rcg_config_hex": "100201",
+    "hub_rcg_config_hex": "100603",
+    "cm3_reset": 1,
+    "touch_initialization_and_binding_passed": true,
+    "actual_touch_contacts_proven": false,
+    "gmu_firmware_executed": false,
+    "hfi_started": false,
+    "gpu_acceleration_enabled": false,
+    "copy_zero_at_seven_seconds_proves_display_regression": false
+  },
+  "next": "Preserve the now hardware-verified PLL/RCG path. Follow matched Gen8 first-boot register/power/GBIF configuration and DDR-bandwidth prerequisites before CM3 release/FW_INIT_RESULT and HFI. Do not transplant the A740 RSC/PDC lifecycle: vendor Gen8 cold first_boot does not call its warm RSCC wake sequence.",
+  "release_image_and_snapshot_unchanged": true,
+  "hardware_tested": true
+}

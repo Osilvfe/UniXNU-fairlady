@@ -1,0 +1,879 @@
+--- a/board.toml
++++ b/board.toml
+@@ -16,6 +16,7 @@
+   "build-software-aes-bindings.py",
+   "build-fairlady-ram-data.py",
+   "build-fairlady-watchdog-compat.py",
++  "build-fairlady-display.py",
+   "build-fairlady-platform-power.py",
+ ]
+ 
+@@ -26,7 +27,7 @@
+ title = "OnePlus 15T (fairlady) UniXNU"
+ dram_size = "0x20000000"
+ timeout = 10
+-kernel_args = ["-v", "serial=0", "debug=0x14e", "cpus=1", "kt_fixed_zones=240", "native-ufs-root=1", "sheng-pmgr=2", "-apfs_shared_datavolume", "sheng-data-persist=0"]
++kernel_args = ["-v", "serial=0", "debug=0x14e", "cpus=1", "kt_fixed_zones=240", "native-ufs-root=1", "sheng-pmgr=2", "-apfs_shared_datavolume", "sheng-data-persist=0", "offline-mobile-graphics-load=1", "offline-legacy-register=1", "offline-legacy-gop=1", "offline-legacy-phase=4", "offline-legacy-unit-scale=3", "offline-legacy-pm=1", "offline-legacy-validate=1", "offline-legacy-transfer=1", "offline-legacy-cpu-present=1", "sheng-vsync=60"]
+ 
+ [payload.adt]
+ tool = "scripts/make-fairlady-adt.py"
+--- a/configs/fairlady_defconfig
++++ b/configs/fairlady_defconfig
+@@ -15,6 +15,7 @@
+ CONFIG_XNU_NATIVE_AES=y
+ CONFIG_XNU_NATIVE_RAM_BLOCK=y
+ CONFIG_XNU_NATIVE_WATCHDOG_COMPAT=y
++CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+ # CONFIG_XNU_NATIVE_ADRENO is not set
+ CONFIG_XNU_BOOT_PROGRESS=y
+ CONFIG_XNU_EARLY_BOOT_PROGRESS=y
+--- a/drivers/BootProgress/BootProgress.c
++++ b/drivers/BootProgress/BootProgress.c
+@@ -54,6 +54,10 @@
+ extern volatile uint32_t native_watchdog_compat_rejections __attribute__((weak));
+ extern volatile uint32_t native_watchdog_compat_boot_stage_writes __attribute__((weak));
+ extern volatile uint32_t native_watchdog_compat_boot_stage __attribute__((weak));
++extern volatile uint32_t native_legacy_stage __attribute__((weak));
++extern volatile uint32_t native_legacy_client_calls __attribute__((weak));
++extern volatile uint32_t native_legacy_transfer_calls __attribute__((weak));
++extern volatile int native_legacy_transfer_status __attribute__((weak));
+ extern unsigned long cs_native4k_full_blocks __attribute__((weak));
+ extern unsigned long cs_native4k_ready_blobs __attribute__((weak));
+ extern uint64_t native_init_cache_syscalls __attribute__((weak));
+@@ -83,6 +87,7 @@
+ static char stages[HISTORY][STAGE_BYTES], root_stage[STAGE_BYTES], root_detail[192];
+ static unsigned stage_count, panic_state, panic_limit, panic_clipped, panic_content_rows;
+ static unsigned console_pending;
++static unsigned scanout_owned;
+ #ifdef BOOT_PROGRESS_TEST
+ static unsigned test_barriers;
+ #endif
+@@ -311,7 +316,7 @@
+ void boot_progress_putc(char c)
+ {
+     uint64_t flags = irq_save();
+-    if (!busy && !panic_state) {
++    if (!busy && !panic_state && !scanout_owned) {
+         busy = 1;
+         putc_raw(c);
+         if (c == '\n' || ++console_pending >= 64) { barrier(); console_pending = 0; }
+@@ -326,8 +331,10 @@
+     if (!busy && !panic_state) {
+         busy = 1;
+         record_stage(s);
+-        if (column) putc_raw('\n');
+-        text_raw("[XNU] "); text_raw(s); putc_raw('\n'); barrier();
++        if (!scanout_owned) {
++            if (column) putc_raw('\n');
++            text_raw("[XNU] "); text_raw(s); putc_raw('\n'); barrier();
++        }
+         busy = 0;
+     }
+     irq_restore(flags);
+@@ -349,6 +356,7 @@
+             entry[n++] = ':'; entry[n++] = ' ';
+             copy_line(entry + n, STAGE_BYTES - n, root_detail);
+         }
++        if (scanout_owned) { busy = 0; irq_restore(flags); return; }
+         if (column) putc_raw('\n');
+         text_raw("[ROOT] "); text_raw(root_stage); text_raw(" value=0x"); hex_raw(value); putc_raw('\n');
+         if (root_detail[0]) { text_raw(root_detail); putc_raw('\n'); }
+@@ -502,6 +510,7 @@
+ 
+ static void panic_open(const char *title)
+ {
++    scanout_owned = 0;
+     panic_state = 1; busy = 1; panic_clipped = 0;
+     panic_limit = height / LINE - 2;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+@@ -531,7 +540,7 @@
+     if (panic_state) {
+         panic_footer("NESTED PANIC: first message preserved"); panic_halt(); return;
+     }
+-    panic_open("OnePlus 15T / XNU PANIC / RUN64");
++    panic_open("OnePlus 15T / XNU PANIC / RUN65");
+     value_raw("caller", caller);
+     unsigned message_row = row;
+     text_raw("MESSAGE (formatting...)\n"); barrier();
+@@ -552,6 +561,9 @@
+     process_exit_state_raw();
+     user_trap_state_raw();
+     watchdog_compat_state_raw();
++    if (&native_legacy_stage)
++        format_raw("DISPLAY stage=%u client=%u copy=%u status=%x\n", native_legacy_stage,
++                   native_legacy_client_calls, native_legacy_transfer_calls, (unsigned)native_legacy_transfer_status);
+     keybag_state_raw();
+     ram_data_state_raw();
+     memory_state_raw();
+@@ -575,7 +587,7 @@
+     handoff_memory_size = args->memSize;
+     early_boot_stage = 1;
+     panic_state = 0; stage_count = 0; root_sequence = 0; fault_valid = 0; panic_content_rows = 0;
+-    console_pending = 0;
++    console_pending = 0; scanout_owned = 0;
+     user_trap.valid = 0; user_trap.capturing = 0; user_trap.target = 0;
+     process_exit.valid = 0; user_exception.valid = 0;
+     watchdog_exit_pid = 0; watchdog_exit_status = 0;
+@@ -594,7 +606,7 @@
+     framebuffer_pa = framebuffer;
+     for (unsigned y = 0; y + LINE <= height; y += LINE) clear_line(y);
+     unsigned saved = row;
+-    row = 0; text_raw("OnePlus 15T / source XNU / RUN64"); row = saved; column = 0;
++    row = 0; text_raw("OnePlus 15T / source XNU / RUN65"); row = saved; column = 0;
+     boot_progress_stage("S1: XNU entry, MMU off");
+     value_raw("args PA", (uintptr_t)args);
+     value_raw("RAM PA", args->physBase);
+@@ -660,7 +672,7 @@
+ void early_boot_progress_fatal(boot_args *args, uint64_t esr, uint64_t elr, uint64_t far, uint64_t spsr, uint64_t stage)
+ {
+     early_boot_progress_init(args);
+-    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN64");
++    if (framebuffer) panic_open("OnePlus 15T / EARLY EXCEPTION / RUN65");
+     value_raw("last checkpoint", stage);
+     value_raw("ESR_EL1", esr); value_raw("ELR_EL1", elr);
+     value_raw("FAR_EL1", far); value_raw("SPSR_EL1", spsr);
+@@ -692,14 +704,17 @@
+     (void)unused0; (void)unused1;
+     if (panic_state) return;
+     uint64_t flags = irq_save();
+-    if (framebuffer && !busy) {
++    if (framebuffer && !busy && !scanout_owned) {
+         busy = 1;
+         unsigned saved_row = row, saved_column = column;
+         row = 1; column = 0; clear_line(LINE);
+         text_raw("alive ticks="); hex_raw(++poll_count);
+         text_raw(" available pages="); hex_raw(&memorystatus_available_pages ? memorystatus_available_pages : 0);
+         row = 2; column = 0; clear_line(2 * LINE);
+-        text_raw("owned bytes="); hex_raw(handoff_memory_size);
++        if (&native_legacy_stage)
++            format_raw("DISPLAY stage=%u clients=%u copies=%u status=%x", native_legacy_stage,
++                       native_legacy_client_calls, native_legacy_transfer_calls, (unsigned)native_legacy_transfer_status);
++        else { text_raw("owned bytes="); hex_raw(handoff_memory_size); }
+         row = saved_row; column = saved_column; barrier(); busy = 0;
+     }
+     irq_restore(flags);
+@@ -719,6 +734,22 @@
+ // Existing later-stage hooks stay observational; this profile has no userspace yet.
+ void boot_progress_irq(uint64_t pc, uint64_t psr, uint64_t sp) { (void)pc; (void)psr; (void)sp; }
+ void boot_progress_poll(void) {}
++int boot_progress_prepare_scanout(void)
++{
++    uint64_t flags = irq_save();
++    if (panic_state || busy || !framebuffer) { irq_restore(flags); return 0; }
++    scanout_owned = 1;
++    irq_restore(flags);
++    return 1;
++}
++
++void boot_progress_cancel_scanout(void)
++{
++    uint64_t flags = irq_save();
++    if (!panic_state) scanout_owned = 0;
++    irq_restore(flags);
++}
++
+ void boot_progress_user_breakpoint(void *state, unsigned esr)
+ {
+     if (panic_state || user_trap.capturing || !state) return;
+--- a/drivers/BootProgress/Test/console.c
++++ b/drivers/BootProgress/Test/console.c
+@@ -84,6 +84,8 @@
+ volatile uint32_t native_watchdog_compat_started, native_watchdog_compat_opens;
+ volatile uint32_t native_watchdog_compat_checks, native_watchdog_compat_closes, native_watchdog_compat_rejections;
+ volatile uint32_t native_watchdog_compat_boot_stage_writes, native_watchdog_compat_boot_stage;
++volatile uint32_t native_legacy_stage, native_legacy_client_calls, native_legacy_transfer_calls;
++volatile int native_legacy_transfer_status;
+ 
+ static void panic_for_test(const char *format, ...)
+ {
+--- /dev/null
++++ b/drivers/BootProgress/Test/display-handoff.c
+@@ -0,0 +1,52 @@
++#define main console_test_main
++#include "console.c"
++#undef main
++
++int main(void)
++{
++    enum { WIDTH = 1216, HEIGHT = 2640 };
++    size_t bytes = WIDTH * HEIGHT * sizeof(uint32_t);
++    uint32_t *pixels = calloc(1, bytes);
++    uint32_t *snapshot = malloc(bytes);
++    assert(pixels && snapshot);
++    boot_args args = {.memSize = 0x20000000,
++        .Video = {(uintptr_t)pixels, 1, WIDTH * 4, WIDTH, HEIGHT, 32}};
++    early_boot_progress_init(&args);
++    busy = 1;
++    assert(!boot_progress_prepare_scanout() && !scanout_owned);
++    busy = 0;
++    assert(boot_progress_prepare_scanout() && scanout_owned && framebuffer);
++    unsigned initial_barriers = test_barriers;
++    unsigned initial_poll = (unsigned)poll_count;
++    for (unsigned index = 0; index < WIDTH * HEIGHT; index++) pixels[index] = 0xffab1234;
++    memcpy(snapshot, pixels, bytes);
++    boot_progress_putc('X');
++    boot_progress_stage("stage remains available in RAM");
++    boot_progress_root("root remains available in RAM", NULL, 1);
++    boot_progress_process_stage(77, "backboardd", "exec process signature accepted");
++    poll(NULL, NULL);
++    assert(!memcmp(snapshot, pixels, bytes));
++    assert(test_barriers == initial_barriers && poll_count == initial_poll);
++    assert(!strcmp(root_stage, "root remains available in RAM"));
++    assert(!strcmp(stages[(stage_count - 1) % HISTORY], "backboardd[77]: exec process signature accepted"));
++    boot_progress_cancel_scanout();
++    assert(!scanout_owned);
++    boot_progress_stage("copy failure returns console ownership");
++    assert(memcmp(snapshot, pixels, bytes));
++    assert(boot_progress_prepare_scanout());
++    panic_for_test("display panic %u", 65U);
++    assert(panic_state && !scanout_owned && !panic_clipped);
++    assert(!strcmp(boot_progress_panic_text, "display panic 65"));
++    assert(pixels[0] == 0xffff4040);
++    assert(!boot_progress_prepare_scanout());
++    memcpy(snapshot, pixels, bytes);
++    boot_progress_putc('X'); poll(NULL, NULL); boot_progress_stage("late");
++    assert(!memcmp(snapshot, pixels, bytes));
++    early_boot_progress_init(&args);
++    assert(!scanout_owned);
++    early_boot_progress_suspend();
++    assert(!boot_progress_prepare_scanout());
++    free(snapshot); free(pixels);
++    puts("PASS: first-frame ownership, silent console/heartbeat, retained RAM progress, failure return and panic takeover");
++    return 0;
++}
+--- a/drivers/BootProgress/Test/panic-layout.c
++++ b/drivers/BootProgress/Test/panic-layout.c
+@@ -77,6 +77,8 @@
+         boot_progress_ux_exception(108, "watchdogd", 6, 5, 1, 0x1012d482c);
+         native_watchdog_compat_started = 1; native_watchdog_compat_opens = 3;
+         native_watchdog_compat_checks = 0; native_watchdog_compat_closes = 2;
++        native_legacy_stage = 10; native_legacy_client_calls = 3;
++        native_legacy_transfer_calls = 7; native_legacy_transfer_status = 0;
+         native_owner_data_stage = 4; native_owner_data_status = 0; native_owner_data_readonly = 0;
+         native_owner_data_directories = 32; native_ram_block_ready = 1;
+         native_ram_block_writes = 113; mem_size = 0x20000000;
+@@ -86,15 +88,16 @@
+         assert(!panic_clipped && panic_content_rows > 0 && panic_content_rows <= 30);
+         char screen[16384];
+         read_screen(screen, sizeof(screen));
+-        assert(strstr(screen, "XNU PANIC / RUN64"));
++        assert(strstr(screen, "XNU PANIC / RUN65"));
+         assert(strstr(screen, "PC=10036d82c LR=10036d82c"));
+         assert(strstr(screen, "FIRST BRK watchdogd[50]"));
+         assert(strstr(screen, "EXIT watchdogd[108]"));
+         assert(strstr(screen, "RAM Data stage=4 status=0 RO=0 ready=1"));
+         assert(strstr(screen, "WD svc=1 open=3 check=0 close=2 reject=0"));
++        assert(strstr(screen, "DISPLAY stage=10 client=3 copy=7 status=0"));
+         assert(strstr(screen, "last: watchdogd[50]: exec load_machfile enter"));
+         const char *removed[] = {"CRITICAL HOOK", "EXIT HOOK", "INIT CACHE", "DISCOVERY", "KEYBAGD",
+-            "EPHEMERAL", "RECENT STAGES", "SP=", "x16=", "copy=", "old cache"};
++            "EPHEMERAL", "RECENT STAGES", "SP=", "x16=", "x0 text (best effort)", "old cache"};
+         for (unsigned index = 0; index < sizeof(removed) / sizeof(removed[0]); index++)
+             assert(!strstr(screen, removed[index]));
+         printf("%ux%u: %u/%u rows\n%s", screen_width, screen_height, panic_content_rows,
+--- /dev/null
++++ b/drivers/Display/FairladyDisplay.cpp
+@@ -0,0 +1,211 @@
++#include <IOKit/IOPlatformExpert.h>
++#include <IOKit/IODeviceMemory.h>
++#include <IOKit/IODeviceTreeSupport.h>
++#include <IOKit/IOUserClient.h>
++#include <IOKit/IOLib.h>
++#include <libkern/c++/OSData.h>
++#include <libkern/c++/OSSymbol.h>
++#include <mach/kmod.h>
++#include <pexpert/pexpert.h>
++
++extern "C" {
++extern kmod_info_t g_kernel_kmod_info;
++void fairlady_display_static_init(void) __asm__("__GLOBAL__sub_I_NativeLegacyDisplay.cpp");
++IOService *native_legacy_display_allocate(void);
++kern_return_t OSKextLoadKextWithIdentifier(const char *);
++int boot_progress_prepare_scanout(void);
++void boot_progress_cancel_scanout(void);
++void boot_progress_stage(const char *);
++volatile uint32_t native_legacy_stage;
++volatile int native_legacy_meta_status = -1;
++volatile int native_legacy_surface_status = -1;
++volatile uint32_t native_legacy_start_result;
++volatile uint32_t native_legacy_client_calls;
++volatile int native_legacy_client_status = -1;
++volatile uint32_t native_legacy_swap_validation_calls;
++volatile uint32_t native_legacy_swap_validation_reason;
++volatile uint32_t native_legacy_transfer_calls;
++volatile int native_legacy_transfer_status = -1;
++volatile uint64_t native_legacy_transfer_bytes;
++volatile uint32_t native_legacy_retirement_calls;
++volatile uint32_t native_legacy_guard_slot;
++volatile uint64_t native_legacy_vsync_events[6];
++volatile uint32_t native_legacy_vsync_hz;
++volatile uint32_t native_legacy_gop_width, native_legacy_gop_height;
++volatile uint64_t native_legacy_frame_pixels;
++}
++
++static IOService *pendingDisplay;
++static IOService *activeDisplay;
++
++extern "C" void native_legacy_display_probe(void)
++{
++    if (native_legacy_stage) return;
++    native_legacy_stage = 1;
++    const OSSymbol *parentName = OSSymbol::withCString("IOMobileFramebufferLegacy");
++    const OSMetaClass *parent = parentName ? OSMetaClass::getMetaClassWithName(parentName) : nullptr;
++    OSSafeReleaseNULL(parentName);
++    if (!parent || parent->getClassSize() != 0x18a0) {
++        boot_progress_stage("DISPLAY: original Legacy ABI unavailable");
++        return;
++    }
++    void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
++    if (!handle) return;
++    fairlady_display_static_init();
++    native_legacy_meta_status = OSMetaClass::postModLoad(handle);
++    if (native_legacy_meta_status) return;
++    native_legacy_stage = 2;
++    PE_Video video = {};
++    if (PE_current_console(&video) || !video.v_baseAddr || !video.v_width ||
++        !video.v_height || video.v_depth != 32 || video.v_rotate ||
++        video.v_width > 16384 || video.v_height > 16384 ||
++        video.v_rowBytes < video.v_width * 4 || video.v_rowBytes > UINT64_MAX / video.v_height ||
++        video.v_rowBytes * video.v_height > 64 * 1024 * 1024) return;
++    IOService *display = native_legacy_display_allocate();
++    if (!display) return;
++    native_legacy_stage = 3;
++    if (!display->init()) { display->release(); return; }
++    pendingDisplay = display;
++}
++
++extern "C" void native_legacy_display_late_probe(void)
++{
++    IOService *display = pendingDisplay;
++    pendingDisplay = nullptr;
++    if (!display || activeDisplay) return;
++    native_legacy_surface_status = OSKextLoadKextWithIdentifier("com.apple.iokit.IOSurface");
++    OSDictionary *matching = IOService::serviceMatching("IOSurfaceRoot");
++    IOService *surface = matching && native_legacy_surface_status == KERN_SUCCESS
++        ? IOService::waitForMatchingService(matching, 5000000000ULL) : nullptr;
++    OSSafeReleaseNULL(matching);
++    bool surfaceReady = native_legacy_surface_status == KERN_SUCCESS && surface;
++    OSSafeReleaseNULL(surface);
++    if (!surfaceReady) {
++        boot_progress_stage("DISPLAY: IOSurfaceRoot unavailable");
++        display->release();
++        return;
++    }
++    PE_Video video = {};
++    if (PE_current_console(&video) || !video.v_baseAddr || !video.v_height ||
++        !video.v_rowBytes || video.v_rowBytes > UINT64_MAX / video.v_height) {
++        display->release();
++        return;
++    }
++    native_legacy_stage = 4;
++    IOService *parent = IOService::getResourceService();
++    IOPlatformDevice *nub = new IOPlatformDevice;
++    IODeviceMemory *memory = IODeviceMemory::withRange(video.v_baseAddr, video.v_rowBytes * video.v_height);
++    OSArray *ranges = OSArray::withCapacity(1);
++    IORegistryEntry *treeParent = IORegistryEntry::fromPath("/arm-io", gIODTPlane);
++    bool nubAttached = false, nubStarted = false, treeAttached = false, attached = false, started = false;
++    if (parent && nub && memory && ranges && treeParent && nub->init()) {
++        ranges->setObject(memory);
++        nub->setDeviceMemory(ranges);
++        nub->setName("NativeGOPFramebuffer");
++        nubAttached = nub->attach(parent);
++        if (nubAttached) nubStarted = nub->start(parent);
++        const char type[] = "display-subsystem";
++        OSData *data = OSData::withBytes(type, sizeof(type));
++        if (nubStarted && data && nub->setProperty("device_type", data)) {
++            nub->setName("gop-display", gIODTPlane);
++            treeAttached = nub->attachToParent(treeParent, gIODTPlane);
++        }
++        OSSafeReleaseNULL(data);
++        SInt32 score = 0;
++        if (treeAttached && display->probe(nub, &score) == display) attached = display->attach(nub);
++        if (attached) {
++            native_legacy_stage = 5;
++            started = display->start(nub);
++            native_legacy_start_result = started;
++        }
++    }
++    OSSafeReleaseNULL(ranges);
++    OSSafeReleaseNULL(memory);
++    if (started) {
++        activeDisplay = display;
++        native_legacy_stage = 10;
++        boot_progress_stage("DISPLAY: GOP MobileFramebuffer published");
++    } else {
++        native_legacy_stage = 6;
++        if (attached) display->detach(nub);
++        if (treeAttached) nub->detachFromParent(treeParent, gIODTPlane);
++        if (nubStarted) nub->stop(parent);
++        if (nubAttached) nub->detach(parent);
++        OSSafeReleaseNULL(nub);
++        display->release();
++        boot_progress_stage("DISPLAY: GOP MobileFramebuffer start failed");
++    }
++    OSSafeReleaseNULL(treeParent);
++}
++
++extern "C" bool native_legacy_gop_mapping_observed(IOService *, IOMemoryMap *mapping,
++                                                   uint32_t width, uint32_t height)
++{
++    PE_Video video = {};
++    if (!width || !height || !mapping || PE_current_console(&video) || mapping->getPhysicalAddress() != video.v_baseAddr ||
++        video.v_rowBytes > UINT64_MAX / height || mapping->getLength() != video.v_rowBytes * height ||
++        width != video.v_width || height != video.v_height || video.v_rotate) return false;
++    IORegistryEntry *chosen = IORegistryEntry::fromPath("/chosen", gIODTPlane);
++    if (!chosen) return false;
++    const uint32_t scale = 3, rotation = 0;
++    OSData *scaleData = OSData::withBytes(&scale, sizeof(scale));
++    OSData *rotationData = OSData::withBytes(&rotation, sizeof(rotation));
++    bool result = scaleData && rotationData && chosen->setProperty("display-scale", scaleData) &&
++        chosen->setProperty("display-rotation", rotationData);
++    OSSafeReleaseNULL(scaleData);
++    OSSafeReleaseNULL(rotationData);
++    chosen->release();
++    if (result) { native_legacy_gop_width = width; native_legacy_gop_height = height; }
++    return result;
++}
++
++extern "C" __attribute__((noreturn)) void native_legacy_backend_guard(unsigned slot, void *, void *caller)
++{
++    native_legacy_guard_slot = slot;
++    panic("DISPLAY leaf=%u caller=%llx stage=%u client=%u/%x swap=%u/%u copy=%x retire=%u",
++          slot, (unsigned long long)(uintptr_t)caller, native_legacy_stage,
++          native_legacy_client_calls, (unsigned)native_legacy_client_status,
++          native_legacy_swap_validation_calls, native_legacy_swap_validation_reason,
++          (unsigned)native_legacy_transfer_status, native_legacy_retirement_calls);
++}
++
++extern "C" bool native_legacy_prepare_scanout(void)
++{
++    for (unsigned attempt = 0; attempt < 100; attempt++) {
++        if (boot_progress_prepare_scanout()) return true;
++        IOSleep(1);
++    }
++    return false;
++}
++
++extern "C" void native_legacy_transfer_observed(IOReturn status, const void *, uint64_t bytes)
++{
++    native_legacy_transfer_calls = native_legacy_transfer_calls + 1;
++    native_legacy_transfer_status = status;
++    native_legacy_transfer_bytes = bytes;
++    if (status != kIOReturnSuccess) boot_progress_cancel_scanout();
++}
++
++extern "C" void native_legacy_client_enter(task_t, uint32_t) { native_legacy_client_calls = native_legacy_client_calls + 1; }
++extern "C" void native_legacy_client_observed(IOReturn status, IOUserClient *) { native_legacy_client_status = status; }
++extern "C" void native_legacy_swap_validation_observed(bool, unsigned reason, const void *, const void *)
++{
++    native_legacy_swap_validation_calls = native_legacy_swap_validation_calls + 1;
++    native_legacy_swap_validation_reason = reason;
++}
++extern "C" void native_legacy_retirement_observed(IOService *) { native_legacy_retirement_calls = native_legacy_retirement_calls + 1; }
++extern "C" void native_legacy_vsync_observed(unsigned event, unsigned hz)
++{
++    if (event < 6) native_legacy_vsync_events[event] = native_legacy_vsync_events[event] + 1;
++    native_legacy_vsync_hz = hz;
++}
++extern "C" void native_legacy_frame_observed(unsigned, uint64_t count, uint64_t, uint64_t, uint64_t, uint64_t)
++{ native_legacy_frame_pixels = count; }
++extern "C" void native_legacy_frame_colors_observed(const uint32_t *, const uint64_t *, uint64_t) {}
++extern "C" void native_legacy_surface_rejected(uint64_t, uint64_t, uint32_t, uint32_t, uint64_t, uint64_t, uint64_t) {}
++extern "C" void native_legacy_copy_timing_observed(uint64_t, uint64_t) {}
++extern "C" void native_legacy_swap_stage(unsigned) {}
++extern "C" void native_legacy_registration_observed(IOService *) {}
++extern "C" void native_legacy_pm_observed(unsigned, IOReturn, unsigned long) {}
++extern "C" bool native_legacy_gpu_offer(void *, IOMemoryDescriptor *, uint64_t, uint32_t, uint32_t) { return false; }
++extern "C" void native_legacy_gpu_fallback_observed(int) {}
+--- /dev/null
++++ b/drivers/Display/LICENSE.upstream
+@@ -0,0 +1,51 @@
++Copyright (c) 2026, ArmVirtPlatform contributors. All rights reserved.
++
++SPDX-License-Identifier: BSD-2-Clause-Patent
++
++Redistribution and use in source and binary forms, with or without
++modification, are permitted provided that the following conditions are met:
++
++1. Redistributions of source code must retain the above copyright notice,
++   this list of conditions and the following disclaimer.
++
++2. Redistributions in binary form must reproduce the above copyright notice,
++   this list of conditions and the following disclaimer in the documentation
++   and/or other materials provided with the distribution.
++
++Subject to the terms and conditions of this license, each copyright holder
++and contributor hereby grants to those receiving rights under this license
++a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++(except for failure to satisfy the conditions of this license) patent
++license to make, have made, use, offer to sell, sell, import, and otherwise
++transfer this software, where such license applies only to those patent
++claims, already acquired or hereafter acquired, licensable by such copyright
++holder or contributor that are necessarily infringed by:
++
++(a) their Contribution(s) (the licensed copyrights of copyright holders and
++    non-copyrightable additions of contributors, in source or binary form)
++    alone; or
++
++(b) combination of their Contribution(s) with the work of authorship to
++    which such Contribution(s) was added by such copyright holder or
++    contributor, if, at the time the Contribution is added, such addition
++    causes such combination to be necessarily infringed. The patent license
++    shall not apply to any other combinations which include the
++    Contribution.
++
++Except as expressly stated above, no rights or licenses from any copyright
++holder or contributor is granted under this license, whether expressly, by
++implication, estoppel or otherwise.
++
++DISCLAIMER
++
++THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE
++LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++POSSIBILITY OF SUCH DAMAGE.
+--- /dev/null
++++ b/drivers/Display/LegacyABI.template.h
+@@ -0,0 +1,43 @@
++#pragma once
++#include <IOKit/IOService.h>
++#include <libkern/libkern.h>
++struct OriginalLegacySwapRequest;
++class IOMobileFramebufferLegacy : public IOService {
++ OSDeclareAbstractStructors(IOMobileFramebufferLegacy)
++ unsigned char originalPrivate[0x18a0-sizeof(IOService)];
++public:
++ void installBootDimensions(uint32_t width,uint32_t height) {
++  *reinterpret_cast<uint32_t *>(reinterpret_cast<unsigned char *>(this)+5808)=width;
++  *reinterpret_cast<uint32_t *>(reinterpret_cast<unsigned char *>(this)+5812)=height;
++ }
++ const OriginalLegacySwapRequest *pendingSwapRequest() const {
++  const OriginalLegacySwapRequest *request=nullptr;
++  memcpy(&request,reinterpret_cast<const unsigned char *>(this)+5480,sizeof(request));return request;
++ }
++ bool activateOnlyPendingSwap(const OriginalLegacySwapRequest *request) {
++  auto self=reinterpret_cast<unsigned char *>(this);
++  auto bytes=reinterpret_cast<const unsigned char *>(request);
++  const void *current=nullptr,*head=nullptr,*tail=nullptr,*next=nullptr,*previous=nullptr;
++  memcpy(&current,self+5472,8);memcpy(&head,self+5480,8);memcpy(&tail,self+5488,8);
++  if(!request || current || head!=request)return false;
++  memcpy(&next,bytes+2960,8);memcpy(&previous,bytes+2968,8);
++  if(previous!=self+5480)return false;
++  if(next) {
++   const void *link=self+5480;
++   memcpy(const_cast<unsigned char *>(reinterpret_cast<const unsigned char *>(next))+2968,&link,8);
++  } else if(tail!=bytes+2960)return false;
++  memcpy(self+5472,&request,8);
++  if(next) {memcpy(self+5480,&next,8);}
++  else {const void *empty=nullptr,*emptyTail=self+5480;memcpy(self+5480,&empty,8);memcpy(self+5488,&emptyTail,8);}
++  return true;
++ }
++ void free() override;
++ bool init(OSDictionary *properties=nullptr) override;
++ IOReturn setProperties(OSObject *) override;
++ void systemWillShutdown(IOOptionBits) override;
++ IOService *probe(IOService *,SInt32 *) override;
++ bool start(IOService *) override;
++ void stop(IOService *) override;
++ IOWorkLoop *getWorkLoop() const override;
++ IOReturn newUserClient(task_t,void *,UInt32,IOUserClient **) override;
++ IOReturn setPowerState(unsigned long,IOService *) override;
+--- /dev/null
++++ b/drivers/Display/README.md
+@@ -0,0 +1,45 @@
++# fairlady display integration
++
++This board adapter connects the existing firmware GOP scanout to the upstream
++`GopFramebuffer/NativeLegacyDisplay.cpp` CPU presentation backend. The original
++21H461 IOMobileGraphicsFamily and IOSurface implementations remain unchanged.
++The device keeps its SM8850 firmware display configuration and framebuffer.
++
++`scripts/build-fairlady-display.py` checks the exact original executable hash,
++constructor ancestry, 358 virtual slots, nine abstract leaves, compiled overrides,
++IOSurface getters and selected original callsites before creating the archive.
++`LegacyABI.template.h` derives from the sheng builder's opaque Legacy declaration;
++the rest of its virtual declarations are generated from the audited layout.
++The adapter also checks the original metaclass size at runtime before allocation.
++These checks do not establish complete ABI or hardware qualification.
++
++The source references used for this port are:
++
++- `UniXNU/GopFramebuffer`: `cf3b42979a9c44219e7bb149543e6fc3388b58ed`.
++- `UniXNU/UniXNU-sheng`: `08cde20edc3254ed6f7df8d0f5384fb887786e8f`,
++  `scripts/build-gop-legacy-display.py` and the display lifecycle in `package/LegacyDisplayProbe.cpp`.
++- `ShueiTsuki/data-a-live`: `81b71b1bfc7fdbfdd4c33cdc0e79f65f0c438177`,
++  a same-SoC display/GPU reference. Its independent surface replacement is not used here.
++
++`LICENSE.upstream` preserves the upstream BSD-2-Clause-Patent terms for the
++reused declarations and implementation. The adapter omits sheng peripherals,
++board register writes and original user-client vtable interposition.
++
++The original families load normally. The owned Legacy subclass initializer runs
++after its original parent is available. After IOBSD publication, the adapter waits
++up to five seconds for IOSurfaceRoot, attaches the actual GOP memory resource
++under `/arm-io`, and starts the display. Runtime scale is three scanout pixels per
++logical point. A work-loop timer provides requested 60 Hz notifications; this is
++not a measured panel vblank rate. No GPU acceleration or panel brightness control
++is provided by this adapter.
++
++The first transfer claims framebuffer ownership from BootProgress. Normal logs
++and heartbeat then stop drawing, while bounded RAM observations continue. A failed
++copy returns console ownership; panic takes it back and freezes diagnostics.
++The original swap lifecycle retains IOSurface ownership and retires accepted CPU
++copies through the unchanged original completion path.
++
++Build with `CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y`, the board archive recipe and
++`XNU_DISPLAY_REFERENCE` pointing to the matching display-reference prelink.
++The reference and final prelinks must contain IOMobileGraphicsFamily and IOSurface.
++See `docs/run65-gop-display.md` for the image, arguments and required hardware evidence.
+--- /dev/null
++++ b/scripts/build-fairlady-display.py
+@@ -0,0 +1,241 @@
++#!/usr/bin/env python3
++"""Build the upstream GOP backend against the exact original display ABI."""
++import hashlib
++import json
++import os
++from pathlib import Path
++import struct
++import subprocess
++import sys
++
++
++ROOT = Path(__file__).resolve().parents[1]
++OUTPUT = ROOT / 'build/native-legacy-display'
++sys.path.insert(0, str(ROOT / 'kits/XnuPrelink'))
++from native_prelink import macho, backed_offset, exports
++
++
++def require(value, message):
++    if not value:
++        raise SystemExit(message)
++
++
++def digest(path):
++    return hashlib.sha256(path.read_bytes()).hexdigest()
++
++
++def run(command, **kwargs):
++    return subprocess.check_output([str(value) for value in command], **kwargs)
++
++
++def object_symbols(raw, metadata):
++    command = next(offset for kind, offset, _ in metadata['commands'] if kind == 2)
++    symbols, count, strings, _ = struct.unpack_from('<4I', raw, command + 8)
++    result = []
++    for index in range(count):
++        name, kind, _, _, address = struct.unpack_from('<IBBHQ', raw, symbols + index * 16)
++        start = strings + name
++        result.append((raw[start:raw.index(0, start)].decode(), address, kind))
++    return result
++
++
++def main():
++    OUTPUT.mkdir(parents=True, exist_ok=True)
++    reference = Path(os.environ['XNU_DISPLAY_REFERENCE'])
++    raw = reference.read_bytes()
++    metadata = macho(raw)
++    plan = json.loads(reference.with_suffix('.json').read_text())
++    require(digest(reference) == plan['candidate_sha256'], 'Display reference hash mismatch')
++    require(plan['original_executable_sha256']['com.apple.iokit.IOMobileGraphicsFamily'] ==
++            '2e044ee68c1650397e1435234ca6459206262e4c7ed709cb7131c6f664f9bd9b',
++            'Unqualified MobileGraphics executable')
++
++    def read(address, size):
++        offset = backed_offset(metadata['segments'], address, size, len(raw))
++        return raw[offset:offset + size]
++
++    for family in ('com.apple.iokit.IOMobileGraphicsFamily', 'com.apple.iokit.IOSurface'):
++        extent = next(entry for entry in plan['extents']
++                      if entry['module'] == family and entry['segment'] == '__TEXT_EXEC')
++        require(hashlib.sha256(read(extent['va'], extent['size'])).hexdigest() ==
++                plan['original_executable_sha256'][family], 'Original executable changed: ' + family)
++    names = {name: address for address, group in exports(raw, metadata).items() for name in group}
++
++    def vptr(address):
++        first, second, third = struct.unpack('<3I', read(address, 12))
++        require(first & 0x9f00001f == 0x90000008 and second & 0xffc003ff == 0x91000108 and
++                third == 0x91004108, 'Original constructor vptr shape changed')
++        immediate = ((first >> 5) & 0x7ffff) * 4 + ((first >> 29) & 3)
++        if immediate & (1 << 20):
++            immediate -= 1 << 21
++        return (address & ~4095) + (immediate << 12) + ((second >> 10) & 4095) + 16
++
++    def branch(address):
++        instruction, = struct.unpack('<I', read(address, 4))
++        require(instruction & 0xfc000000 == 0x94000000, 'Expected original direct call')
++        immediate = instruction & 0x3ffffff
++        return address + 4 * (immediate - (1 << 26) if immediate & (1 << 25) else immediate)
++
++    base_pointer = vptr(0xfffffff00577b324)
++    service_pointer = vptr(0xfffffff00577b51c)
++    legacy_pointer = vptr(0xfffffff0057865d8)
++    base = struct.unpack('<262Q', read(base_pointer, 262 * 8))
++    service = struct.unpack('<262Q', read(service_pointer, 262 * 8))
++    legacy = struct.unpack('<358Q', read(legacy_pointer, 358 * 8))
++    require(branch(0xfffffff0057865fc) == 0xfffffff00577b510 and
++            branch(0xfffffff00577b540) == 0xfffffff00577b318 and
++            branch(0xfffffff005786630) == 0xfffffff00577b55c, 'Original constructor ancestry mismatch')
++    require([index for index, pair in enumerate(zip(base, service)) if pair[0] != pair[1]] == [0, 1, 7],
++            'Service operation layout changed')
++    require(all(legacy) and read(legacy_pointer + 358 * 8, 24) == bytes(24), 'Legacy vtable extent changed')
++    pure = [index for index, address in enumerate(legacy) if address == names['___cxa_pure_virtual']]
++    require(pure == [211, 213, 245, 246, 306, 307, 337, 338, 345], 'Legacy abstract slots changed')
++    require(base[141] == names['__ZN9IOService13newUserClientEP4taskPvjPP12IOUserClient'],
++            'newUserClient ABI mismatch')
++
++    header = (ROOT / 'drivers/Display/LegacyABI.template.h').read_text()
++    declarations = {
++        184: 'bool isMainDisplay()', 188: 'IOReturn getDotPitch(uint32_t *)',
++        213: 'IOReturn supportedFrameInfo(uint32_t,uint32_t *,char *,uint32_t *)=0',
++        249: 'void getDisplayDimensions(uint32_t *,uint32_t *)', 288: 'bool startHardware()',
++        290: 'void kickSwapQueue()', 295: 'void completeCurrentSwap()',
++        296: 'bool validateSwap(const OriginalLegacySwapRequest *)',
++        301: 'bool getRefreshAttributes(uint64_t *,bool)',
++        337: 'IOReturn collectCompletionReports(uint32_t,void *,uint32_t *,uint32_t)=0',
++    }
++    for slot in range(168, 358):
++        if slot in declarations:
++            declaration = declarations[slot]
++        elif slot in pure:
++            declaration = f'__attribute__((noreturn)) void opaque{slot}()=0'
++        else:
++            declaration = f'__attribute__((deprecated("Unclassified ABI"))) void opaque{slot}()'
++        header += ' virtual ' + declaration + ';\n'
++    header += '};\nstatic_assert(sizeof(IOMobileFramebufferLegacy)==0x18a0);\n'
++    (OUTPUT / 'OriginalLegacyFramebufferABI.h').write_text(header)
++    print(run(['python3', ROOT / 'scripts/build-arm-driver.py', 'NativeLegacyDisplay'], text=True), end='')
++    object_path = OUTPUT / 'NativeLegacyDisplay.o'
++    object_raw = object_path.read_bytes()
++    object_metadata = macho(object_raw)
++    symbols = object_symbols(object_raw, object_metadata)
++    table = next(address for name, address, _ in symbols if name == '__ZTV19NativeLegacyDisplay')
++    relocations = {}
++    for segment in object_metadata['segments']:
++        for section in segment['sections']:
++            if section['va'] <= table < section['va'] + section['size']:
++                offset, count = struct.unpack_from('<2I', object_raw, section['command_offset'] + 56)
++                for index in range(count):
++                    site, bits = struct.unpack_from('<2I', object_raw, offset + index * 8)
++                    if bits >> 27 & 1 and bits >> 28 == 0 and bits >> 25 & 3 == 3:
++                        relocations[section['va'] + site] = symbols[bits & 0xffffff][0]
++    compiled = [relocations.get(table + 16 + slot * 8) for slot in range(358)]
++    require(all(compiled) and table + 16 + 358 * 8 not in relocations, 'Compiled vtable extent mismatch')
++    bindings = {
++        '__ZN25IOMobileFramebufferLegacyC2EPK11OSMetaClass': 0xfffffff0057865cc,
++        '__ZN25IOMobileFramebufferLegacyD2Ev': 0xfffffff005786618,
++        '__ZN25IOMobileFramebufferLegacy10gMetaClassE': 0xfffffff006b35940,
++        '__ZTV25IOMobileFramebufferLegacy': legacy_pointer - 16,
++    }
++    owned = []
++    for slot, name in enumerate(compiled):
++        if name.startswith(('__ZN19NativeLegacyDisplay', '__ZNK19NativeLegacyDisplay')):
++            owned.append(slot)
++        elif '25IOMobileFramebufferLegacy' in name:
++            require(slot not in pure, 'Original abstract target imported')
++            bindings[name] = legacy[slot]
++        else:
++            require(slot < 168 and names.get(name) == legacy[slot], 'Native inherited slot mismatch')
++    require(owned == sorted([0, 1, 7, 14, 84, 86, 87, 141, 155, 184, 188, 288, 290, 296, 301] + pure),
++            'Upstream owned method set changed')
++    undefined = {name for name, _, kind in symbols if kind == 1 and 'IOMobileFramebufferLegacy' in name}
++    require(undefined == set(bindings), 'Original class imports mismatch')
++    for name, address, field, wide in (
++            ('descriptor', 0xfffffff004b9ead0, 48, True), ('width', 0xfffffff004b9ebbc, 88, True),
++            ('height', 0xfffffff004b9ebc4, 96, True), ('stride', 0xfffffff004b9ebd4, 104, True),
++            ('allocation', 0xfffffff004b9ebfc, 144, True), ('format', 0xfffffff004b9ebac, 128, False),
++            ('planes', 0xfffffff004b9ebf4, 152, False)):
++        expected = (0xf9400000 if wide else 0xb9400000) | ((field // (8 if wide else 4)) << 10)
++        require(read(address, 8) == struct.pack('<2I', expected, 0xd65f03c0), 'IOSurface getter mismatch: ' + name)
++        bindings['_native_legacy_surface_' + name] = address
++    checks = {
++        0xfffffff005796720: 'ff0302d1fd7b07a9fdc30191a0831ff8',
++        0xfffffff005796830: '08ed4af9', 0xfffffff00579685c: 'e2230091c3008052240080521684ff97',
++        0xfffffff005795fbc: '0ab182d2', 0xfffffff00579ea68: '888888d28888a0f2',
++        0xfffffff00579ec54: '08b544f9', 0xfffffff005787ef8: '080040f9088144f900013fd6e0000037',
++        0xfffffff005795b98: 'e00740f9280080520101001272d3ff97',
++        0xfffffff00578aa7c: '080040f9084545f9030080d2e20303aa0400805200013fd6',
++        0xfffffff005777e9c: '080040f908e142f900013fd6c0000036',
++    }
++    for address, expected in checks.items():
++        require(read(address, len(expected) // 2).hex() == expected, f'Original ABI callsite mismatch: {address:#x}')
++    require(legacy[301] == 0xfffffff00579ea5c and legacy[295] == 0xfffffff005795b88,
++            'Refresh/completion dispatch mismatch')
++    getter = legacy[249]
++    for offset, field in ((0x30, 5808), (0x58, 5812)):
++        require(struct.unpack('<I', read(getter + offset, 4))[0] ==
++                0xb9400000 | ((field // 4) << 10) | (8 << 5) | 8, 'Display dimensions layout mismatch')
++    require(read(0xfffffff00579ebb8, 16).hex() == 'ff0302d1fd7b07a9fdc30191a0031ff8' and
++            read(0xfffffff00579ed54, 16).hex() == '086540f90173ff90218c0c9100013fd6',
++            'Refresh publisher mismatch')
++    bindings['_native_legacy_vsync_notify'] = 0xfffffff005796720
++    bindings['_native_legacy_set_refresh_properties'] = 0xfffffff00579ebb8
++    assembly = OUTPUT / 'original-bindings.S'
++    assembly.write_text(''.join(f'.globl {name}\n.set {name}, {address:#x}\n'
++                                for name, address in sorted(bindings.items())))
++    run(['xcrun', 'clang', '-target', 'arm64-apple-ios17.0', '-c', assembly,
++         '-o', OUTPUT / 'original-bindings.o'])
++    late = OUTPUT / 'NativeLegacyDisplay.late.o'
++    run(['/usr/bin/llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
++         '--globalize-symbol=__GLOBAL__sub_I_NativeLegacyDisplay.cpp', object_path, late])
++
++    def code(blob):
++        section = next(section for segment in macho(blob)['segments'] for section in segment['sections']
++                       if section['name'] == '__text')
++        return blob[section['fileoff']:section['fileoff'] + section['size']]
++
++    require(code(object_raw) == code(late.read_bytes()), 'Owned code changed while staging late initializer')
++    record = json.loads((ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json')
++                        .read_text().strip().rstrip(','))
++    source = ROOT / 'drivers/Display/FairladyDisplay.cpp'
++    command = []
++    arguments = record['arguments']
++    index = 0
++    while index < len(arguments):
++        argument = arguments[index]
++        if argument == record['file']:
++            command.append(str(source))
++        elif argument == '-o':
++            command.extend(['-o', str(OUTPUT / 'FairladyDisplay.o')])
++            index += 1
++        elif argument == '-Xclang' and arguments[index + 1].startswith('-W'):
++            index += 1
++        elif not argument.startswith('-W'):
++            command.append(argument)
++        index += 1
++    command += ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-unnecessary-virtual-specifier',
++                '-Wno-c99-designator', '-Wno-reorder-init-list', '-Wno-deprecated-enum-enum-conversion',
++                '-I', str(ROOT / '.cache/xnu-work/osfmk')]
++    (OUTPUT / 'fairlady-compile-command.json').write_text(json.dumps(command, indent=2) + '\n')
++    run(command, cwd=record['directory'])
++    archive = OUTPUT / 'libNativeLegacyDisplay.late.a'
++    archive.unlink(missing_ok=True)
++    run(['xcrun', 'ar', 'rcs', archive, late, OUTPUT / 'original-bindings.o', OUTPUT / 'FairladyDisplay.o'])
++    sources = [ROOT / name for name in ('drivers/Display/LegacyABI.template.h',
++               'drivers/Display/FairladyDisplay.cpp', 'drivers/GopFramebuffer/NativeLegacyDisplay.cpp',
++               'drivers/GopFramebuffer/NativeLegacyRequest.h', 'scripts/build-fairlady-display.py')]
++    report = {
++        'archive_sha256': digest(archive), 'source_sha256': {str(path.relative_to(ROOT)): digest(path) for path in sources},
++        'reference_sha256': digest(reference), 'original_sha256': plan['original_sha256'],
++        'original_family_text_sha256': plan['original_executable_sha256']['com.apple.iokit.IOMobileGraphicsFamily'],
++        'bindings': {name: hex(address) for name, address in bindings.items()},
++        'virtual_entries': 358, 'owned_entries': owned, 'abstract_slots': pure,
++        'generated_abi_sha256': digest(OUTPUT / 'OriginalLegacyFramebufferABI.h'),
++        'runtime_metadata_checked_before_allocation': True, 'original_instructions_modified': False,
++        'gpu_acceleration_enabled': False, 'hardware_tested': False,
++    }
++    (OUTPUT / 'build-report.json').write_text(json.dumps(report, indent=2) + '\n')
++    print('PASS: exact original display ABI, upstream GOP backend and fairlady CPU scanout archive')
++
++
++if __name__ == '__main__':
++    main()

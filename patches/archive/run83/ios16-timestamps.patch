@@ -1,0 +1,18 @@
+--- a/drivers/Display/Ios16DisplayWire.h
++++ b/drivers/Display/Ios16DisplayWire.h
+@@ -7,7 +7,7 @@
+ enum { FAIRLADY_SWAP16_SIZE = 0x46c, FAIRLADY_SWAP17_SIZE = 0x508 };
+ 
+ static inline int fairlady_swap16_mapped(size_t offset)
+ {
+-    return (offset >= 0x50 && offset < 0xb4) || (offset >= 0xc4 && offset < 0x110);
++    return offset < 0x38 || (offset >= 0x50 && offset < 0xb4) || (offset >= 0xc4 && offset < 0x110);
+ }
+ 
+@@ -28,5 +28,6 @@
+     memset(output, 0, output_size);
+     uint8_t *destination = (uint8_t *)output;
++    memcpy(destination, source, 0x38);
+     memcpy(destination + 0x98, source + 0x50, 0x64);
+     memcpy(destination + 0x10c, source + 0xc4, 0x4c);
+     *unmapped = UINT32_MAX;

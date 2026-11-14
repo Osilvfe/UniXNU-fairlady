@@ -1,0 +1,93 @@
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+
+
+DEVICE = Path(__file__).resolve().parents[2]
+ANALYSIS = DEVICE / 'out/current/run108/analysis'
+DTB = DEVICE.parent / 'files/fairlady/fairlady.dtb'
+
+
+def value(node, name, numeric=False):
+    raw = subprocess.check_output(['fdtget', '-t', 'x' if numeric else 's', str(DTB), node, name], text=True).strip()
+    return [int(word, 16) for word in raw.split()] if numeric else raw
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main():
+    assert digest(DTB) == '253694054ecc829efbf918552f3264f5da06fa991e41572ff0f5b8464400870b'
+    touch = '/soc/synaptics@0'
+    serial = value('/aliases', 'spi19')
+    assert serial == '/soc/qcom,qupv3_4_geni_se@1ac0000/spi@1a80000'
+    assert value(touch, 'device,chip_name') == 'synaptics-s3910'
+    assert value(serial, 'reg', True) == [0x1a80000, 0x4000]
+    assert value(serial + '/hbp_spi@0', 'spi-max-frequency', True) == [19000000]
+    assert value(serial + '/hbp_spi@0', 'spi-cs-setup', True) == [50, 0]
+    assert value(touch, 'irq-gpio', True)[1:] == [158, 0x2008]
+    pins = '/soc/pinctrl@f000000'
+    assert value(pins, 'compatible') == 'qcom,canoe-tlmm'
+    for index, kind in enumerate(('miso', 'mosi', 'clk', 'cs')):
+        node = pins + '/qupv3_se19_spi_pins/qupv3_se19_spi_' + kind + '_active'
+        assert value(node + '/mux', 'pins') == 'gpio' + str(48 + index)
+        assert value(node + '/mux', 'function') == 'qup4_se0_l' + str(index)
+        assert value(node + '/config', 'drive-strength', True) == [4]
+    assert value(pins + '/pmx_ts_reset_active/ts_reset_active/mux', 'pins') == 'gpio159'
+    assert value(pins + '/pmx_ts_int_active/ts_int_active/config', 'drive-strength', True) == [8]
+    pmic = '/soc/arbiter@c400000/spmi@c426000/pmh0110@3'
+    avdd = pmic + '/pinctrl@8800/ts_gpio_avdd_on-state'
+    assert value(pmic, 'reg', True) == [3, 0]
+    assert value(pmic + '/pinctrl@8800', 'reg', True) == [0x8800]
+    assert value(touch, 'pinctrl-3', True) == value(avdd, 'phandle', True)
+    assert value(avdd, 'pins') == 'gpio9' and value(avdd, 'power-source', True) == [1]
+    assert value(avdd, 'qcom,drive-strength', True) == [2]
+    supply = '/soc/rsc@18900000/drv@2/rpmh-regulator-l4b-e0'
+    assert value(supply, 'qcom,resource-name') == 'L4B_E0'
+    assert value(touch, 'power,vddi-supply', True) == value(supply + '/regulator-pmh0101-l4', 'phandle', True)
+    assert value(touch, 'power,vddi_volt', True) == [1800000, 1800000]
+    assert value('/soc/rsc@18900000/drv@2', 'qcom,tcs-offset', True) == [0xd00]
+    assert value('/soc/rsc@18900000/drv@2', 'qcom,tcs-distance', True) == [0x2a0]
+    assert value('/soc/rsc@18900000/drv@2/channel@0', 'qcom,tcs-config', True)[:2] == [2, 3]
+    assert value('/soc/qcom,qupv3_4_geni_se@1ac0000', 'iommus', True)[1:] == [0x523, 0]
+    assert value('/soc/qcom,gpi-dma@1a00000', 'iommus', True)[1:] == [0x536, 0]
+    pin_source = (ANALYSIS / 'upstream/pinctrl-canoe.c').read_text()
+    assert '#define REG_BASE 0x100000' in pin_source and '#define REG_SIZE 0x1000' in pin_source
+    for number in (48, 49, 50, 51):
+        assert f'PINGROUP({number}, qup4_se0_l{number - 48},' in pin_source
+    clock_source = (ANALYSIS / 'upstream/gcc-canoe.c').read_text()
+    for offset in ('0xa9014', '0x52018', '0x23548', '0x2354c', '0x23550', '0x23564', '0xa9004'):
+        assert offset in clock_source
+    gpu = '/soc/qcom,kgsl-3d0@3d00000'
+    assert value(gpu, 'qcom,gpu-model') == 'Adreno840v2'
+    assert value(gpu, 'qcom,chipid', True) == [0x44050a01]
+    assert value(gpu, 'compatible').split()[0] == 'qcom,adreno-gpu-gen8-2-1'
+    gpu_source = (ANALYSIS / 'upstream/adreno-gpulist.h').read_text()
+    profile = gpu_source.split('adreno_gpu_core_gen8_2_1 = {', 1)[1].split('\n};', 1)[0]
+    firmware = dict(re.findall(r'\.(aqefw_name|sqefw_name|gmufw_name|zap_name) = "([^"]+)"', profile))
+    assert firmware == dict(aqefw_name='gen80200_aqe.fw', sqefw_name='gen80200_sqe.fw',
+                            gmufw_name='gen80200_gmu.bin', zap_name='gen80200_zap.mbn')
+    assert 'qcom,adreno-gpu-gen8-2-1' in profile
+    report = dict(dtb_path=str(DTB), dtb_sha256=digest(DTB), qualified_board='fairlady',
+        touchscreen=dict(chip='S3910', serial_physical='0x01a80000', tlmm_gpio_base='0x0f100000',
+            spi_pins=[48, 49, 50, 51], reset_gpio=159, attention_gpio=158,
+            vddi='L4B_E0', vddi_mv=1800, avdd='PMH0110_D GPIO9 SID3 peripheral0x90',
+            scoped_pmic_configuration_writes=True, report_path='original native17 HID, primary usage 13/4',
+            pio_or_se_dma_trial=True, gpi_dma_implemented=False, touch_firmware_flashing=False),
+        gpu=dict(model='Adreno840v2', chipid='0x44050a01', compatible='qcom,adreno-gpu-gen8-2-1',
+            firmware=firmware, vendor_profile_qualified=True, upstream_ready_driver='A740 on SM8550 only',
+            requires=['A840 firmware capture and validation', 'Gen8.2 GMU/AQE/CP and power sequencing',
+                      'dedicated GPU SMMU and fences', 'Turnip target and Metal/native17 integration'],
+            a740_forced_on_a840=False, gpu_mmio_accesses=False, gpu_acceleration_enabled=False),
+        source_evidence_sha256={str(path.relative_to(DEVICE)): digest(path) for path in
+            sorted((ANALYSIS / 'upstream').iterdir()) if path.is_file()},
+        phone_operated=False, hardware_tested=False)
+    (ANALYSIS / 'hardware-audit.json').write_text(json.dumps(report, indent=2) + '\n')
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == '__main__':
+    main()

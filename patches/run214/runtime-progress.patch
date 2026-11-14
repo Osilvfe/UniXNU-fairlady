@@ -1,0 +1,350 @@
+--- a/FairladyMetalRuntime.rs
++++ b/FairladyMetalRuntime.rs
+@@ -14,7 +14,7 @@
+ use std::ffi::{c_char, c_void, CStr};
+ use std::path::PathBuf;
+ use std::ptr::NonNull;
+-use std::time::Duration;
++use std::time::{Duration, Instant};
+ 
+ /// The runtime's own example library (validation/fixtures/public/examples/runtime_examples.ll), assembled to AIR at build time.
+ static FIXTURE_AIR: &[u8] = include_bytes!(env!("NMB_FIXTURE_AIR"));
+@@ -48,6 +48,17 @@
+     mark: Mark,
+ }
+ 
++mod panic_record {
++    include!(env!("NMB_PANIC_SOURCE"));
++}
++
++fn checkpoint(mark: Mark, stage: u32) {
++    panic_record::checkpoint_stage(stage);
++    if let Some(callback) = mark {
++        unsafe { callback(stage) };
++    }
++}
++
+ impl Run<'_> {
+     fn step(&mut self, marker: u32) {
+         if let Some(mark) = self.mark {
+@@ -67,13 +78,60 @@
+ 
+ const WAIT: Duration = Duration::from_secs(10);
+ 
+-fn finish(command_buffer: &CommandBuffer) -> Result<(), String> {
++fn finish(command_buffer: &CommandBuffer, mark: Mark, base: u32) -> Result<(), String> {
++    checkpoint(mark, base);
+     command_buffer.commit().map_err(|e| format!("commit: {e:?}"))?;
++    checkpoint(mark, base + 1);
+     command_buffer.wait_until_completed_for(WAIT).map_err(|_| "no completion in 10 s".to_string())?;
++    checkpoint(mark, base + 2);
+     match command_buffer.status() {
+         CommandBufferStatus::Completed => Ok(()),
+         status => Err(format!("{status:?} {:?}", command_buffer.error())),
+     }
++}
++
++/// Waits without any blocking primitive. `std::thread::sleep` ends in
++/// `__semwait_signal` here, whose Mach semaphore wait fails and returns EINVAL,
++/// which the standard library turns into a panic (`left: 22, right: 4`). The
++/// loop is bounded by both the monotonic clock and an iteration cap so a
++/// broken clock cannot hang the probe.
++fn spin_wait(budget: Duration) {
++    let start = Instant::now();
++    let mut spins: u64 = 0;
++    while start.elapsed() < budget && spins < 40_000_000 {
++        std::hint::spin_loop();
++        spins += 1;
++        if spins % 4096 == 0 {
++            std::thread::yield_now();
++        }
++    }
++}
++
++/// Waits for the compute command buffer by reading its status once per second.
++/// The tick markers tell a hang apart from a crash inside completion tracking:
++/// `0x65b0` is the first poll after `commit`, `0x65bb` the sixteenth.
++fn finish_compute(command_buffer: &CommandBuffer, mark: Mark, base: u32) -> Result<(), String> {
++    checkpoint(mark, base);
++    command_buffer.commit().map_err(|e| format!("commit: {e:?}"))?;
++    checkpoint(mark, base + 1);
++    for tick in 0..16u32 {
++        checkpoint(mark, 0x65b0 + tick);
++        match command_buffer.status() {
++            CommandBufferStatus::Completed => {
++                checkpoint(mark, base + 2);
++                command_buffer.wait_until_completed_for(WAIT).map_err(|_| "completion not observable".to_string())?;
++                return Ok(());
++            }
++            CommandBufferStatus::Error => {
++                return Err(format!("{:?} {:?}", CommandBufferStatus::Error, command_buffer.error()));
++            }
++            _ => {}
++        }
++        checkpoint(mark, 0x65bc);
++        spin_wait(Duration::from_millis(1000));
++    }
++    let status = command_buffer.status();
++    Err(format!("{status:?} after 16 s {:?}", command_buffer.error()))
+ }
+ 
+ fn open(loader: &CStr, cache: &CStr) -> Result<Device, String> {
+@@ -83,45 +141,64 @@
+     Device::system_default_with(&options).map_err(|e| format!("device: {e:?}"))
+ }
+ 
+-fn compute(device: &Device, library: &metal2vulkan_runtime::Library) -> Result<u32, String> {
++fn compute(device: &Device, library: &metal2vulkan_runtime::Library, mark: Mark) -> Result<u32, String> {
+     const COUNT: usize = 1000;
++    checkpoint(mark, 0x65a0);
+     let function = library.new_function_with_name("scale_and_offset").map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, 0x65a1);
+     let state = device
+         .new_compute_pipeline_state_with_function(&function, &PipelineOptions::default())
+         .map_err(|e| format!("pipeline: {e:?}"))?;
+     let input: Vec<u8> = (0..COUNT).flat_map(|i| (i as f32).to_le_bytes()).collect();
++    checkpoint(mark, 0x65a2);
+     let input = device.new_buffer_with_bytes(&input, ResourceOptions::shared()).map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, 0x65a3);
+     let output = device.new_buffer((COUNT * 4) as u64, ResourceOptions::shared()).map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, 0x65a4);
+     let scale = device.new_buffer_with_bytes(&2.0f32.to_le_bytes(), ResourceOptions::shared()).map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, 0x65a5);
+     let queue = device.new_command_queue().map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, 0x65a6);
+     let command_buffer = queue.command_buffer().map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, 0x65a7);
+     let mut encoder = command_buffer.compute_command_encoder().map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, 0x65a8);
+     encoder.set_compute_pipeline_state(&state).map_err(|e| format!("{e:?}"))?;
+     encoder.set_buffer(Some(&input), 0, 0).map_err(|e| format!("{e:?}"))?;
+     encoder.set_buffer(Some(&output), 0, 1).map_err(|e| format!("{e:?}"))?;
+     encoder.set_buffer(Some(&scale), 0, 2).map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, 0x65a9);
+     encoder.dispatch_threads(Size::new(COUNT as u64, 1, 1), Size::new(64, 1, 1)).map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, 0x65aa);
+     encoder.end_encoding().map_err(|e| format!("{e:?}"))?;
+-    finish(&command_buffer)?;
++    finish_compute(&command_buffer, mark, 0x65ab)?;
++    checkpoint(mark, 0x65ae);
+     let contents = output.contents().ok_or("no contents")?;
+     // SAFETY: the buffer holds COUNT floats and no command buffer writes it now.
+     let values = unsafe { std::slice::from_raw_parts(contents.as_ptr() as *const f32, COUNT) };
+-    Ok(values.iter().enumerate().filter(|(i, v)| **v != 3.0 * *i as f32).count() as u32)
++    let bad = values.iter().enumerate().filter(|(i, v)| **v != 3.0 * *i as f32).count() as u32;
++    checkpoint(mark, 0x65af);
++    Ok(bad)
+ }
+ 
+ /// Draws the fixture's top-left-quarter quad into `target` (cleared blue) and returns the encoded command buffer's result.
+ fn draw_quad(device: &Device, library: &metal2vulkan_runtime::Library, target: &metal2vulkan_runtime::Texture,
+-             readback: Option<(&metal2vulkan_runtime::Buffer, u64, u64)>) -> Result<(), String> {
++             readback: Option<(&metal2vulkan_runtime::Buffer, u64, u64)>, mark: Mark, base: u32) -> Result<(), String> {
++    checkpoint(mark, base + 0);
+     let vertex = library.new_function_with_name("colored_vertex").map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, base + 1);
+     let fragment = library.new_function_with_name("colored_fragment").map_err(|e| format!("{e:?}"))?;
+     let mut descriptor = RenderPipelineDescriptor::new(StageSource::Function(vertex.function_descriptor()));
+     descriptor.fragment = Some(StageSource::Function(fragment.function_descriptor()));
+     descriptor.color_attachments[0] = Some(ColorAttachmentDescriptor::new(PixelFormat::RGBA8Unorm));
++    checkpoint(mark, base + 2);
+     let state = device.new_render_pipeline_state(&descriptor, &PipelineOptions::default()).map_err(|e| format!("pipeline: {e:?}"))?;
+     let positions: [[f32; 2]; 6] = [[-1.0, 1.0], [0.0, 1.0], [-1.0, 0.0], [0.0, 1.0], [0.0, 0.0], [-1.0, 0.0]];
+     let positions: Vec<u8> = positions.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+     let colors: Vec<u8> = (0..6).flat_map(|_| [1.0f32, 0.2, 0.0, 1.0]).flat_map(|v| v.to_le_bytes()).collect();
++    checkpoint(mark, base + 3);
+     let positions = device.new_buffer_with_bytes(&positions, ResourceOptions::shared()).map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, base + 4);
+     let colors = device.new_buffer_with_bytes(&colors, ResourceOptions::shared()).map_err(|e| format!("{e:?}"))?;
+     let mut pass = RenderPassDescriptor::new();
+     let color = &mut pass.color_attachments[0];
+@@ -129,21 +206,28 @@
+     color.load_action = LoadAction::Clear;
+     color.store_action = StoreAction::Store;
+     color.clear_color = ClearColor::new(0.0, 0.0, 1.0, 1.0);
++    checkpoint(mark, base + 5);
+     let queue = device.new_command_queue().map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, base + 6);
+     let command_buffer = queue.command_buffer().map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, base + 7);
+     let mut encoder = command_buffer.render_command_encoder(&pass).map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, base + 8);
+     encoder.set_render_pipeline_state(&state).map_err(|e| format!("{e:?}"))?;
+     encoder.set_vertex_buffer(Some(&positions), 0, 0).map_err(|e| format!("{e:?}"))?;
+     encoder.set_vertex_buffer(Some(&colors), 0, 1).map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, base + 9);
+     encoder.draw_primitives(PrimitiveType::Triangle, 0, 6, 1, 0).map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, base + 10);
+     encoder.end_encoding().map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, base + 11);
+     if let Some((buffer, row, side)) = readback {
+         let mut blit = command_buffer.blit_command_encoder().map_err(|e| format!("{e:?}"))?;
+         blit.copy_from_texture_to_buffer(target, 0, 0, Origin::new(0, 0, 0), Size::new(side, side, 1), buffer, 0, row,
+                                          row * side, BlitOption::None).map_err(|e| format!("{e:?}"))?;
+         blit.end_encoding().map_err(|e| format!("{e:?}"))?;
+     }
+-    finish(&command_buffer)
++    finish(&command_buffer, mark, base + 12)
+ }
+ 
+ /// Texels off the expected picture: the top-left quarter drawn (255, 51, 0, 255), the rest cleared blue.
+@@ -162,14 +246,17 @@
+     bad
+ }
+ 
+-fn render(device: &Device, library: &metal2vulkan_runtime::Library) -> Result<u32, String> {
++fn render(device: &Device, library: &metal2vulkan_runtime::Library, mark: Mark) -> Result<u32, String> {
+     const SIDE: u64 = 8;
+     let mut texture = TextureDescriptor::texture_2d(PixelFormat::RGBA8Unorm, SIDE, SIDE, false);
+     texture.usage = TextureUsage::RENDER_TARGET;
+     texture.resource_options = ResourceOptions::private();
++    checkpoint(mark, 0x6580);
+     let target = device.new_texture(&texture).map_err(|e| format!("{e:?}"))?;
++    checkpoint(mark, 0x6581);
+     let readback = device.new_buffer(SIDE * 4 * SIDE, ResourceOptions::shared()).map_err(|e| format!("{e:?}"))?;
+-    draw_quad(device, library, &target, Some((&readback, SIDE * 4, SIDE)))?;
++    draw_quad(device, library, &target, Some((&readback, SIDE * 4, SIDE)), mark, 0x65c0)?;
++    checkpoint(mark, 0x6582);
+     let contents = readback.contents().ok_or("no contents")?;
+     // SAFETY: SIDE rows of SIDE * 4 bytes, no longer written.
+     let bytes = unsafe { std::slice::from_raw_parts(contents.as_ptr(), (SIDE * 4 * SIDE) as usize) };
+@@ -178,11 +265,12 @@
+ 
+ /// The IOSurface path without an IOSurface: page-aligned host pages imported without a copy (the kernel pins them, Turnip maps
+ /// them into the GPU), a linear render target over them, CPU caches cleaned before and invalidated after the GPU's use.
+-fn import(device: &Device, library: &metal2vulkan_runtime::Library) -> Result<u32, String> {
++fn import(device: &Device, library: &metal2vulkan_runtime::Library, mark: Mark) -> Result<u32, String> {
+     const SIDE: u64 = 64;
+     const ROW: u64 = 256;
+     let bytes = (ROW * SIDE) as usize;
+     // SAFETY: an anonymous private mapping of whole pages, unmapped below after every GPU use completed.
++    checkpoint(mark, 0x6590);
+     let pages = unsafe {
+         libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0)
+     };
+@@ -193,17 +281,22 @@
+         // SAFETY: the pages were just mapped; nothing else uses them.
+         unsafe { std::ptr::write_bytes(pages as *mut u8, 0x5a, bytes) };
+         // SAFETY: the mapping is writable, page aligned and outlives the buffer (dropped before the unmap).
++        checkpoint(mark, 0x6591);
+         let memory = unsafe { HostMemory::new(NonNull::new(pages as *mut u8).ok_or("null")?) };
+         // SAFETY: as above, for `bytes` bytes.
++        checkpoint(mark, 0x6592);
+         let buffer = unsafe { device.new_buffer_with_bytes_no_copy(memory, bytes as u64, ResourceOptions::shared(), None) }
+             .map_err(|e| format!("no-copy buffer: {e:?}"))?;
+         let mut texture = TextureDescriptor::texture_2d(PixelFormat::RGBA8Unorm, SIDE, SIDE, false);
+         texture.usage = TextureUsage::RENDER_TARGET | TextureUsage::SHADER_READ;
+         texture.resource_options = ResourceOptions::shared();
++        checkpoint(mark, 0x6593);
+         let target = buffer.new_texture(&texture, 0, ROW).map_err(|e| format!("texture over pages: {e:?}"))?;
+         // SAFETY: the range is this mapping.
+         unsafe { sys_dcache_flush(pages, bytes) };
+-        draw_quad(device, library, &target, None)?;
++        checkpoint(mark, 0x6594);
++        draw_quad(device, library, &target, None, mark, 0x65d0)?;
++        checkpoint(mark, 0x6595);
+         // SAFETY: the GPU finished writing; drop any line the CPU fetched meanwhile.
+         unsafe { sys_dcache_flush(pages, bytes) };
+         // SAFETY: the pages hold `bytes` bytes and no command buffer writes them now.
+@@ -306,17 +399,17 @@
+         Err(why) => return run.fail(0x6502, format!("{why:?}")),
+     };
+     run.step(0x6503);
+-    match compute(&device, &library) {
++    match compute(&device, &library, run.mark) {
+         Ok(bad) => run.out.compute_bad = bad,
+         Err(why) => return run.fail(0x6503, why),
+     }
+     run.step(0x6504);
+-    match render(&device, &library) {
++    match render(&device, &library, run.mark) {
+         Ok(bad) => run.out.render_bad = bad,
+         Err(why) => return run.fail(0x6504, why),
+     }
+     run.step(0x6505);
+-    match import(&device, &library) {
++    match import(&device, &library, run.mark) {
+         Ok(bad) => run.out.import_bad = bad,
+         Err(why) => return run.fail(0x6505, why),
+     }
+@@ -347,9 +440,10 @@
+     let qc: &[u8] = if qc.is_null() || qc_len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(qc, qc_len) } };
+     // SAFETY: plain integers and bytes.
+     *out = unsafe { std::mem::zeroed() };
++    panic_record::install();
+     let mut run = Run { out, mark };
+     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| selftest(&mut run, loader, cache, qc))) {
+         Ok(code) => code,
+-        Err(_) => run.fail(0x65fe, "panic"),
+-    }
+-}
++        Err(_) => run.fail(0x65fe, panic_record::text()),
++    }
++}
+--- a/metal-bridge.rs
++++ b/metal-bridge.rs
+@@ -19,32 +19,41 @@
+         row != 256 || bytes < row as usize * height as usize {
+         return 0x6510;
+     }
++    let checkpoint = |stage| { if let Some(callback) = mark { unsafe { callback(stage) }; } };
+     let execute = || -> Result<u32, String> {
+         if let Some(callback) = mark { unsafe { callback(0x6511) }; }
+         let mut options = DeviceOptions::default();
+         options.loader = Some(PathBuf::from(unsafe { CStr::from_ptr(loader) }.to_string_lossy().into_owned()));
+         let device = Device::system_default_with(&options).map_err(|error| format!("{error:?}"))?;
++        checkpoint(0x65e0);
+         let library = metal2vulkan::library::Library::from_air(include_bytes!(env!("NMB_FIXTURE_AIR")))
+             .map_err(|error| format!("{error:?}"))?;
+         let library = device.new_library_with_compile_library(library);
++        checkpoint(0x65e1);
+         let vertex = library.new_function_with_name("colored_vertex").map_err(|error| format!("{error:?}"))?;
+         let fragment = library.new_function_with_name("colored_fragment").map_err(|error| format!("{error:?}"))?;
+         let mut descriptor = RenderPipelineDescriptor::new(StageSource::Function(vertex.function_descriptor()));
+         descriptor.fragment = Some(StageSource::Function(fragment.function_descriptor()));
+         descriptor.color_attachments[0] = Some(ColorAttachmentDescriptor::new(PixelFormat::BGRA8Unorm));
++        checkpoint(0x65e2);
+         let pipeline = device.new_render_pipeline_state(&descriptor, &PipelineOptions::default())
+             .map_err(|error| format!("{error:?}"))?;
++        checkpoint(0x65e3);
+         let memory = unsafe { HostMemory::new(NonNull::new_unchecked(address as *mut u8)) };
++        checkpoint(0x65e4);
+         let buffer = unsafe { device.new_buffer_with_bytes_no_copy(memory, bytes as u64, ResourceOptions::shared(), None) }
+             .map_err(|error| format!("{error:?}"))?;
+         let mut texture = TextureDescriptor::texture_2d(PixelFormat::BGRA8Unorm, width.into(), height.into(), false);
+         texture.usage = TextureUsage::RENDER_TARGET | TextureUsage::SHADER_READ;
+         texture.resource_options = ResourceOptions::shared();
++        checkpoint(0x65e5);
+         let target = buffer.new_texture(&texture, 0, row.into()).map_err(|error| format!("{error:?}"))?;
+         let positions: [[f32; 2]; 6] = [[-1.0, 1.0], [0.0, 1.0], [-1.0, 0.0], [0.0, 1.0], [0.0, 0.0], [-1.0, 0.0]];
+         let positions: Vec<u8> = positions.iter().flatten().flat_map(|value| value.to_le_bytes()).collect();
+         let colors: Vec<u8> = (0..6).flat_map(|_| [1.0f32, 0.2, 0.0, 1.0]).flat_map(|value| value.to_le_bytes()).collect();
++        checkpoint(0x65e6);
+         let positions = device.new_buffer_with_bytes(&positions, ResourceOptions::shared()).map_err(|error| format!("{error:?}"))?;
++        checkpoint(0x65e7);
+         let colors = device.new_buffer_with_bytes(&colors, ResourceOptions::shared()).map_err(|error| format!("{error:?}"))?;
+         let mut pass = RenderPassDescriptor::new();
+         pass.color_attachments[0].texture = Some(target);
+@@ -52,16 +61,22 @@
+         pass.color_attachments[0].store_action = StoreAction::Store;
+         pass.color_attachments[0].clear_color = ClearColor::new(0.0, 0.0, 1.0, 1.0);
+         if let Some(callback) = mark { unsafe { callback(0x6513) }; }
++        checkpoint(0x65e8);
+         let queue = device.new_command_queue().map_err(|error| format!("{error:?}"))?;
++        checkpoint(0x65e9);
+         let command = queue.command_buffer().map_err(|error| format!("{error:?}"))?;
++        checkpoint(0x65ea);
+         let mut encoder = command.render_command_encoder(&pass).map_err(|error| format!("{error:?}"))?;
+         encoder.set_render_pipeline_state(&pipeline).map_err(|error| format!("{error:?}"))?;
+         encoder.set_vertex_buffer(Some(&positions), 0, 0).map_err(|error| format!("{error:?}"))?;
+         encoder.set_vertex_buffer(Some(&colors), 0, 1).map_err(|error| format!("{error:?}"))?;
+         encoder.draw_primitives(PrimitiveType::Triangle, 0, 6, 1, 0).map_err(|error| format!("{error:?}"))?;
+         encoder.end_encoding().map_err(|error| format!("{error:?}"))?;
++        checkpoint(0x65eb);
+         command.commit().map_err(|error| format!("{error:?}"))?;
++        checkpoint(0x65ec);
+         command.wait_until_completed_for(Duration::from_secs(10)).map_err(|error| format!("{error:?}"))?;
++        checkpoint(0x65ed);
+         if command.status() != CommandBufferStatus::Completed { return Err("surface GPU command did not complete".into()); }
+         let pixels = unsafe { std::slice::from_raw_parts(address as *const u32, width as usize * height as usize) };
+         let bad = pixels.iter().enumerate().filter(|(index, pixel)| {

@@ -1,0 +1,76 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -80,5 +80,59 @@ extern int mach_trap_count;
+ #endif
+ 
++#if defined(XNU_INIT_CACHE_TRACE) && XNU_INIT_CACHE_TRACE && defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS
++extern void boot_progress_cache_call(const char *);
++uint64_t native_init_cache_syscalls;
++static uint8_t native_init_cache_fds[128];
++
++static void
++native_init_cache_trace(unsigned short code, const uint64_t *arguments, uint64_t result, int carry)
++{
++	char message[112], path[192];
++	uint64_t descriptor = arguments[0];
++	int open_path = code == 5 || code == 398 || code == 216;
++	int open_at = code == 463 || code == 464 || code == 218;
++	int stat_path = code == 33 || code == 188 || code == 338 || code == 340;
++	int fcntl_call = code == 92 || code == 406;
++	native_init_cache_syscalls++;
++	if (open_path || open_at || stat_path) {
++		size_t copied = 0;
++		int error = copyinstr((user_addr_t)arguments[open_at ? 1 : 0], path, sizeof(path), &copied);
++		if (error) {
++			snprintf(message, sizeof(message), "sc=%u C=%d ret=%llx path-copy=%x",
++			    code, carry, (unsigned long long)result, (unsigned int)error);
++		} else {
++			if ((open_path || open_at) && !carry && result < sizeof(native_init_cache_fds)) {
++				native_init_cache_fds[result] = strnstr(path, "dyld", sizeof(path)) != NULL;
++			}
++			snprintf(message, sizeof(message), "sc=%u C=%d ret=%llx %s", code, carry, (unsigned long long)result, path);
++		}
++	} else if (code == 294 || code == 536) {
++		snprintf(message, sizeof(message), "sc=%u C=%d ret=%llx arg0=%llx", code, carry,
++		    (unsigned long long)result, (unsigned long long)arguments[0]);
++	} else if (fcntl_call && arguments[1] == 97) {
++		snprintf(message, sizeof(message), "sc=%u fd=%llu cmd=97 C=%d ret=%llx", code,
++		    (unsigned long long)descriptor, carry, (unsigned long long)result);
++	} else {
++		if (code == 197) {
++			descriptor = arguments[4];
++		}
++		if (descriptor >= sizeof(native_init_cache_fds) || !native_init_cache_fds[descriptor]) {
++			return;
++		}
++		if (code != 3 && code != 396 && code != 153 && code != 414 && code != 189 && code != 339 &&
++		    code != 197 && code != 6 && code != 399 && !fcntl_call) {
++			return;
++		}
++		snprintf(message, sizeof(message), "sc=%u fd=%llu C=%d ret=%llx", code,
++		    (unsigned long long)descriptor, carry, (unsigned long long)result);
++		if ((code == 6 || code == 399) && !carry) {
++			native_init_cache_fds[descriptor] = 0;
++		}
++	}
++	boot_progress_cache_call(message);
++}
++#endif
++
+ /*
+  * Function:	unix_syscall
+  *
+@@ -202,5 +256,12 @@ skip_syscall:
+ 
+ 	arm_prepare_syscall_return(callp, state, uthread, error);
+ 
++#if defined(XNU_INIT_CACHE_TRACE) && XNU_INIT_CACHE_TRACE && defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS
++	if (pid == 1 && is_saved_state64(state)) {
++		native_init_cache_trace(code, uthread->uu_arg, saved_state64(state)->x[0],
++		    (saved_state64(state)->cpsr & PSR64_CF) != 0);
++	}
++#endif
++
+ 	uthread->uu_flag &= ~UT_NOTCANCELPT;
+ 	uthread->syscall_code = 0;
